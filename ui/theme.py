@@ -115,6 +115,8 @@ ICO_SAVE = resource_path("assets", "ui", "ico_save.png")     # guardar (disquete
 ICO_EXCEL = resource_path("assets", "ui", "ico_excel.png")   # Excel (hoja verde a línea)   # contador manual (Mediciones)
 CAMERA_ART = resource_path("assets", "ui", "camera_art.png")       # botón «Cámara» (obturador con brote)
 START_PLANTAS = resource_path("assets", "ui", "start_plantas.png")  # diana sobre una planta (Plantas.svg)
+BLOB_PLANTAS = resource_path("assets", "ui", "blob_plantas.png")
+AEON_MARK = resource_path("assets", "ui", "aeon_mark.png")           # marca de AeonCrop sin letras (volver)
 START_YIELD = resource_path("assets", "ui", "start_yield.png")      # balanza con berries y gráficos (Flow)
 BLOB_YIELD = resource_path("assets", "ui", "blob_yield.png")
 BLOB_NOTEBOOK = resource_path("assets", "ui", "blob_notebook.png")
@@ -361,7 +363,8 @@ def configure(crop: str | None = None, style_name: str | None = None) -> None:
     WORDMARK = resource_path("assets", "crops", crop_id, "name.png")
     if style == "pastel":
         BACKGROUND = _crop_asset("background.jpg", crop_id)
-        START_BG = _crop_asset("start_bg.jpg", crop_id)
+        # Inicio minimalista: el mismo fondo liso (sin el dibujo de la planta).
+        START_BG = BACKGROUND
     else:
         BACKGROUND = START_BG = resource_path("assets", "styles", style, "background.jpg")
     BLOB_ID = _crop_asset("blob_id.png", crop_id)

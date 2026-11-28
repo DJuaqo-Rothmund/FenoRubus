@@ -354,6 +354,9 @@
             pos_hint: {"center_y": .5}
 
 <StartScreen>:
+    # Inicio minimalista de cada Pheno: fondo liso, el fruto sin órbita, cuatro módulos
+    # (Fenología y mediciones abre I+D o Predio), arriba el regreso a AeonCrop y las
+    # notificaciones (lo que falta hoy) con su luz roja.
     md_bg_color: 0, 0, 0, 0
     canvas.before:
         Rectangle:
@@ -362,21 +365,21 @@
             size: self.size
     MDBoxLayout:
         orientation: "vertical"
-        padding: dp(22), dp(18), dp(22), dp(20)
+        padding: dp(22), dp(64), dp(22), dp(18)
         spacing: dp(6)
         Image:
             id: logo
-            source: theme.LOGO
+            source: theme.FRUIT_SIMPLE
             fit_mode: "contain"
             mipmap: True
             size_hint_y: None
-            height: dp(104)
+            height: dp(78)
         Image:
             source: theme.WORDMARK
             fit_mode: "contain"
             mipmap: True
             size_hint_y: None
-            height: dp(40)
+            height: dp(36)
         MDLabel:
             id: greeting
             halign: "center"
@@ -443,27 +446,13 @@
             pos_hint: {"center_x": .5}
             spacing: dp(16)
             StartIcon:
-                id: ic_id
+                id: ic_feno
                 source: theme.START_ID
                 bubble: theme.BLOB_ID
-                label: "I+D"
+                label: "Fenología y mediciones"
                 color: theme.on_bg("#AB1D59")
                 diameter: dp(112) * app.ui_k
-                on_release: root.open_profile("id")
-            StartIcon:
-                id: ic_predio
-                source: theme.START_PREDIO
-                bubble: theme.BLOB_PREDIO
-                label: "Predio"
-                color: theme.on_bg("#2F5643")
-                diameter: dp(112) * app.ui_k
-                on_release: root.open_profile("predio")
-        # La IA y la IA+ están en la pantalla principal de AeonCrop (eligen el cultivo).
-        MDBoxLayout:
-            size_hint: None, None
-            size: (dp(150) * 2 + dp(16)) * app.ui_k, dp(170) * app.ui_k
-            pos_hint: {"center_x": .5}
-            spacing: dp(16)
+                on_release: root.open_pheno()
             StartIcon:
                 id: ic_nb
                 source: theme.START_NOTEBOOK
@@ -472,6 +461,11 @@
                 color: theme.on_bg("#6B4423")
                 diameter: dp(112) * app.ui_k
                 on_release: app.open_notebook()
+        MDBoxLayout:
+            size_hint: None, None
+            size: (dp(150) * 2 + dp(16)) * app.ui_k, dp(170) * app.ui_k
+            pos_hint: {"center_x": .5}
+            spacing: dp(16)
             StartIcon:
                 id: ic_yield
                 source: theme.START_YIELD
@@ -480,6 +474,14 @@
                 color: theme.on_bg("#2F7F92")
                 diameter: dp(112) * app.ui_k
                 on_release: app.open_yield()
+            StartIcon:
+                id: ic_plantas
+                source: theme.START_PLANTAS
+                bubble: theme.BLOB_PLANTAS
+                label: "Plantas"
+                color: theme.on_bg("#2F6B4F")
+                diameter: dp(112) * app.ui_k
+                on_release: app.open_plantas()
         Widget:
         AnchorLayout:
             size_hint_y: None
@@ -495,41 +497,27 @@
                     height: dp(24)
                     pos_hint: {"center_y": .5}
                     spacing: dp(6)
-        Widget:
-            size_hint_y: None
-            height: dp(4)
-        ModulePill:
-            id: plants_btn
-            source: theme.START_PLANTAS
-            text: "Plantas  [size=12sp][color=#6E7E75]· ficha de cada planta[/color][/size]"
-            on_release: app.open_plantas()
-        Widget:
-            size_hint_y: None
-            height: dp(6)
-        # La cuenta de Google se conecta en la pantalla de cultivos (una para todos).
-        GhostButton:
-            id: crops_btn
-            icon: "home-variant-outline"
-            text: "AeonCrop · todos los cultivos"
-            height: dp(46)
-            on_release: app.open_crops()
-    # Ajustes generales: solo el engranaje, arriba a la izquierda (el post-it va a la derecha)
+    # Arriba: volver a AeonCrop (su marca, como un «home»), ajustes y sincronizar
+    HomeMark:
+        id: home_btn
+        pos_hint: {"x": .025, "top": .985}
+        on_release: app.open_crops()
     MDIconButton:
         id: gear
         icon: "cog-outline"
-        icon_size: "26sp"
+        icon_size: "24sp"
         theme_icon_color: "Custom"
         icon_color: c(theme.LEAF_DARK, .8)
-        pos_hint: {"x": .01, "top": .99}
+        pos: home_btn.right + dp(2), home_btn.center_y - self.height / 2
         on_release: app.open_settings(general_only=True)
     # Sincronizar con Google Drive (trae lo de los otros equipos de la cuenta)
     MDIconButton:
         id: syncbtn
         icon: "sync"
-        icon_size: "26sp"
+        icon_size: "24sp"
         theme_icon_color: "Custom"
         icon_color: c(theme.LEAF_DARK, .8)
-        pos: gear.right - dp(6), gear.y
+        pos: gear.right - dp(8), gear.y
         on_release: root.sync_now()
         canvas.before:
             PushMatrix
@@ -538,15 +526,82 @@
                 origin: self.center
         canvas.after:
             PopMatrix
-    PostIt:
-        id: postit
-        size_hint: None, None
-        # Sin pendientes: tamaño 0 (oculto y desactivado igual tomaría los toques)
-        size: (dp(112), dp(94)) if self.lines else (0, 0)
-        pos_hint: {"right": .96, "top": .975}
-        opacity: 1 if self.lines else 0
-        disabled: not self.lines
+    # Notificaciones (antes el post-it): lo que falta hoy; luz roja si queda algo
+    BellButton:
+        id: bell
+        pending: 0
+        pos_hint: {"right": .975, "top": .985}
         on_release: root.open_tasks()
+
+<HomeMark@ButtonBehavior+Widget>:
+    size_hint: None, None
+    size: dp(44), dp(44)
+    canvas:
+        Color:
+            rgba: c(theme.SURFACE, .85 if self.state == "normal" else .6)
+        Ellipse:
+            pos: self.pos
+            size: self.size
+        Color:
+            rgba: c(theme.LEAF_DARK, .18)
+        Line:
+            circle: (self.center_x, self.center_y, self.width / 2)
+            width: dp(1)
+        Color:
+            rgba: 1, 1, 1, 1
+        Rectangle:
+            source: theme.AEON_MARK
+            pos: self.x + dp(6), self.y + dp(6)
+            size: self.width - dp(12), self.height - dp(12)
+
+<BellButton@ButtonBehavior+Widget>:
+    pending: 0
+    size_hint: None, None
+    size: dp(44), dp(44)
+    canvas:
+        Color:
+            rgba: c(theme.SURFACE, .85 if self.state == "normal" else .6)
+        Ellipse:
+            pos: self.pos
+            size: self.size
+        Color:
+            rgba: c(theme.LEAF_DARK, .18)
+        Line:
+            circle: (self.center_x, self.center_y, self.width / 2)
+            width: dp(1)
+    MDIcon:
+        icon: "bell-ring-outline" if root.pending else "bell-outline"
+        theme_text_color: "Custom"
+        text_color: c(theme.LEAF_DARK)
+        font_size: "24sp"
+        halign: "center"
+        valign: "middle"
+        size: root.size
+        pos: root.pos
+    Widget:
+        # Luz roja con el número de pendientes
+        opacity: 1 if root.pending else 0
+        size_hint: None, None
+        size: dp(18), dp(18)
+        pos: root.right - dp(16), root.top - dp(16)
+        canvas:
+            Color:
+                rgba: 1, 1, 1, 1
+            Ellipse:
+                pos: self.x - dp(1.5), self.y - dp(1.5)
+                size: self.width + dp(3), self.height + dp(3)
+            Color:
+                rgba: c("#E53935")
+            Ellipse:
+                pos: self.pos
+                size: self.size
+        Label:
+            text: str(root.pending) if root.pending < 10 else "9+"
+            font_size: "10sp"
+            bold: True
+            color: 1, 1, 1, 1
+            size: self.parent.size
+            pos: self.parent.pos
 
 # ---------------------------------------------------------------------------
 # Home + pestañas
