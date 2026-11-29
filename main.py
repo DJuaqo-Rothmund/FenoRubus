@@ -126,7 +126,8 @@ class FenoRubusApp(MDApp):
         import crops
         from platform_utils import global_get
         crops.activate(global_get("crop", crops.DEFAULT))
-        theme.configure(crops.current().id, global_get("style", theme.DEFAULT_STYLE))
+        style = global_get("style", theme.DEFAULT_STYLE)
+        theme.configure(crops.current().id, style, global_get("layout", None) or theme.default_layout(style))
         self._loaded = (crops.current().id, theme.style)
         theme.apply(self.theme_cls)
         theme.speed_up_theme_bindings()   # crear pantallas no se vuelve más lento con el uso
@@ -170,7 +171,32 @@ class FenoRubusApp(MDApp):
         self._bg = Image(source=theme.BACKGROUND, fit_mode="fill")
         root.add_widget(self._bg)
         root.add_widget(self.sm)
+        self._root = root
+        self._mono = None
+        self._apply_mono()
         return root
+
+    def _apply_mono(self) -> None:
+        """Colores «Contraste»: toda la app (íconos y fotos incluidos) pasa a blanco y negro con
+        un efecto sobre las pantallas; con otros colores no hay efecto (no cuesta nada)."""
+        want = theme.is_mono()
+        if want and self._mono is None:
+            # El fondo va dentro del efecto: lo translúcido se mezcla con él (sobre un fondo
+            # vacío las tarjetas blancas salían grises).
+            from kivy.uix.effectwidget import EffectWidget, MonochromeEffect
+            for w in (self.sm, self._bg):
+                self._root.remove_widget(w)
+            self._mono = EffectWidget(effects=[MonochromeEffect()])
+            self._mono.add_widget(self._bg)
+            self._mono.add_widget(self.sm)
+            self._root.add_widget(self._mono)
+        elif not want and self._mono is not None:
+            for w in (self.sm, self._bg):
+                self._mono.remove_widget(w)
+            self._root.remove_widget(self._mono)
+            self._root.add_widget(self._bg)
+            self._root.add_widget(self.sm)
+            self._mono = None
 
     # ------------------------------------------------------- cultivos y estilos
     @perf.timed("cultivo.abrir")
@@ -260,13 +286,37 @@ class FenoRubusApp(MDApp):
         self._after_enter()
 
     def pick_style(self):
-        """Ajustes › Estilo de la app (también en la pantalla de cultivos)."""
+        """Ajustes › Colores de la app (también en la pantalla de cultivos)."""
         from ui.screens import pick_dialog
         opts = []
         for key, (name, desc) in theme.STYLES.items():
             mark = "✓ " if key == theme.style else ""
             opts.append((mark + name, desc, lambda key=key: self.set_style(key)))
-        pick_dialog("Estilo de la app", opts)
+        pick_dialog("Colores de la app", opts)
+
+    def pick_layout(self):
+        """Ajustes › Diseño (cómo se ve el inicio); se combina con cualquier color."""
+        from ui.screens import pick_dialog
+        opts = []
+        for key, (name, desc) in theme.LAYOUTS.items():
+            mark = "✓ " if key == theme.layout else ""
+            opts.append((mark + name, desc, lambda key=key: self.set_layout(key)))
+        pick_dialog("Diseño de la app", opts)
+
+    def set_layout(self, layout: str) -> None:
+        from platform_utils import global_set
+        if layout == theme.layout:
+            return
+        global_set("layout", layout)
+        theme.configure(None, None, layout)
+        if self.sm.has_screen("settings"):
+            for w in self.sm.get_screen("settings").walk():
+                if type(w).__name__ == "SettingsTab":
+                    w.refresh()
+                    break
+        if self.sm.has_screen("start"):
+            self.sm.remove_widget(self.sm.get_screen("start"))
+        self.toast(f"Diseño: {theme.LAYOUTS[layout][0]}")
 
     def set_style(self, style: str) -> None:
         from platform_utils import global_set
@@ -277,6 +327,7 @@ class FenoRubusApp(MDApp):
         theme.configure(None, style)
         theme.apply(self.theme_cls)
         self._bg.source = theme.BACKGROUND
+        self._apply_mono()
         Window.clearcolor = theme.c(theme.SPLASH_BG)
         if self.sm.has_screen("crops"):
             self.sm.remove_widget(self.sm.get_screen("crops"))
@@ -683,10 +734,19 @@ class FenoRubusApp(MDApp):
 
     @property
     def start(self):
-        if theme.is_tech():                 # Aurora y Cristal: inicio con tarjetas de datos
+        """Inicio del cultivo según el diseño elegido (Ajustes › Diseño)."""
+        if self.sm.has_screen("start") and getattr(self.sm.get_screen("start"), "layout_key", None) != theme.layout:
+            self.sm.remove_widget(self.sm.get_screen("start"))
+        if theme.is_tech():                 # Tarjetas: avance de la semana y datos al frente
             from ui.start_tech import StartTech
-            return self._screen(StartTech, "start")
-        return self._screen(StartScreen, "start")
+            scr = self._screen(StartTech, "start")
+        elif theme.layout in ("lista", "mosaico", "terreno"):
+            from ui import start_layouts
+            scr = self._screen(start_layouts.CLASSES[theme.layout], "start")
+        else:
+            scr = self._screen(StartScreen, "start")
+        scr.layout_key = theme.layout
+        return scr
 
     def open_start(self):
         """Pantalla de inicio (I+D, Predio, Entrenador IA, cuenta de Google)."""

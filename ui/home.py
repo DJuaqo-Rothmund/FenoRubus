@@ -528,11 +528,44 @@ class StartBase(MDScreen):
         app().open_ai_lab()
 
 
-class StartScreen(StartBase):
-    """Inicio de los estilos de siempre (minimalista): cuatro módulos que flotan suave, arriba
-    el regreso a AeonCrop y la campana de notificaciones (lo que falta hoy)."""
-    FLOAT = ((0.0, "ic_feno"), (1.6, "ic_nb"), (4.8, "ic_yield"), (3.2, "ic_plantas"))
-    TILES = ("ic_feno", "ic_nb", "ic_yield", "ic_plantas")
+class StartMini(StartBase):
+    """Lo común a los inicios minimalistas (Ilustrado, Lista, Mosaicos, Terreno): cuatro
+    módulos, el regreso a AeonCrop y la campana de notificaciones (lo que falta hoy)."""
+
+    def _show_week(self, info):
+        self._week_info = info
+        super()._show_week(info)
+
+    def module_info(self) -> dict:
+        """Dato corto de cada módulo (lo muestran Lista, Mosaicos y Terreno)."""
+        a = app()
+        out = {"feno": "", "nb": "", "yield": "", "pl": ""}
+        info = getattr(self, "_week_info", None)
+        if info and info.get("total"):
+            out["feno"] = f"Semana {info['week']} · {info['done']} de {info['total']}"
+        elif info and info.get("title"):
+            out["feno"] = info["title"]
+        else:
+            out["feno"] = "I+D o Predio"
+        tasks = getattr(self, "_tasks", []) or []
+        nb = next((t for t in tasks if "cuaderno" in t.get("title", "").lower()), None)
+        out["nb"] = ("Hoy ya escrito" if nb["done"] else "Hoy sin escribir") if nb else "Bitácora del día"
+        try:
+            import datetime as dt
+            import phenology as ph_
+            season = ph_.season_of(dt.date.today())
+            n = sum(1 for x in a.yields.sets() if ph_.season_of(dt.date.fromisoformat(x["taken_on"])) == season)
+            out["yield"] = f"{n} estimación{'es' if n != 1 else ''} esta temporada" if n else "Sin estimaciones aún"
+        except Exception:  # noqa: BLE001
+            out["yield"] = "Estimaciones"
+        try:
+            from ui import plantas_ui
+            ts = plantas_ui.db().trials()
+            n = sum(t["plants"] for t in ts)
+            out["pl"] = f"{n:,} plantas".replace(",", ".") if n else "Hileras del campo"
+        except Exception:  # noqa: BLE001
+            out["pl"] = "Ficha de cada planta"
+        return out
 
     def _postit(self):
         from ui.pending import today_tasks
@@ -549,6 +582,12 @@ class StartScreen(StartBase):
     def open_tasks(self):
         from ui.pending import today_tasks
         NotifSheet(today_tasks(), on_close=self._postit).open()
+
+
+class StartScreen(StartMini):
+    """Diseño «Ilustrado»: los cuatro módulos como íconos dibujados que flotan suave."""
+    FLOAT = ((0.0, "ic_feno"), (1.6, "ic_nb"), (4.8, "ic_yield"), (3.2, "ic_plantas"))
+    TILES = ("ic_feno", "ic_nb", "ic_yield", "ic_plantas")
 
 
 class PhenoChooser:

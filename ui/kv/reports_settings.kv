@@ -264,10 +264,16 @@
                     id: style_text
                 GhostButton:
                     icon: "palette-outline"
-                    text: "Cambiar estilo"
+                    text: "Cambiar colores"
                     on_release: app.pick_style()
+                Body:
+                    id: layout_text
+                GhostButton:
+                    icon: "view-dashboard-outline"
+                    text: "Cambiar diseño"
+                    on_release: app.pick_layout()
                 Muted:
-                    text: "Vale para todos los cultivos. Al cambiarlo, la app se vuelve a dibujar (los datos no cambian)."
+                    text: "Colores y diseño se combinan como quieras y valen para todos los cultivos. Al cambiarlos, la app se vuelve a dibujar (los datos no cambian)."
             PaperCard:
                 id: card_reminder
                 SectionLabel:

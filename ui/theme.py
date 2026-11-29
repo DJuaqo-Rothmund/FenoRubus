@@ -268,8 +268,22 @@ STYLES = {
     "lino": ("Lino", "Claro y cálido, como papel de cuaderno, con detalles verde oliva"),
     "noche": ("Noche de huerto", "Azul noche y ciruela, con la fruta encendida como neón"),
     "aurora": ("Aurora", "Oscuro y tecnológico: luces de aurora, vidrio y datos al frente"),
-    "cristal": ("Cristal", "Claro y minimalista: tarjetas blancas, números grandes y negro"),
+    "cristal": ("Cristal", "Claro y minimalista: blanco limpio y negro"),
+    "menta": ("Menta", "Fresco y luminoso: menta, blanco y verde agua"),
+    "atardecer": ("Atardecer en el campo", "Cálido: durazno, arcilla y verde oliva"),
+    "grafito": ("Grafito", "Oscuro neutro y sobrio: solo la fruta con color"),
+    "contraste": ("Contraste", "Solo blanco y negro, todo (íconos y fotos incluidos): máxima lectura"),
 }
+# Diseño (independiente del color): cómo se ven el inicio y sus módulos.
+LAYOUTS = {
+    "ilustrado": ("Ilustrado", "Íconos dibujados que flotan sobre su burbuja"),
+    "tarjetas": ("Tarjetas", "Datos al frente: avance de la semana y una tarjeta por módulo"),
+    "lista": ("Lista", "Filas grandes con ícono, nombre y su dato; se usa con una mano"),
+    "mosaico": ("Mosaicos", "Cuatro bloques grandes de color, cada uno con su ícono y su dato"),
+    "terreno": ("Terreno", "Alto contraste y botones enormes: para pleno sol y con guantes"),
+}
+DEFAULT_LAYOUT = "ilustrado"
+layout = DEFAULT_LAYOUT
 # Estilos «tecnológicos»: el inicio muestra tarjetas con datos (ui/start_tech.py) y el fruto
 # del logo sin la órbita de estados.
 TECH_STYLES = ("aurora", "cristal")
@@ -320,8 +334,32 @@ STYLE_COLORS = {
         "INK": "#10131A", "INK_2": "#3B4252", "MUTED": "#6B7385", "WARN": "#B7791F",
         "GLASS": "#FFFFFFF5", "GLASS_STRONG": "#FFFFFFFF", "GLASS_EDGE": "#E3E7EF",
         "LINE": "#10131A1F", "SURFACE": "#FFFFFF", "SPLASH_BG": "#F4F6FA", "FILL_DARK": "#10131A"},
+    "menta": {
+        "LEAF_DARK": "#14463A", "LEAF": "#1F8A6A", "LEAF_LIGHT": "#5CC2A0", "LEAF_SOFT": "#DDF3EA",
+        "INK": "#15302A", "INK_2": "#3A5E55", "MUTED": "#6C8A82", "WARN": "#B7791F",
+        "GLASS": "#FFFFFFE6", "GLASS_STRONG": "#FFFFFFF5", "GLASS_EDGE": "#CFE9DF",
+        "LINE": "#14463A26", "SURFACE": "#FFFFFF", "SPLASH_BG": "#EAF7F2", "FILL_DARK": "#14463A"},
+    "atardecer": {
+        "LEAF_DARK": "#4A2A20", "LEAF": "#6C7A3A", "LEAF_LIGHT": "#A3B068", "LEAF_SOFT": "#F3E6D4",
+        "INK": "#3A221A", "INK_2": "#6A4A3D", "MUTED": "#94786A", "WARN": "#B7791F",
+        "GLASS": "#FFFAF5E6", "GLASS_STRONG": "#FFFCF8F5", "GLASS_EDGE": "#EBD3C2",
+        "LINE": "#4A2A2026", "SURFACE": "#FFFAF5", "SPLASH_BG": "#F9E9DC", "FILL_DARK": "#4A2A20"},
+    "grafito": {
+        "LEAF_DARK": "#ECEDEF", "LEAF": "#8FD1AE", "LEAF_LIGHT": "#6BB591", "LEAF_SOFT": "#2F3A35",
+        "INK": "#F0F1F3", "INK_2": "#BFC3CA", "MUTED": "#8E949E", "WARN": "#E8B55A",
+        "GLASS": "#2A2D33E6", "GLASS_STRONG": "#30343BF5", "GLASS_EDGE": "#FFFFFF22",
+        "LINE": "#FFFFFF1F", "SURFACE": "#34383F", "SPLASH_BG": "#1C1E22",
+        "FILL_DARK": "#121316", "NAV_TILE": "#E3E5E8", "ON_BERRY": "#121316", "BERRY_SOFT": "#3A2A31"},
+    "contraste": {
+        "LEAF_DARK": "#000000", "LEAF": "#000000", "LEAF_LIGHT": "#555555", "LEAF_SOFT": "#E6E6E6",
+        "INK": "#000000", "INK_2": "#000000", "MUTED": "#3A3A3A", "WARN": "#000000",
+        "GLASS": "#FFFFFFFF", "GLASS_STRONG": "#FFFFFFFF", "GLASS_EDGE": "#000000",
+        "LINE": "#000000", "SURFACE": "#FFFFFF", "SPLASH_BG": "#FFFFFF", "FILL_DARK": "#000000",
+        "NAV_TILE": "#FFFFFF", "ON_BERRY": "#FFFFFF",
+        "BERRY": "#000000", "BERRY_DARK": "#000000", "BERRY_LIGHT": "#555555", "BERRY_SOFT": "#E6E6E6"},
 }
-DARK_STYLES = ("bosque", "noche", "aurora")
+DARK_STYLES = ("bosque", "noche", "aurora", "grafito")
+MONO_STYLES = ("contraste",)          # todo en blanco y negro (la app pasa la imagen a grises)
 FRUIT_SOFT_DARK = {"noche": {"frambuesa": "#42223A", "arandano": "#252F58", "cranberry": "#45202C"},
                    "aurora": {"frambuesa": "#3A1830", "arandano": "#1B2750", "cranberry": "#3D1722"}}
 
@@ -336,18 +374,31 @@ def _crop_asset(name: str, crop: str) -> str:
 
 
 def is_tech() -> bool:
-    return style in TECH_STYLES
+    """Diseño «Tarjetas» (ui/start_tech.py)."""
+    return layout == "tarjetas"
+
+
+def is_mono() -> bool:
+    return style in MONO_STYLES
+
+
+def default_layout(style_name: str | None) -> str:
+    """Diseño para quien nunca lo eligió: el que traía su estilo (Aurora y Cristal: tarjetas)."""
+    return "tarjetas" if style_name in TECH_STYLES else DEFAULT_LAYOUT
 
 
 def is_dark() -> bool:
     return style in DARK_STYLES
 
 
-def configure(crop: str | None = None, style_name: str | None = None) -> None:
-    """Colores e imágenes del cultivo y del estilo (antes de construir las pantallas)."""
-    global crop_id, style, BACKGROUND, START_BG, BLOB_ID, LOGO, WORDMARK, FRUIT_SIMPLE
+def configure(crop: str | None = None, style_name: str | None = None, layout_name: str | None = None) -> None:
+    """Colores e imágenes del cultivo y del estilo (antes de construir las pantallas).
+    style_name: los colores; layout_name: el diseño (cómo se ve el inicio)."""
+    global crop_id, style, layout, BACKGROUND, START_BG, BLOB_ID, LOGO, WORDMARK, FRUIT_SIMPLE
     crop_id = crop or crop_id
     style = style_name if style_name in STYLES else (style if style_name is None else DEFAULT_STYLE)
+    if layout_name in LAYOUTS:
+        layout = layout_name
     g = globals()
     g.update(_BASE)
     g.update(FRUIT.get(crop_id, FRUIT["frambuesa"]))

@@ -40,8 +40,11 @@ class SettingsTab(MDScreen):
         for key in ("card_reminder", "card_season", "card_data", "card_share"):
             self._card(key, not home)
         name, desc = theme.STYLES[theme.style]
-        self.ids.style_text.text = f"[b]{name}[/b] · {desc}"
+        self.ids.style_text.text = f"[b]Colores: {name}[/b] · {desc}"
         self.ids.style_text.markup = True
+        lname, ldesc = theme.LAYOUTS[theme.layout]
+        self.ids.layout_text.text = f"[b]Diseño: {lname}[/b] · {ldesc}"
+        self.ids.layout_text.markup = True
         cfg = a.reminders.config()
         self._loading = True
         self.ids.enabled.active = cfg.enabled

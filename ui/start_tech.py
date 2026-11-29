@@ -37,7 +37,7 @@ def app():
 
 
 def dark() -> bool:
-    return theme.style == "aurora"
+    return theme.is_dark()          # cualquier color oscuro (Aurora, Bosque, Noche, Grafito)
 
 
 # Colores propios de estas pantallas (lo demás sale de la paleta del estilo).
@@ -318,20 +318,23 @@ KV = """
             size_hint_y: None
             height: dp(54)
             spacing: dp(8)
+            HomeMark:
+                pos_hint: {"center_y": .5}
+                on_release: app.open_crops()
             Image:
                 id: logo
                 source: theme.FRUIT_SIMPLE
                 fit_mode: "contain"
                 mipmap: True
                 size_hint: None, None
-                size: dp(48), dp(48)
-                height: dp(48)
+                size: dp(34), dp(34)
+                height: dp(34)
                 pos_hint: {"center_y": .5}
             Label:
                 text: root.brand
                 markup: True
                 bold: True
-                font_size: "24sp"
+                font_size: "20sp"
                 color: c(theme.INK)
                 text_size: self.size
                 halign: "left"
@@ -352,6 +355,11 @@ KV = """
                 id: gear
                 icon: "cog-outline"
                 on_release: app.open_settings(general_only=True)
+            BellButton:
+                id: bell
+                pending: 0
+                pos_hint: {"center_y": .5}
+                on_release: root.open_tasks()
         MDLabel:
             id: greeting
             font_style: "Body2"
@@ -371,24 +379,15 @@ KV = """
                 size_hint: None, None
                 height: dp(24)
                 spacing: dp(6)
-        TechPending:
-            id: postit
-            on_release: root.open_tasks()
         GridLayout:
             cols: 2
             spacing: dp(12)
             TechTile:
                 id: ic_id
                 source: theme.START_ID
-                label: "I+D"
+                label: "Fenología y mediciones"
                 accent: "#FF2D82"
-                on_release: root.open_profile("id")
-            TechTile:
-                id: ic_predio
-                source: theme.START_PREDIO
-                label: "Predio"
-                accent: "#19C98A"
-                on_release: root.open_profile("predio")
+                on_release: root.open_pheno()
             TechTile:
                 id: ic_nb
                 source: theme.START_NOTEBOOK
@@ -401,17 +400,12 @@ KV = """
                 label: "Rendimiento"
                 accent: "#3C78FF"
                 on_release: app.open_yield()
-        ModulePill:
-            id: plants_btn
-            source: theme.START_PLANTAS
-            text: "Plantas  [size=12sp][color=#6E7E75]· ficha de cada planta[/color][/size]"
-            on_release: app.open_plantas()
-        GhostButton:
-            id: crops_btn
-            icon: "home-variant-outline"
-            text: "AeonCrop · todos los cultivos"
-            height: dp(46)
-            on_release: app.open_crops()
+            TechTile:
+                id: ic_predio
+                source: theme.START_PLANTAS
+                label: "Plantas"
+                accent: "#19C98A"
+                on_release: app.open_plantas()
 """
 
 
@@ -496,10 +490,16 @@ class StartTech(StartBase):
         def n(count, one, many):
             return f"{count} {one if count == 1 else many}"
         try:
-            ids.ic_id.sub = n(len(a.workspaces.list("id")), "ensayo", "ensayos")
-            ids.ic_predio.sub = n(len(a.workspaces.list("predio")), "predio", "predios")
+            ids.ic_id.sub = (n(len(a.workspaces.list("id")), "ensayo", "ensayos") + " · "
+                             + n(len(a.workspaces.list("predio")), "predio", "predios"))
         except Exception:  # noqa: BLE001 - nunca bloquear el inicio
             pass
+        try:
+            from ui import plantas_ui
+            k = sum(t["plants"] for t in plantas_ui.db().trials())
+            ids.ic_predio.sub = f"{k:,} plantas".replace(",", ".") if k else "Hileras del campo"
+        except Exception:  # noqa: BLE001
+            ids.ic_predio.sub = ""
         try:
             from ui.pending import note_written
             ids.ic_nb.sub = "Hoy: página escrita" if note_written(a.db, _dt.date.today().isoformat()) else "Hoy sin escribir"
@@ -521,6 +521,19 @@ class StartTech(StartBase):
     def open_tasks(self):
         from ui.pending import today_tasks
         TechTasks(today_tasks(), on_close=self._postit).open()
+
+    def _postit(self):
+        """Notificaciones (antes la franja «Hoy falta»): número en la campana."""
+        from ui.pending import today_tasks
+        try:
+            self._tasks = today_tasks()
+        except Exception:  # noqa: BLE001
+            self._tasks = []
+        self.ids.bell.pending = sum(1 for t in self._tasks if not t["done"])
+
+    def open_pheno(self):
+        from ui.home import PhenoChooser
+        PhenoChooser(self.open_profile).open()
 
 
 # --------------------------------------------------------------------------- pendientes
