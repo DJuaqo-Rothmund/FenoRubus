@@ -24,6 +24,13 @@ Replicar la app oficial (ACPLAY, `com.aochuan.acplay`) para usar todos los boton
   el sondeo de estado ya no se duplica al reconectar; las notificaciones se leen respetando el desplazamiento del buffer.
   Las tramas generadas se comprobaron contra los ejemplos de PROTOCOLO.md.
 
+## Ajustes del Smart XE en la cámara (GimbalSettings.java)
+- Se abren tocando el ícono de Bluetooth (conectado) o manteniéndolo presionado.
+- Botones: cada acción (foto, cambiar cámara, Listo, cambiar función de la rueda, recentrar, flash, cuadrícula)
+  se asigna tocándola y pulsando el botón en el mango; mantener presionada la quita. «Restablecer» vuelve a los
+  de la app oficial. AeonGimbal solo informa «id:estado» (o «fXXXX» en Yangguo) y la cámara busca la acción.
+- Rueda de enfoque: Enfoque / Exposición / Zoom, con sensibilidad 1–10.
+
 ## Pendiente
 - Probar la página publicada con el estabilizador real.
 - Con el modo Diagnóstico, confirmar qué id/estado manda cada botón físico del XE y ajustar el mapeo en `handleWB`/`handleYG`.

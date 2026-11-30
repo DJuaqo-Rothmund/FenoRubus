@@ -45,9 +45,8 @@ import java.util.UUID;
 @SuppressLint("MissingPermission")
 public class AeonGimbal {
     private static final String TAG = "AeonGimbal";
-    private static final String PREFS = "aeon_gimbal", KEY_ADDR = "address", KEY_NAME = "name", KEY_DONE = "done_button";
-    /** Botón que hace «Listo» (salir de la cámara) si no se eligió otro: botón 2, un clic. */
-    private static final String DEFAULT_DONE = "2:1";
+    static final String PREFS = "aeon_gimbal";
+    private static final String KEY_ADDR = "address", KEY_NAME = "name";
 
     private static UUID u(String s) { return UUID.fromString("0000" + s + "-0000-1000-8000-00805f9b34fb"); }
 
@@ -62,20 +61,15 @@ public class AeonGimbal {
     public interface Listener {
         /** Estado para mostrar: 0 desconectado, 1 buscando / conectando, 2 conectado. */
         void onGimbalState(int state, String text);
-        void onGimbalShutter();
-        void onGimbalSwitchCamera();
+        /** Un botón del mango: key identifica botón y forma de pulsarlo («3:1» = botón 3, un clic;
+         *  «f401A» = función del firmware Yangguo); label lo describe para mostrarlo. */
+        void onGimbalButton(String key, String label);
         /** kind = ZOOM o FOCUS; dir = +1 (acercar), -1 (alejar) o 0 (soltó la rueda). */
         void onGimbalWheel(int kind, int dir);
-        /** Un botón que no tiene acción asignada (para saber qué manda cada botón). */
-        void onGimbalOther(String text);
         /** Bytes recibidos (solo con el diagnóstico activo). */
         void onGimbalRaw(String hex);
         /** No se reconoció ninguno por el nombre: elegir de la lista (luego llamar a choose). */
         void onGimbalChoose(String[] labels, BluetoothDevice[] devices);
-        /** El botón elegido para «Listo»: salir de la cámara con las fotos sacadas. */
-        void onGimbalDone();
-        /** Se aprendió el botón para «Listo» (text = cuál), o null si no se pulsó ninguno a tiempo. */
-        void onGimbalLearned(String text);
     }
 
     private final Context ctx;
@@ -93,38 +87,6 @@ public class AeonGimbal {
     private int fails = 0;
     private String deviceName = "";
     public boolean diagnostics = false;
-    private boolean learning = false;
-
-    /** El próximo botón que se pulse en el estabilizador queda como «Listo». */
-    public void learnDoneButton() {
-        learning = true;
-        main.removeCallbacks(learnTimeout);
-        main.postDelayed(learnTimeout, 15000);
-    }
-
-    private final Runnable learnTimeout = new Runnable() {
-        public void run() {
-            if (!learning) return;
-            learning = false;
-            listener.onGimbalLearned(null);
-        }
-    };
-
-    /** true si el botón ya quedó atendido: se estaba aprendiendo (solo se guarda) o es «Listo». */
-    private boolean doneButton(String key) {
-        if (learning) {
-            learning = false;
-            main.removeCallbacks(learnTimeout);
-            prefs().edit().putString(KEY_DONE, key).apply();
-            listener.onGimbalLearned(key);
-            return true;
-        }
-        if (key.equals(prefs().getString(KEY_DONE, DEFAULT_DONE))) {
-            listener.onGimbalDone();
-            return true;
-        }
-        return false;
-    }
 
     public AeonGimbal(Context c, Listener l) {
         ctx = c.getApplicationContext();
@@ -605,6 +567,24 @@ public class AeonGimbal {
 
     private static int u8(List<Byte> f, int i) { return f.get(i) & 0xFF; }
 
+    /** Nombre para mostrar de un botón (key de onGimbalButton). */
+    public static String label(String key) {
+        if (key == null || key.isEmpty()) return "Sin asignar";
+        if (key.startsWith("f")) {
+            if (key.equals("f401A")) return "Disparador";
+            if (key.equals("f401B")) return "Cambiar cámara (firmware)";
+            if (key.equals("f4026")) return "Seguimiento (firmware)";
+            return "Función " + key.substring(1);
+        }
+        String[] p = key.split(":");
+        if (p.length != 2) return key;
+        try {
+            return "Botón " + p[0] + " · " + click(Integer.parseInt(p[1]));
+        } catch (NumberFormatException e) {
+            return key;
+        }
+    }
+
     private static String click(int st) {
         switch (st) {
             case 1: return "clic";
@@ -619,11 +599,8 @@ public class AeonGimbal {
         int func = u8(f, 3);
         if (diagnostics && func != 0x51 && func != 0x00) listener.onGimbalRaw(hex(f));
         if (func == 0x84 && f.size() >= 9) {                       // botón
-            int id = u8(f, 6), st = u8(f, 7);
-            if (doneButton(id + ":" + st)) return;
-            if ((id == 3 || id == 4) && st == 1) listener.onGimbalShutter();
-            else if ((id == 3 && st == 2) || (id == 4 && st == 3) || (id == 2 && st == 2)) listener.onGimbalSwitchCamera();
-            else listener.onGimbalOther("Botón " + id + " · " + click(st) + " (sin uso)");
+            String key = u8(f, 6) + ":" + u8(f, 7);
+            listener.onGimbalButton(key, label(key));
         } else if (func == 0x86 && f.size() >= 9) {                // rueda
             int kind = u8(f, 6), v = u8(f, 7);
             listener.onGimbalWheel(kind == 1 ? ZOOM : FOCUS, v == 0 ? 0 : v == 0xFD ? 1 : -1);
@@ -634,13 +611,12 @@ public class AeonGimbal {
         int func = (u8(f, 4) << 8) | u8(f, 5);
         if (diagnostics && func != 0x800F && func != 0x8018) listener.onGimbalRaw(hex(f));
         List<Byte> p = f.subList(8, f.size() - 2);
-        boolean ack = func == 0x800F || func == 0x8018 || func == 0x400C;
-        if (!ack && doneButton(String.format(Locale.ROOT, "f%04X", func))) return;
-        if (func == 0x401A) listener.onGimbalShutter();
-        else if (func == 0x401B) listener.onGimbalSwitchCamera();
-        else if (func == 0x400C && p.size() >= 2) {
+        if (func == 0x400C && p.size() >= 2) {
             int kind = p.get(0) & 0xFF, v = p.get(1);                 // con signo
             listener.onGimbalWheel(kind == 1 ? ZOOM : FOCUS, v == 0 ? 0 : v < 0 ? 1 : -1);
+        } else if ((func & 0xFF00) == 0x4000 && func != 0x4005 && func != 0x400B) {   // botones (no ecos)
+            String key = String.format(Locale.ROOT, "f%04X", func);
+            listener.onGimbalButton(key, label(key));
         }
     }
 }
