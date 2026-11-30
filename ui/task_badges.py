@@ -1,8 +1,11 @@
 """
 ui/task_badges.py
 =================
-Insignias flotantes de SINCRONIZAR y RESPALDO (Google Drive), al costado derecho de la
-pantalla, encima de todo: así se puede seguir trabajando mientras corren.
+Insignias flotantes de SINCRONIZAR y RESPALDO (Google Drive), encima de todo: así se puede
+seguir trabajando mientras corren.
+
+* Por defecto, arriba a la derecha, al lado del logo (ahí hay espacio y no tapan nada).
+* Se pueden arrastrar con el dedo; cada una recuerda dónde se dejó (en el teléfono).
 
 * Aparecen solo cuando el usuario pide sincronizar o respaldar (no en lo automático).
 * Anillo con el avance y el porcentaje: rojo → amarillo → verde.
@@ -25,11 +28,16 @@ from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.floatlayout import FloatLayout
 from kivymd.app import MDApp
 
+from platform_utils import global_get, global_set
+
 RED, YELLOW, GREEN, BLUE = "#D64545", "#E3A919", "#2E9E50", "#2F7FD6"
-KINDS = {   # tipo -> (ícono, nombre, posición vertical desde abajo en dp)
-    "sync": ("sync", "Sincronización", 210),
-    "backup": ("cloud-upload-outline", "Respaldo", 290),
+KINDS = {   # tipo -> (ícono, nombre, fila por defecto: 0 = la de más arriba)
+    "sync": ("sync", "Sincronización", 0),
+    "backup": ("cloud-upload-outline", "Respaldo", 1),
 }
+POS_KEY = "task_badges_pos"     # {tipo: [x, y]} como fracción del ancho y alto de la pantalla
+TOP_DP = 64                     # por defecto: justo bajo la fila de botones de arriba (campana)
+DRAG_DP = 10                    # moverse más que esto ya es arrastrar, no tocar
 
 KV = """
 #:import c ui.theme.c
@@ -134,6 +142,35 @@ class TaskBadge(ButtonBehavior, FloatLayout):
         self.kind = kind
         self.icon = KINDS[kind][0]
         self._spin = Clock.schedule_interval(self._turn, 1 / 30)
+        self._t0 = None
+        self.dragging = False
+
+    # ------------------------------------------------------------ arrastrar
+    def on_touch_down(self, touch):
+        if self.collide_point(*touch.pos):
+            self._t0 = (touch.x, touch.y, self.x, self.y)
+            self.dragging = False
+        return super().on_touch_down(touch)
+
+    def on_touch_move(self, touch):
+        if touch.grab_current is self and self._t0:
+            x0, y0, bx, by = self._t0
+            if not self.dragging and abs(touch.x - x0) + abs(touch.y - y0) > dp(DRAG_DP):
+                self.dragging = True
+            if self.dragging:
+                self.pos = clamp(bx + touch.x - x0, by + touch.y - y0, self.width)
+                return True
+        return super().on_touch_move(touch)
+
+    def on_touch_up(self, touch):
+        if touch.grab_current is self and self.dragging:
+            touch.ungrab(self)
+            self.dragging, self._t0, self.state = False, None, "normal"
+            saved = _saved()
+            saved[self.kind] = [self.x / max(1, Window.width), self.y / max(1, Window.height)]
+            global_set(POS_KEY, saved)
+            return True                      # moverla no la cierra
+        return super().on_touch_up(touch)
 
     def _turn(self, *_):
         if self.state_ == "run" and self.kind == "sync":
@@ -156,9 +193,34 @@ _badges: dict[str, TaskBadge] = {}
 _loaded = False
 
 
+def clamp(x: float, y: float, size: float) -> tuple[float, float]:
+    m = dp(6)
+    return (min(max(x, m), max(m, Window.width - size - m)),
+            min(max(y, m), max(m, Window.height - size - m)))
+
+
+def _saved() -> dict:
+    v = global_get(POS_KEY, None)
+    return dict(v) if isinstance(v, dict) else {}
+
+
+def default_pos(kind: str, size: float) -> tuple[float, float]:
+    """Arriba a la derecha, al lado del logo, bajo la campana; una bajo la otra."""
+    row = KINDS[kind][2]
+    return (Window.width - size - dp(12),
+            Window.height - dp(TOP_DP) - size - row * (size + dp(8)))
+
+
 def _place(*_):
+    saved = _saved()
     for kind, b in _badges.items():
-        b.pos = (Window.width - dp(78), dp(KINDS[kind][2]))
+        if b.dragging:
+            continue
+        if kind in saved:
+            fx, fy = saved[kind]
+            b.pos = clamp(fx * Window.width, fy * Window.height, b.width)
+        else:
+            b.pos = clamp(*default_pos(kind, b.width), b.width)
 
 
 def _remove(kind: str):
