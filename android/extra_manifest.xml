@@ -12,3 +12,5 @@
             <data android:mimeType="*/*" />
         </intent>
     </queries>
+    <!-- Bluetooth LE para el estabilizador (opcional: la app se instala igual sin él). -->
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />

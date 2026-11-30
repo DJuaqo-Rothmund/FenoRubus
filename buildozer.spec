@@ -66,6 +66,8 @@ fullscreen = 0
 # - INTERNET / ACCESS_NETWORK_STATE: respaldo de fotos en Google Drive (solo Wi-Fi opcional).
 # - ACCESS_FINE/COARSE_LOCATION: ubicación GPS opcional de cada muestra (se pide al usarla).
 # - ACCESS_MEDIA_LOCATION: leer las coordenadas GPS guardadas en las fotos de la galería.
+# - BLUETOOTH (≤ Android 11) y BLUETOOTH_SCAN / BLUETOOTH_CONNECT (Android 12+): botones del
+#   estabilizador Aochuan en la cámara de la app (AeonGimbal.java); se piden al tocar su ícono.
 android.permissions = INTERNET,
     ACCESS_FINE_LOCATION,
     ACCESS_COARSE_LOCATION,
@@ -81,7 +83,11 @@ android.permissions = INTERNET,
     SCHEDULE_EXACT_ALARM,
     USE_EXACT_ALARM,
     FOREGROUND_SERVICE,
-    VIBRATE
+    VIBRATE,
+    (name=android.permission.BLUETOOTH;maxSdkVersion=30),
+    (name=android.permission.BLUETOOTH_ADMIN;maxSdkVersion=30),
+    BLUETOOTH_SCAN,
+    BLUETOOTH_CONNECT
 
 # (int) Target Android API / minimum API
 android.api = 34
