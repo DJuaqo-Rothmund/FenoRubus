@@ -895,6 +895,7 @@ public class AeonCamera extends ComponentActivity implements AeonGimbal.Listener
         String[] items = {
                 "Recentrar el estabilizador",
                 gimbal.diagnostics ? "Diagnóstico: apagar" : "Diagnóstico: ver lo que manda cada botón",
+                "Elegir el botón para «Listo» (salir de la cámara)",
                 "Buscar otro estabilizador",
                 "Desconectar"};
         new AlertDialog.Builder(this)
@@ -905,7 +906,10 @@ public class AeonCamera extends ComponentActivity implements AeonGimbal.Listener
                         else if (which == 1) {
                             gimbal.diagnostics = !gimbal.diagnostics;
                             keyInfo.setText(gimbal.diagnostics ? "Diagnóstico: pulse los botones del estabilizador" : "");
-                        } else if (which == 2) gimbal.searchAgain();
+                        } else if (which == 2) {
+                            gimbal.learnDoneButton();
+                            keyInfo.setText("Pulse una vez el botón del estabilizador que hará «Listo»…");
+                        } else if (which == 3) gimbal.searchAgain();
                         else gimbal.stop();
                     }
                 })
@@ -954,6 +958,28 @@ public class AeonCamera extends ComponentActivity implements AeonGimbal.Listener
         keyInfo.setText("Estabilizador → cambiar de cámara");
         front = !front;
         startCamera();
+    }
+
+    public void onGimbalDone() {
+        keyInfo.setText("Estabilizador → Listo");
+        finishWithPhotos();
+    }
+
+    public void onGimbalLearned(String key) {
+        if (key == null) {
+            keyInfo.setText("No llegó ningún botón: el estabilizador no avisa ese botón a la app");
+            return;
+        }
+        String what = key;
+        if (key.startsWith("f")) {
+            what = "función " + key.substring(1);
+        } else if (key.contains(":")) {
+            String st = key.split(":")[1];
+            String kind = st.equals("1") ? "clic" : st.equals("2") ? "doble clic" : st.equals("3") ? "triple clic"
+                    : st.equals("6") ? "pulsación larga" : "estado " + st;
+            what = "botón " + key.split(":")[0] + ", " + kind;
+        }
+        keyInfo.setText("Listo quedó en: " + what);
     }
 
     public void onGimbalOther(String text) {
