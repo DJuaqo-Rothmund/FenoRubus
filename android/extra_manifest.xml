@@ -14,3 +14,7 @@
     </queries>
     <!-- Bluetooth LE para el estabilizador (opcional: la app se instala igual sin él). -->
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+    <!-- Buscar el estabilizador sin usar la ubicación (Android 12+): si no, algunos teléfonos
+         no entregan resultados con la ubicación apagada. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />

@@ -68,6 +68,7 @@ fullscreen = 0
 # - ACCESS_MEDIA_LOCATION: leer las coordenadas GPS guardadas en las fotos de la galería.
 # - BLUETOOTH (≤ Android 11) y BLUETOOTH_SCAN / BLUETOOTH_CONNECT (Android 12+): botones del
 #   estabilizador Aochuan en la cámara de la app (AeonGimbal.java); se piden al tocar su ícono.
+#   BLUETOOTH_SCAN va en android/extra_manifest.xml con «neverForLocation» (buscar sin ubicación).
 android.permissions = INTERNET,
     ACCESS_FINE_LOCATION,
     ACCESS_COARSE_LOCATION,
@@ -86,7 +87,6 @@ android.permissions = INTERNET,
     VIBRATE,
     (name=android.permission.BLUETOOTH;maxSdkVersion=30),
     (name=android.permission.BLUETOOTH_ADMIN;maxSdkVersion=30),
-    BLUETOOTH_SCAN,
     BLUETOOTH_CONNECT
 
 # (int) Target Android API / minimum API

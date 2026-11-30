@@ -68,6 +68,8 @@ public class AeonGimbal {
         void onGimbalOther(String text);
         /** Bytes recibidos (solo con el diagnóstico activo). */
         void onGimbalRaw(String hex);
+        /** No se reconoció ninguno por el nombre: elegir de la lista (luego llamar a choose). */
+        void onGimbalChoose(String[] labels, BluetoothDevice[] devices);
     }
 
     private final Context ctx;
@@ -80,7 +82,9 @@ public class AeonGimbal {
     private int family = NONE;
     private final ArrayList<Byte> buf = new ArrayList<Byte>();
     private final ArrayList<ScanResult> found = new ArrayList<ScanResult>();
-    private boolean scanning = false, wanted = false;
+    private final ArrayList<ScanResult> others = new ArrayList<ScanResult>();   // otros equipos con nombre
+    private boolean scanning = false, wanted = false, wasReady = false;
+    private int fails = 0;
     private String deviceName = "";
     public boolean diagnostics = false;
 
@@ -142,9 +146,42 @@ public class AeonGimbal {
         if (addr != null) {
             deviceName = savedName();
             connect(adapter.getRemoteDevice(addr));
-        } else {
+        } else if (!fromSystem()) {
             scan();
         }
+    }
+
+    private static boolean nameLooksLikeGimbal(String n) {
+        String l = n == null ? "" : n.toLowerCase(Locale.ROOT);
+        return l.startsWith("smart") || l.startsWith("stalibizer") || l.startsWith("aochuan") || l.contains("smart x")
+                || l.contains("smartx") || l.startsWith("xe") || l.contains("gimbal");
+    }
+
+    /** Si el estabilizador ya está vinculado o conectado al teléfono (modo «control de volumen»),
+     *  no se anuncia y la búsqueda no lo ve: se toma de ahí directamente. */
+    private boolean fromSystem() {
+        ArrayList<BluetoothDevice> cands = new ArrayList<BluetoothDevice>();
+        try {
+            BluetoothManager bm = (BluetoothManager) ctx.getSystemService(Context.BLUETOOTH_SERVICE);
+            if (bm != null) cands.addAll(bm.getConnectedDevices(BluetoothProfile.GATT));
+        } catch (Exception ignored) { }
+        try { cands.addAll(adapter.getBondedDevices()); } catch (Exception ignored) { }
+        for (BluetoothDevice d : cands) {
+            String n = d.getName();
+            if (nameLooksLikeGimbal(n)) {
+                choose(d, n);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Conectar al equipo elegido (y recordarlo). */
+    public void choose(BluetoothDevice d, String n) {
+        wanted = true;
+        deviceName = n == null ? "" : n;
+        prefs().edit().putString(KEY_ADDR, d.getAddress()).putString(KEY_NAME, deviceName).apply();
+        connect(d);
     }
 
     /** Olvida el equipo guardado y busca otro. */
@@ -170,9 +207,7 @@ public class AeonGimbal {
                 if (x.equals(WB_SVC) || x.equals(YG_SVC)) return true;
             }
         }
-        String n = name(r);
-        String l = n.toLowerCase(Locale.ROOT);
-        return l.startsWith("smart") || l.startsWith("stalibizer") || l.startsWith("aochuan") || l.contains("smart x");
+        return nameLooksLikeGimbal(name(r));
     }
 
     private static String name(ScanResult r) {
@@ -184,7 +219,12 @@ public class AeonGimbal {
     private final ScanCallback scanCb = new ScanCallback() {
         @Override
         public void onScanResult(int type, ScanResult r) {
-            if (!looksLikeGimbal(r)) return;
+            if (!looksLikeGimbal(r)) {
+                if (name(r).isEmpty()) return;
+                for (ScanResult o : others) if (o.getDevice().getAddress().equals(r.getDevice().getAddress())) return;
+                others.add(r);
+                return;
+            }
             for (int i = 0; i < found.size(); i++) {
                 if (found.get(i).getDevice().getAddress().equals(r.getDevice().getAddress())) {
                     found.set(i, r);
@@ -209,6 +249,7 @@ public class AeonGimbal {
             return;
         }
         found.clear();
+        others.clear();
         scanning = true;
         state(1, "Buscando el estabilizador… (enciéndalo cerca del teléfono)");
         ScanSettings st = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build();
@@ -235,8 +276,22 @@ public class AeonGimbal {
     private void endScan() {
         stopScan();
         if (!wanted) return;
+        if (found.isEmpty() && !others.isEmpty()) {
+            // Ninguno con nombre conocido: que la persona elija (puede que el XE se llame distinto).
+            String[] labels = new String[others.size()];
+            BluetoothDevice[] devs = new BluetoothDevice[others.size()];
+            for (int i = 0; i < others.size(); i++) {
+                labels[i] = name(others.get(i)) + "  (" + others.get(i).getRssi() + " dBm)";
+                devs[i] = others.get(i).getDevice();
+            }
+            wanted = false;
+            state(0, "Elija el estabilizador de la lista");
+            listener.onGimbalChoose(labels, devs);
+            return;
+        }
         if (found.isEmpty()) {
-            state(0, "No se encontró el estabilizador. Enciéndalo, ciérrele la app oficial y toque el ícono de Bluetooth otra vez"
+            state(0, "No se encontró el estabilizador. Si está vinculado al teléfono como control (modo volumen), "
+                    + "desvincúlelo en Ajustes › Bluetooth, apáguelo y enciéndalo, y toque el ícono otra vez"
                     + (Build.VERSION.SDK_INT < 31 ? " (con la ubicación del teléfono activada)" : ""));
             wanted = false;
             return;
@@ -262,6 +317,7 @@ public class AeonGimbal {
 
     private void closeGatt() {
         main.removeCallbacks(poll);
+        wasReady = false;
         writeChr = null;
         family = NONE;
         buf.clear();
@@ -296,8 +352,14 @@ public class AeonGimbal {
                 main.post(new Runnable() {
                     public void run() {
                         if (g != gatt) return;
+                        boolean neverReady = !wasReady;
                         closeGatt();
-                        if (wanted) {
+                        if (wanted && neverReady && ++fails >= 2) {
+                            // No se pudo hablar con él: se olvida y se busca de nuevo.
+                            fails = 0;
+                            prefs().edit().remove(KEY_ADDR).remove(KEY_NAME).apply();
+                            scan();
+                        } else if (wanted) {
                             state(1, "Estabilizador desconectado · reintentando…");
                             main.postDelayed(reconnect, 3000);
                         }
@@ -387,6 +449,8 @@ public class AeonGimbal {
     private void ready() {
         if (writeChr == null) return;
         main.removeCallbacks(poll);
+        wasReady = true;
+        fails = 0;
         String n = deviceName.isEmpty() ? "Estabilizador" : deviceName;
         state(2, n + " conectado · todos los botones activos");
         main.post(poll);

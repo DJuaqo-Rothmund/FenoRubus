@@ -920,6 +920,21 @@ public class AeonCamera extends ComponentActivity implements AeonGimbal.Listener
         keyInfo.setText(hex);
     }
 
+    public void onGimbalChoose(String[] labels, final android.bluetooth.BluetoothDevice[] devices) {
+        final String[] names = labels.clone();
+        new AlertDialog.Builder(this)
+                .setTitle("¿Cuál es el estabilizador?")
+                .setItems(labels, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        String n = names[which];
+                        int cut = n.lastIndexOf("  (");
+                        gimbal.choose(devices[which], cut > 0 ? n.substring(0, cut) : n);
+                    }
+                })
+                .setNegativeButton("Ninguno", null)
+                .show();
+    }
+
     /** La rueda avisa un sentido al girar y 0 al soltar: mientras tanto el zoom o el enfoque avanzan solos. */
     public void onGimbalWheel(int kind, int dir) {
         wheelSeen = System.currentTimeMillis();
