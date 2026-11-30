@@ -3,6 +3,8 @@ package org.rubus.fenorubus;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.content.pm.ActivityInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -12,7 +14,14 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
+import android.hardware.camera2.CameraCaptureSession;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CaptureRequest;
+import android.hardware.camera2.CaptureResult;
+import android.hardware.camera2.TotalCaptureResult;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.util.Range;
 import android.util.TypedValue;
@@ -32,6 +41,11 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 
 import androidx.activity.ComponentActivity;
+import androidx.camera.camera2.interop.Camera2CameraControl;
+import androidx.camera.camera2.interop.Camera2CameraInfo;
+import androidx.camera.camera2.interop.Camera2Interop;
+import androidx.camera.camera2.interop.CaptureRequestOptions;
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop;
 import androidx.camera.core.AspectRatio;
 import androidx.camera.core.Camera;
 import androidx.camera.core.CameraSelector;
@@ -71,9 +85,14 @@ import java.util.concurrent.TimeUnit;
  * Botones de un estabilizador o control Bluetooth: volumen = foto;
  * cámara/Enter/reproducir = foto; siguiente/anterior/← → = cambiar de zoom; enfoque = enfocar.
  *
+ * Estabilizadores Aochuan (Smart XE…) por Bluetooth LE con su propio protocolo (AeonGimbal):
+ * ícono de Bluetooth arriba. Disparador = foto; rueda de zoom = zoom continuo; rueda de enfoque
+ * = enfoque manual (tocar la imagen vuelve al automático); doble clic = cambiar de cámara.
+ *
  * Devuelve (RESULT_OK) en el extra «paths» las rutas de las fotos (en la caché de la app).
  */
-public class AeonCamera extends ComponentActivity {
+@androidx.annotation.OptIn(markerClass = ExperimentalCamera2Interop.class)
+public class AeonCamera extends ComponentActivity implements AeonGimbal.Listener {
     private static final String TAG = "AeonCamera";
     public static final String EXTRA_PATHS = "paths";
     public static final String EXTRA_TITLE = "title";
@@ -91,7 +110,22 @@ public class AeonCamera extends ComponentActivity {
     private ImageView thumb;
     private View focusRing, flashView;
     private GridView grid;
-    private Icon flashIcon, gridIcon, expIcon;
+    private Icon flashIcon, gridIcon, expIcon, gimbalIcon;
+    private AeonGimbal gimbal;
+    private GimbalSettings cfg;
+    private GimbalSettings.Panel panel;
+    private float expAcc = 0f;                       // exposición con la rueda: pasos acumulados
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private static final int RC_BT = 0x4B1;
+    private int wheelKind = -1, wheelDir = 0;
+    private long wheelSeen = 0;
+    private boolean manualFocus = false;
+    // Estabilizador vinculado también como control de volumen: el mismo botón llega dos veces
+    // (tecla de volumen y aviso Bluetooth). Se espera un instante y se saca una sola foto.
+    private static final long DUP_MS = 500;
+    private long lastGimbalButton = 0, lastVolumeShot = 0;
+    private Runnable pendingVolumeShot = null;
+    private float focusDiopters = -1f;                 // último enfoque que informó la cámara
     private LinearLayout expBox;
     private SeekBar expBar;
     private final ArrayList<Float> zoomList = new ArrayList<Float>();
@@ -120,7 +154,7 @@ public class AeonCamera extends ComponentActivity {
     // ------------------------------------------------------------------ íconos dibujados
     /** Íconos simples dibujados (sin depender de fuentes de íconos). */
     static class Icon extends View {
-        static final int FLASH = 0, GRID = 1, EXPOSURE = 2, SWITCH = 3;
+        static final int FLASH = 0, GRID = 1, EXPOSURE = 2, SWITCH = 3, GIMBAL = 4;
         final int kind;
         int state = 0;          // flash: 0 apagado, 1 auto, 2 encendido · otros: 0/1 activo
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -132,53 +166,81 @@ public class AeonCamera extends ComponentActivity {
             p.setStrokeJoin(Paint.Join.ROUND);
         }
 
+        private Path poly(float cx, float cy, float u, float... xy) {
+            Path b = new Path();
+            for (int i = 0; i < xy.length; i += 2) {
+                if (i == 0) b.moveTo(cx + xy[i] * u, cy + xy[i + 1] * u);
+                else b.lineTo(cx + xy[i] * u, cy + xy[i + 1] * u);
+            }
+            return b;
+        }
+
         @Override
         protected void onDraw(Canvas c) {
             float w = getWidth(), h = getHeight(), s = Math.min(w, h), cx = w / 2, cy = h / 2;
             float u = s / 24f;
-            boolean on = kind == FLASH ? state != 0 : state == 1;
-            p.setColor(on ? GOLD : Color.WHITE);
-            p.setStrokeWidth(1.9f * u);
+            boolean on = kind == FLASH ? state != 0 : kind == GIMBAL ? state == 2 : state == 1;
+            int col = on ? GOLD : Color.WHITE;
+            // fondo: círculo translúcido (dorado suave si está activo)
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(on ? 0x2EF2C14E : 0x1FFFFFFF);
+            c.drawCircle(cx, cy, 12 * u, p);
+            p.setColor(col);
+            p.setStrokeWidth(1.5f * u);
             p.setStyle(Paint.Style.STROKE);
             if (kind == FLASH) {
-                Path b = new Path();
-                b.moveTo(cx + 1.5f * u, cy - 9 * u);
-                b.lineTo(cx - 5 * u, cy + 1 * u);
-                b.lineTo(cx - .5f * u, cy + 1 * u);
-                b.lineTo(cx - 1.5f * u, cy + 9 * u);
-                b.lineTo(cx + 5 * u, cy - 1.5f * u);
-                b.lineTo(cx + .5f * u, cy - 1.5f * u);
+                Path b = poly(cx, cy, u, 1.5f, -7, -4, 1, -.3f, 1, -1.5f, 7, 4, -1, .3f, -1);
                 b.close();
-                c.drawPath(b, p);
-                if (state == 0) c.drawLine(cx - 7 * u, cy - 7 * u, cx + 7 * u, cy + 7 * u, p);
-                if (state == 1) {
+                if (state == 0) {
+                    c.drawPath(b, p);
+                    c.drawLine(cx - 6 * u, cy - 6 * u, cx + 6 * u, cy + 6 * u, p);
+                } else {
                     p.setStyle(Paint.Style.FILL);
-                    p.setTextSize(7.5f * u);
-                    p.setFakeBoldText(true);
-                    c.drawText("A", cx + 5 * u, cy + 9 * u, p);
+                    c.drawPath(b, p);
+                    if (state == 1) {
+                        p.setTextSize(6 * u);
+                        p.setFakeBoldText(true);
+                        c.drawText("A", cx + 3.6f * u, cy + 7.4f * u, p);
+                    }
                 }
             } else if (kind == GRID) {
-                RectF r = new RectF(cx - 8 * u, cy - 8 * u, cx + 8 * u, cy + 8 * u);
-                c.drawRoundRect(r, 2 * u, 2 * u, p);
+                RectF r = new RectF(cx - 6.5f * u, cy - 6.5f * u, cx + 6.5f * u, cy + 6.5f * u);
+                c.drawRoundRect(r, 2.2f * u, 2.2f * u, p);
                 for (int i = 1; i < 3; i++) {
-                    float t = -8 * u + i * 16 * u / 3;
-                    c.drawLine(cx + t, cy - 8 * u, cx + t, cy + 8 * u, p);
-                    c.drawLine(cx - 8 * u, cy + t, cx + 8 * u, cy + t, p);
+                    float t = -6.5f * u + i * 13 * u / 3;
+                    c.drawLine(cx + t, cy - 6.5f * u, cx + t, cy + 6.5f * u, p);
+                    c.drawLine(cx - 6.5f * u, cy + t, cx + 6.5f * u, cy + t, p);
                 }
-            } else if (kind == EXPOSURE) {
-                c.drawCircle(cx, cy, 8.5f * u, p);
-                c.drawLine(cx - 6 * u, cy + 6 * u, cx + 6 * u, cy - 6 * u, p);
-                c.drawLine(cx - 6 * u, cy - 3 * u, cx - 1.5f * u, cy - 3 * u, p);
-                c.drawLine(cx - 3.75f * u, cy - 5.25f * u, cx - 3.75f * u, cy - .75f * u, p);
-                c.drawLine(cx + 1.5f * u, cy + 3.5f * u, cx + 6 * u, cy + 3.5f * u, p);
-            } else {                                  // cambiar cámara: dos flechas en círculo
-                RectF r = new RectF(cx - 8 * u, cy - 8 * u, cx + 8 * u, cy + 8 * u);
-                c.drawArc(r, 200, 140, false, p);
-                c.drawArc(r, 20, 140, false, p);
-                c.drawLine(cx + 7.5f * u, cy - 3 * u, cx + 8 * u, cy + 1.5f * u, p);
-                c.drawLine(cx + 8 * u, cy + 1.5f * u, cx + 4 * u, cy - .5f * u, p);
-                c.drawLine(cx - 7.5f * u, cy + 3 * u, cx - 8 * u, cy - 1.5f * u, p);
-                c.drawLine(cx - 8 * u, cy - 1.5f * u, cx - 4 * u, cy + .5f * u, p);
+            } else if (kind == EXPOSURE) {               // círculo mitad lleno
+                c.drawCircle(cx, cy, 7 * u, p);
+                p.setStyle(Paint.Style.FILL);
+                c.drawArc(new RectF(cx - 7 * u, cy - 7 * u, cx + 7 * u, cy + 7 * u), 135, 180, true, p);
+            } else if (kind == GIMBAL) {                 // símbolo de Bluetooth
+                c.drawPath(poly(cx, cy, u, -3.8f, -3.5f, 3.8f, 3.5f, 0, 7, 0, -7, 3.8f, -3.5f, -3.8f, 3.5f), p);
+                if (state == 1) {                        // buscando / conectando: puntitos
+                    p.setStyle(Paint.Style.FILL);
+                    c.drawCircle(cx - 7 * u, cy, 1 * u, p);
+                    c.drawCircle(cx + 7 * u, cy, 1 * u, p);
+                }
+            } else {                                     // cambiar cámara: dos flechas en círculo
+                float r = 6.5f * u, hd = 2.6f * u;
+                RectF box = new RectF(cx - r, cy - r, cx + r, cy + r);
+                float[][] arcs = {{200, 130}, {20, 130}};
+                for (float[] a : arcs) {
+                    p.setStyle(Paint.Style.STROKE);
+                    c.drawArc(box, a[0], a[1], false, p);
+                    double e = Math.toRadians(a[0] + a[1]);
+                    float ex = cx + r * (float) Math.cos(e), ey = cy + r * (float) Math.sin(e);
+                    float tx = -(float) Math.sin(e), ty = (float) Math.cos(e);
+                    float nx = (float) Math.cos(e), ny = (float) Math.sin(e);
+                    Path head = new Path();
+                    head.moveTo(ex + tx * hd, ey + ty * hd);
+                    head.lineTo(ex - tx * hd * .3f + nx * hd, ey - ty * hd * .3f + ny * hd);
+                    head.lineTo(ex - tx * hd * .3f - nx * hd, ey - ty * hd * .3f - ny * hd);
+                    head.close();
+                    p.setStyle(Paint.Style.FILL);
+                    c.drawPath(head, p);
+                }
             }
         }
     }
@@ -269,8 +331,14 @@ public class AeonCamera extends ComponentActivity {
         Icon sw = topIcon(Icon.SWITCH, new View.OnClickListener() {
             public void onClick(View v) { front = !front; startCamera(); }
         });
+        gimbalIcon = topIcon(Icon.GIMBAL, new View.OnClickListener() {
+            public void onClick(View v) { gimbalTapped(); }
+        });
+        gimbalIcon.setOnLongClickListener(new View.OnLongClickListener() {
+            public boolean onLongClick(View v) { openGimbalSettings(); return true; }
+        });
         gridIcon.state = 1;
-        Icon[] row = {flashIcon, gridIcon, expIcon, sw};
+        Icon[] row = {flashIcon, gridIcon, expIcon, gimbalIcon, sw};
         for (int i = 0; i < row.length; i++) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(44), dp(44));
             if (i == row.length - 1) {
@@ -444,6 +512,17 @@ public class AeonCamera extends ComponentActivity {
             }
         };
         startCamera();
+
+        gimbal = new AeonGimbal(this, this);
+        cfg = new GimbalSettings(this);
+        if (gimbal.hasSaved() && AeonGimbal.hasPermissions(this)) gimbal.start();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (gimbal != null) gimbal.stop();
+        ui.removeCallbacksAndMessages(null);
+        super.onDestroy();
     }
 
     /** Fotos de la caché de días anteriores (la app ya las guardó en su carpeta). */
@@ -462,7 +541,17 @@ public class AeonCamera extends ComponentActivity {
                 try {
                     ProcessCameraProvider provider = f.get();
                     // 16:9 en la vista previa y en la foto: lo que se ve es lo que se guarda.
-                    Preview pv = new Preview.Builder().setTargetAspectRatio(AspectRatio.RATIO_16_9).build();
+                    Preview.Builder pb = new Preview.Builder().setTargetAspectRatio(AspectRatio.RATIO_16_9);
+                    // Distancia de enfoque actual: punto de partida de la rueda de enfoque.
+                    new Camera2Interop.Extender<Preview>(pb).setSessionCaptureCallback(
+                            new CameraCaptureSession.CaptureCallback() {
+                                @Override
+                                public void onCaptureCompleted(CameraCaptureSession s, CaptureRequest rq, TotalCaptureResult r) {
+                                    Float d = r.get(CaptureResult.LENS_FOCUS_DISTANCE);
+                                    if (d != null && !manualFocus) focusDiopters = d;
+                                }
+                            });
+                    Preview pv = pb.build();
                     pv.setSurfaceProvider(preview.getSurfaceProvider());
                     capture = new ImageCapture.Builder()
                             .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
@@ -470,6 +559,7 @@ public class AeonCamera extends ComponentActivity {
                             .setFlashMode(flashMode)
                             .build();
                     provider.unbindAll();
+                    manualFocus = false;
                     CameraSelector sel = front ? CameraSelector.DEFAULT_FRONT_CAMERA : CameraSelector.DEFAULT_BACK_CAMERA;
                     camera = provider.bindToLifecycle(AeonCamera.this, sel, pv, capture);
                     ZoomState zs = camera.getCameraInfo().getZoomState().getValue();
@@ -631,6 +721,11 @@ public class AeonCamera extends ComponentActivity {
 
     private void focusAt(float x, float y) {
         if (camera == null) return;
+        if (manualFocus) {                            // tocar la imagen vuelve al enfoque automático
+            manualFocus = false;
+            Camera2CameraControl.from(camera.getCameraControl()).clearCaptureRequestOptions();
+            keyInfo.setText("Enfoque automático");
+        }
         MeteringPoint p = preview.getMeteringPointFactory().createPoint(x, y);
         FocusMeteringAction a = new FocusMeteringAction.Builder(p,
                 FocusMeteringAction.FLAG_AF | FocusMeteringAction.FLAG_AE)
@@ -782,6 +877,235 @@ public class AeonCamera extends ComponentActivity {
         applyZoom(zoomList.get(i));
     }
 
+    // ------------------------------------------------------------------ estabilizador Aochuan (Bluetooth LE)
+    private void gimbalTapped() {
+        if (gimbal.isActive()) {
+            openGimbalSettings();
+            return;
+        }
+        if (!AeonGimbal.hasPermissions(this)) {
+            requestPermissions(AeonGimbal.permissions(), RC_BT);
+            return;
+        }
+        gimbal.start();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int rc, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(rc, perms, res);
+        if (rc != RC_BT) return;
+        if (AeonGimbal.hasPermissions(this)) gimbal.start();
+        else keyInfo.setText("Sin permiso de Bluetooth no se puede usar el estabilizador");
+    }
+
+    /** Ajustes del Smart XE: botones, rueda y estabilizador. */
+    private void openGimbalSettings() {
+        if (panel != null && panel.isShowing()) return;
+        panel = cfg.show(this, new GimbalSettings.Host() {
+            public boolean gimbalConnected() { return gimbal.isConnected(); }
+            public String gimbalName() { return gimbal.savedName().isEmpty() ? "Smart XE" : gimbal.savedName(); }
+            public void recenter() { gimbal.recenter(); }
+            public boolean diagnostics() { return gimbal.diagnostics; }
+            public void setDiagnostics(boolean on) { gimbal.diagnostics = on; }
+            public void searchAgain() { gimbal.searchAgain(); }
+            public void disconnect() { gimbal.stop(); }
+            public void wheelModeChanged() { showWheelMode(); }
+        });
+    }
+
+    public void onGimbalState(int state, String text) {
+        gimbalIcon.state = state;
+        gimbalIcon.invalidate();
+        keyInfo.setText(text);
+        if (state != 2) stopWheel();
+        if (panel != null && panel.isShowing()) panel.refresh();
+    }
+
+    /** Un botón del estabilizador: la acción que tenga asignada en los ajustes. */
+    public void onGimbalButton(String key, String label) {
+        if (panel != null && panel.isShowing()) {            // con los ajustes abiertos: asignar / mostrar
+            panel.pressed(key, label);
+            return;
+        }
+        String a = cfg.actionFor(key);
+        if (a == null) {
+            keyInfo.setText("Estabilizador: " + label + " (sin uso · asígnelo en los ajustes del ícono de Bluetooth)");
+            return;
+        }
+        if (a.equals(GimbalSettings.SHUTTER)) {
+            long now = System.currentTimeMillis();
+            lastGimbalButton = now;
+            boolean volumeAlready = pendingVolumeShot == null && now - lastVolumeShot < 2 * DUP_MS;
+            cancelVolumeShot();
+            keyInfo.setText("Estabilizador → foto");
+            if (!volumeAlready) shoot();
+            return;
+        }
+        lastGimbalButton = System.currentTimeMillis();
+        cancelVolumeShot();
+        if (a.equals(GimbalSettings.SWITCH)) {
+            keyInfo.setText("Estabilizador → cambiar de cámara");
+            front = !front;
+            startCamera();
+        } else if (a.equals(GimbalSettings.DONE)) {
+            keyInfo.setText("Estabilizador → Listo");
+            finishWithPhotos();
+        } else if (a.equals(GimbalSettings.WHEEL)) {
+            int m = cfg.wheelMode();
+            cfg.setWheelMode(m == GimbalSettings.W_FOCUS ? GimbalSettings.W_EXPOSURE : GimbalSettings.W_FOCUS);
+            showWheelMode();
+        } else if (a.equals(GimbalSettings.RECENTER)) {
+            gimbal.recenter();
+            keyInfo.setText("Estabilizador → recentrar");
+        } else if (a.equals(GimbalSettings.FLASH)) {
+            cycleFlash();
+        } else if (a.equals(GimbalSettings.GRID)) {
+            toggleGrid();
+            keyInfo.setText(grid.show ? "Cuadrícula visible" : "Cuadrícula oculta");
+        }
+    }
+
+    private void showWheelMode() {
+        stopWheel();
+        expAcc = 0f;
+        int m = cfg.wheelMode();
+        if (m == GimbalSettings.W_EXPOSURE) {
+            keyInfo.setText("Rueda: exposición (luces y sombras)");
+            if (camera != null && camera.getCameraInfo().getExposureState().isExposureCompensationSupported()) {
+                expBox.setVisibility(View.VISIBLE);
+                expIcon.state = 1;
+                expIcon.invalidate();
+            }
+        } else {
+            keyInfo.setText(m == GimbalSettings.W_ZOOM ? "Rueda: zoom" : "Rueda: enfoque");
+        }
+    }
+
+    private void cancelVolumeShot() {
+        if (pendingVolumeShot != null) ui.removeCallbacks(pendingVolumeShot);
+        pendingVolumeShot = null;
+    }
+
+    /** Tecla de volumen con el estabilizador conectado por Bluetooth: foto, salvo que en un
+     *  instante llegue el mismo botón por Bluetooth (entonces manda ese: foto o cambiar de cámara). */
+    private void volumeWithGimbal(final String name) {
+        if (System.currentTimeMillis() - lastGimbalButton < 2 * DUP_MS || pendingVolumeShot != null) return;
+        pendingVolumeShot = new Runnable() {
+            public void run() {
+                pendingVolumeShot = null;
+                lastVolumeShot = System.currentTimeMillis();
+                shoot();
+                keyInfo.setText("Botón " + name + " → foto");
+            }
+        };
+        ui.postDelayed(pendingVolumeShot, DUP_MS);
+    }
+
+    public void onGimbalRaw(String hex) {
+        keyInfo.setText(hex);
+    }
+
+    public void onGimbalChoose(String[] labels, final android.bluetooth.BluetoothDevice[] devices) {
+        final String[] names = labels.clone();
+        new AlertDialog.Builder(this)
+                .setTitle("¿Cuál es el estabilizador?")
+                .setItems(labels, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        String n = names[which];
+                        int cut = n.lastIndexOf("  (");
+                        gimbal.choose(devices[which], cut > 0 ? n.substring(0, cut) : n);
+                    }
+                })
+                .setNegativeButton("Ninguno", null)
+                .show();
+    }
+
+    /** Zoom: la rueda avisa un sentido al girar y 0 al soltar; mientras tanto el zoom avanza solo.
+     *  Enfoque: un paso chico por cada aviso, así sigue lo que se gira (no corre solo hasta el tope). */
+    public void onGimbalWheel(int kind, int dir) {
+        wheelSeen = System.currentTimeMillis();
+        if (dir == 0) {
+            stopWheel();
+            return;
+        }
+        if (kind == AeonGimbal.FOCUS) {                 // la rueda «de enfoque» hace lo elegido en los ajustes
+            stopWheel();
+            int m = cfg.wheelMode();
+            if (m == GimbalSettings.W_EXPOSURE) exposureStep(dir);
+            else if (m == GimbalSettings.W_ZOOM) zoomStep((float) Math.pow(1.012, dir * cfg.sensitivity()));
+            else focusStep(dir);
+            return;
+        }
+        if (kind == wheelKind && dir == wheelDir) return;
+        stopWheel();
+        wheelKind = kind;
+        wheelDir = dir;
+        ui.post(wheelTick);
+    }
+
+    private void stopWheel() {
+        ui.removeCallbacks(wheelTick);
+        wheelKind = -1;
+        wheelDir = 0;
+    }
+
+    private final Runnable wheelTick = new Runnable() {
+        public void run() {
+            if (wheelDir == 0) return;
+            if (System.currentTimeMillis() - wheelSeen > 4000) {   // por si no llega el «soltó»
+                stopWheel();
+                return;
+            }
+            if (wheelKind == AeonGimbal.ZOOM) zoomStep(wheelDir > 0 ? 1.04f : 1 / 1.04f);
+            else focusStep(wheelDir);
+            ui.postDelayed(this, 60);
+        }
+    };
+
+    /** Enfoque manual: dir +1 acerca el foco, -1 lo aleja (en dioptrías, 0 = infinito). */
+    private void focusStep(int dir) {
+        if (camera == null) return;
+        Float max = Camera2CameraInfo.from(camera.getCameraInfo())
+                .getCameraCharacteristic(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
+        if (max == null || max <= 0f) {
+            keyInfo.setText("Esta cámara tiene foco fijo: no se puede enfocar a mano");
+            stopWheel();
+            return;
+        }
+        if (focusDiopters < 0f) focusDiopters = max / 4f;
+        focusDiopters = Math.max(0f, Math.min(max, focusDiopters + dir * max * cfg.sensitivity() / 400f));
+        manualFocus = true;
+        Camera2CameraControl.from(camera.getCameraControl()).setCaptureRequestOptions(
+                new CaptureRequestOptions.Builder()
+                        .setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+                        .setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, focusDiopters)
+                        .build());
+        String dist = focusDiopters < .01f ? "∞" : String.format(Locale.US, "%.2f m", 1f / focusDiopters);
+        keyInfo.setText("Enfoque manual " + dist + " · toque la imagen para volver al automático");
+    }
+
+    /** Exposición con la rueda: con sensibilidad baja hacen falta varios avisos por paso. */
+    private void exposureStep(int dir) {
+        if (camera == null) return;
+        ExposureState es = camera.getCameraInfo().getExposureState();
+        if (!es.isExposureCompensationSupported()) {
+            keyInfo.setText("Este teléfono no permite ajustar la exposición");
+            return;
+        }
+        expAcc += dir * cfg.sensitivity() / 5f;
+        int steps = (int) expAcc;
+        if (steps == 0) return;
+        expAcc -= steps;
+        Range<Integer> r = es.getExposureCompensationRange();
+        // la barra guarda el valor pedido (el de la cámara llega con retraso si se gira rápido)
+        int idx = Math.max(r.getLower(), Math.min(r.getUpper(), r.getLower() + expBar.getProgress() + steps));
+        camera.getCameraControl().setExposureCompensationIndex(idx);
+        expBar.setProgress(idx - r.getLower());
+        showExposure(idx);
+        float ev = idx * es.getExposureCompensationStep().floatValue();
+        keyInfo.setText(String.format(Locale.US, "Exposición %+.1f", ev));
+    }
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
@@ -789,7 +1113,9 @@ public class AeonCamera extends ComponentActivity {
         String name = KeyEvent.keyCodeToString(k).replace("KEYCODE_", "");
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
             if (isVolume(k)) {                             // volumen: foto al presionar (sin repetir)
-                if (e.getRepeatCount() == 0) {
+                if (e.getRepeatCount() == 0 && gimbal != null && gimbal.isConnected()) {
+                    volumeWithGimbal(name);
+                } else if (e.getRepeatCount() == 0) {
                     shoot();
                     keyInfo.setText("Botón " + name + " → foto");
                 }
