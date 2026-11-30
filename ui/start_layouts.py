@@ -48,16 +48,19 @@ def _header(logo_h: int = 56, wordmark_h: int = 30, center: bool = True) -> str:
             height: dp({wordmark_h})
         MDLabel:
             id: greeting
+            opacity: 0
+            size_hint_y: None
+            height: 0
             halign: "center"
             font_style: "Subtitle2"
             bold: True
-            adaptive_height: True
             theme_text_color: "Custom"
             text_color: c(theme.LEAF_DARK)
             on_touch_down: root.ask_name() if self.collide_point(*args[1].pos) else None
         AnchorLayout:
             size_hint_y: None
-            height: dp(24)
+            height: 0
+            opacity: 0
             Widget:
                 id: week_chip
                 size_hint: None, None
@@ -334,7 +337,7 @@ KV = '''
         orientation: "vertical"
         padding: dp(18), dp(60), dp(18), dp(16)
         spacing: dp(8)
-''' + _header(52, 28) + '''
+''' + _header(96, 44) + '''
         Widget:
             size_hint_y: .35''' + _rows() + '''
         Widget:
@@ -359,7 +362,7 @@ KV = '''
         orientation: "vertical"
         padding: dp(16), dp(60), dp(16), dp(16)
         spacing: dp(8)
-''' + _header(52, 28) + '''
+''' + _header(96, 44) + '''
         GridLayout:
             cols: 2
             spacing: dp(12)
@@ -377,7 +380,7 @@ KV = '''
         orientation: "vertical"
         padding: dp(16), dp(62), dp(16), dp(14)
         spacing: dp(10)
-''' + _header(40, 26) + '''
+''' + _header(70, 36) + '''
         Widget:
             size_hint_y: .2''' + _big() + '''
         Widget:

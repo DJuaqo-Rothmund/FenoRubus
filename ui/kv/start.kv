@@ -112,24 +112,58 @@
                     y: self.pulse
             canvas.after:
                 PopMatrix
+        # Saludo y semana (antes en el inicio de cada Pheno): tocar el saludo pone el nombre.
+        MDBoxLayout:
+            orientation: "vertical"
+            adaptive_height: True
+            size_hint_x: .9
+            pos_hint: {"center_x": .5, "top": .76}
+            spacing: dp(6)
+            MDLabel:
+                id: greeting
+                halign: "center"
+                font_style: "H6"
+                bold: True
+                adaptive_height: True
+                theme_text_color: "Custom"
+                text_color: c(theme.LEAF_DARK)
+                on_touch_down: root.ask_name() if self.collide_point(*args[1].pos) else None
+            AnchorLayout:
+                size_hint_y: None
+                height: dp(28)
+                Widget:
+                    id: week_chip
+                    size_hint: None, None
+                    height: dp(26)
+                    width: week_lbl.texture_size[0] + dp(26)
+                    canvas.before:
+                        Color:
+                            rgba: c(theme.SURFACE, .55)
+                        RoundedRectangle:
+                            pos: self.pos
+                            size: self.size
+                            radius: [dp(13)]
+                        Color:
+                            rgba: 1, 1, 1, .6
+                        Line:
+                            rounded_rectangle: (self.x, self.y, self.width, self.height, dp(13))
+                            width: dp(1)
+                    Label:
+                        id: week_lbl
+                        font_size: "12.5sp"
+                        color: c(theme.LEAF_DARK)
+                        size_hint: None, None
+                        size: self.texture_size
+                        pos: week_chip.x + dp(13), week_chip.center_y - self.height / 2
+        # Fenología: abre la elección de cultivo (PhenoRubus, PhenoBlue, PhenoCran…).
         FloatCrop:
-            id: c_frambuesa
-            crop_id: "frambuesa"
-            side: dp(128)
-            pos_hint: {"center_x": .5, "center_y": .6}
-            on_release: app.choose_crop(self.crop_id)
-        FloatCrop:
-            id: c_arandano
-            crop_id: "arandano"
-            side: dp(128)
-            pos_hint: {"center_x": .26, "center_y": .43}
-            on_release: app.choose_crop(self.crop_id)
-        FloatCrop:
-            id: c_cranberry
-            crop_id: "cranberry"
-            side: dp(128)
-            pos_hint: {"center_x": .74, "center_y": .43}
-            on_release: app.choose_crop(self.crop_id)
+            id: feno
+            logo: theme.APP_LOGO
+            app_name: "Fenología"
+            accent: theme.BERRY
+            side: dp(150)
+            pos_hint: {"center_x": .5, "center_y": .5}
+            on_release: root.open_crop_picker()
         AiLauncher:
             id: ai
             label: ""                     # «GAMES» viene en la imagen (letras de píxeles)
@@ -152,8 +186,8 @@
             logo: theme.SCOUT_LOGO
             app_name: "AeonScout"
             accent: "#7CC9C4" if theme.is_dark() else "#1D5E63"
-            side: dp(112)
-            pos_hint: {"center_x": .5, "center_y": .21}
+            side: dp(138)
+            pos_hint: {"center_x": .5, "center_y": .27}
             on_release: app.open_scout()
         MDBoxLayout:
             orientation: "vertical"
@@ -373,25 +407,29 @@
             fit_mode: "contain"
             mipmap: True
             size_hint_y: None
-            height: dp(78)
+            height: dp(124)
         Image:
             source: theme.WORDMARK
             fit_mode: "contain"
             mipmap: True
             size_hint_y: None
-            height: dp(36)
+            height: dp(52)
+        # El saludo y la semana están en la pantalla principal de AeonCrop (aquí ocultos).
         MDLabel:
             id: greeting
+            opacity: 0
+            size_hint_y: None
+            height: 0
             halign: "center"
             font_style: "Subtitle1"
             bold: True
-            adaptive_height: True
             theme_text_color: "Custom"
             text_color: c(theme.LEAF_DARK)
             on_touch_down: root.ask_name() if self.collide_point(*args[1].pos) else None
         AnchorLayout:
             size_hint_y: None
-            height: dp(26)
+            height: 0
+            opacity: 0
             Widget:
                 id: week_chip
                 size_hint: None, None
@@ -419,7 +457,8 @@
                     pos: week_chip.x + dp(12), week_chip.center_y - self.height / 2
         AnchorLayout:
             size_hint_y: None
-            height: dp(8)
+            height: 0
+            opacity: 0
             Widget:
                 id: week_bar
                 size_hint: None, None
@@ -534,41 +573,53 @@
         on_release: root.open_tasks()
 
 <HomeMark@ButtonBehavior+Widget>:
+    # Botón de cristal (translúcido, con borde claro): volver a AeonCrop.
     size_hint: None, None
-    size: dp(44), dp(44)
+    size: dp(46), dp(46)
     canvas:
         Color:
-            rgba: c(theme.SURFACE, .85 if self.state == "normal" else .6)
+            rgba: c(theme.SURFACE, .30 if self.state == "normal" else .5)
         Ellipse:
             pos: self.pos
             size: self.size
         Color:
-            rgba: c(theme.LEAF_DARK, .18)
+            rgba: 1, 1, 1, .55
         Line:
-            circle: (self.center_x, self.center_y, self.width / 2)
-            width: dp(1)
+            circle: (self.center_x, self.center_y, self.width / 2 - dp(.6))
+            width: dp(1.1)
+        Color:
+            rgba: 1, 1, 1, .18
+        Ellipse:
+            pos: self.x + self.width * .18, self.center_y + dp(2)
+            size: self.width * .64, self.height * .42
         Color:
             rgba: 1, 1, 1, 1
         Rectangle:
             source: theme.AEON_MARK
-            pos: self.x + dp(6), self.y + dp(6)
-            size: self.width - dp(12), self.height - dp(12)
+            pos: self.x + dp(8), self.y + dp(8)
+            size: self.width - dp(16), self.height - dp(16)
 
-<BellButton@ButtonBehavior+Widget>:
+<BellButton@ButtonBehavior+FloatLayout>:
+    # Notificaciones: botón de cristal con la campana centrada y una luz roja con el número.
     pending: 0
     size_hint: None, None
-    size: dp(44), dp(44)
-    canvas:
+    size: dp(46), dp(46)
+    canvas.before:
         Color:
-            rgba: c(theme.SURFACE, .85 if self.state == "normal" else .6)
+            rgba: c(theme.SURFACE, .30 if self.state == "normal" else .5)
         Ellipse:
             pos: self.pos
             size: self.size
         Color:
-            rgba: c(theme.LEAF_DARK, .18)
+            rgba: 1, 1, 1, .55
         Line:
-            circle: (self.center_x, self.center_y, self.width / 2)
-            width: dp(1)
+            circle: (self.center_x, self.center_y, self.width / 2 - dp(.6))
+            width: dp(1.1)
+        Color:
+            rgba: 1, 1, 1, .18
+        Ellipse:
+            pos: self.x + self.width * .18, self.center_y + dp(2)
+            size: self.width * .64, self.height * .42
     MDIcon:
         icon: "bell-ring-outline" if root.pending else "bell-outline"
         theme_text_color: "Custom"
@@ -576,14 +627,15 @@
         font_size: "24sp"
         halign: "center"
         valign: "middle"
+        size_hint: None, None
         size: root.size
+        text_size: self.size
         pos: root.pos
     Widget:
-        # Luz roja con el número de pendientes
         opacity: 1 if root.pending else 0
         size_hint: None, None
         size: dp(18), dp(18)
-        pos: root.right - dp(16), root.top - dp(16)
+        pos: root.right - dp(15), root.top - dp(15)
         canvas:
             Color:
                 rgba: 1, 1, 1, 1

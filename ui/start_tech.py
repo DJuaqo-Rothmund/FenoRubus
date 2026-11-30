@@ -362,8 +362,10 @@ KV = """
                 on_release: root.open_tasks()
         MDLabel:
             id: greeting
+            opacity: 0
+            size_hint_y: None
+            height: 0
             font_style: "Body2"
-            adaptive_height: True
             theme_text_color: "Custom"
             text_color: c(theme.MUTED)
             on_touch_down: root.ask_name() if self.collide_point(*args[1].pos) else None

@@ -258,14 +258,51 @@ class CropScreen(MDScreen):
         Animation.cancel_all(self, "ai_shown")
         Animation(ai_shown=1 if show else 0, d=.28, t="out_cubic").start(self)
 
-    def on_kv_post(self, *_):
-        import crops
-        for crop in crops.CROPS.values():
-            w = self.ids[f"c_{crop.id}"]
-            w.app_name, w.logo, w.accent = crop.app, theme.crop_logo(crop.id), theme.crop_accent(crop.id)
-
     def on_pre_enter(self, *_):
         self.refresh_account()
+        self.refresh_greeting()
+
+    # ------------------------------------------------------------ saludo y semana
+    @staticmethod
+    def _name_store():
+        try:
+            return app().workspaces.shared
+        except Exception:  # noqa: BLE001
+            return None
+
+    def refresh_greeting(self):
+        st = self._name_store()
+        name = ""
+        try:
+            name = (st.get_setting("user_name") or "").strip() if st is not None else ""
+        except Exception:  # noqa: BLE001
+            pass
+        hi = StartBase._greeting()
+        self.ids.greeting.text = f"{hi}, {name}" if name else f"{hi} · toque para poner su nombre"
+        d = _dt.date.today()
+        try:
+            when = ph.format_date_es(d, False)
+        except Exception:  # noqa: BLE001
+            when = d.strftime("%d-%m-%Y")
+        days = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+        self.ids.week_lbl.text = f"Semana {d.isocalendar()[1]} · {days[d.weekday()]} {when}"
+
+    def ask_name(self):
+        from kivy.factory import Factory
+        st = self._name_store()
+        if st is None:
+            return
+        form = MDBoxLayout(orientation="vertical", adaptive_height=True, padding=(0, dp(8), 0, 0))
+        field = Factory.Field(hint_text="Su nombre (para el saludo)", text=st.get_setting("user_name") or "")
+        form.add_widget(field)
+
+        def ok(_f):
+            st.set_setting("user_name", field.text.strip())
+            self.refresh_greeting()
+        form_dialog("¿Cómo se llama?", form, ok)
+
+    def open_crop_picker(self):
+        CropPicker().open()
 
     def on_enter(self, *_):
         self._t0 = time.monotonic()
@@ -281,9 +318,8 @@ class CropScreen(MDScreen):
 
     def _float(self, *_):
         t = time.monotonic() - self._t0
-        for crop_id, ph_ in self.PHASE.items():
-            self.ids[f"c_{crop_id}"].bob = dp(6) * math.sin(t * 1.3 + ph_)
-        self.ids.scout.bob = dp(4) * math.sin(t * 1.3 + 5.1)
+        self.ids.feno.bob = dp(6) * math.sin(t * 1.3)
+        self.ids.scout.bob = dp(5) * math.sin(t * 1.3 + 2.6)
         if self.ai_shown:
             self.ids.ai.glow_level = .7 + .25 * math.sin(t * 1.6)
         # Mientras IA e IA+ están ocultas, el logo «respira» (se puede tocar).
@@ -693,3 +729,89 @@ class NotifSheet:
     def _run(self, task):
         self.view.dismiss()
         Clock.schedule_once(lambda *_: task["run"](), .15)
+
+
+# Cultivos disponibles en «Fenología» (los demás se ven en gris con candado). Se habilitan
+# en el ajuste global «crops_enabled» (por ahora solo PhenoRubus).
+DEFAULT_ENABLED = ["frambuesa"]
+
+
+def crops_enabled() -> list[str]:
+    from platform_utils import global_get
+    return list(global_get("crops_enabled", DEFAULT_ENABLED) or DEFAULT_ENABLED)
+
+
+class CropPicker:
+    """Hoja de «Fenología»: elegir el cultivo. Los que aún no están disponibles van en gris y
+    con candado; al final, un espacio para los cultivos que vendrán."""
+
+    def __init__(self):
+        import crops
+        from kivy.graphics import Color, RoundedRectangle
+        from kivy.uix.modalview import ModalView
+        from kivy.uix.gridlayout import GridLayout
+        from kivymd.uix.label import MDIcon, MDLabel
+        self.view = ModalView(size_hint=(1, None), height=dp(380), pos_hint={"y": 0}, background="",
+                              background_color=(0, 0, 0, 0), overlay_color=(0, 0, 0, .35), auto_dismiss=True)
+        box = MDBoxLayout(orientation="vertical", padding=(dp(18), dp(10), dp(18), dp(18)), spacing=dp(6))
+        with box.canvas.before:
+            Color(*(c("#1A231E") if theme.is_dark() else c("#FFFFFF")))
+            bg = RoundedRectangle(pos=box.pos, size=box.size, radius=[dp(24), dp(24), 0, 0])
+        box.bind(pos=lambda w, v: setattr(bg, "pos", v), size=lambda w, v: setattr(bg, "size", v))
+        grab = Widget(size_hint=(None, None), size=(dp(44), dp(5)), pos_hint={"center_x": .5})
+        with grab.canvas:
+            Color(*c(theme.MUTED, .35))
+            gr = RoundedRectangle(pos=grab.pos, size=grab.size, radius=[dp(3)])
+        grab.bind(pos=lambda w, v: setattr(gr, "pos", v), size=lambda w, v: setattr(gr, "size", v))
+        box.add_widget(grab)
+        box.add_widget(MDLabel(text="Fenología", bold=True, halign="center", font_style="H6", adaptive_height=True,
+                               theme_text_color="Custom", text_color=c(theme.LEAF_DARK)))
+        box.add_widget(MDLabel(text="Elija el cultivo", halign="center", font_style="Caption", adaptive_height=True,
+                               theme_text_color="Custom", text_color=c(theme.MUTED)))
+        grid = GridLayout(cols=2, spacing=dp(10), padding=(dp(6), dp(10), dp(6), 0))
+        on = crops_enabled()
+        for crop in sorted(crops.CROPS.values(), key=lambda cr: cr.id not in on):   # disponibles primero
+            grid.add_widget(self._tile(crop.app, theme.crop_logo(crop.id) if crop.id in on else
+                                       theme.resource_path("assets", "crops", crop.id, "fruit_gris.png"),
+                                       theme.crop_accent(crop.id), crop.id in on,
+                                       lambda cid=crop.id: self.pick(cid), lambda name=crop.app: self.locked(name)))
+        grid.add_widget(self._tile("Próximamente", "", "#8A948E", False, None,
+                                   lambda: app().toast("Vendrán más cultivos"), soon=True))
+        box.add_widget(grid)
+        self.view.add_widget(box)
+        self._icon = MDIcon
+
+    def _tile(self, name, logo, accent, enabled, on_pick, on_locked, soon=False):
+        from kivy.uix.floatlayout import FloatLayout
+        from kivymd.uix.label import MDIcon, MDLabel
+
+        class _T(ButtonBehavior, FloatLayout):
+            pass
+        t = _T()
+        if logo:
+            img = KivyImage(source=logo, fit_mode="contain", mipmap=True, size_hint=(.78, .7),
+                            pos_hint={"center_x": .5, "top": .98}, opacity=1 if enabled else .55)
+            t.add_widget(img)
+        else:
+            t.add_widget(MDIcon(icon="plus-circle-outline", font_size="44sp", halign="center",
+                                theme_text_color="Custom", text_color=c(accent),
+                                pos_hint={"center_x": .5, "center_y": .6}))
+        t.add_widget(MDLabel(text=name, halign="center", bold=True, font_style="Caption", size_hint=(1, None),
+                             height=dp(20), pos_hint={"x": 0, "y": 0}, theme_text_color="Custom",
+                             text_color=c(accent) if enabled else c("#8A948E")))
+        if not enabled and not soon:
+            t.add_widget(MDIcon(icon="lock", font_size="22sp", halign="center", theme_text_color="Custom",
+                                text_color=c("#5F6A64"), size_hint=(None, None), size=(dp(30), dp(30)),
+                                pos_hint={"right": .82, "top": .78}))
+        t.bind(on_release=lambda *_: (on_pick if enabled else on_locked)())
+        return t
+
+    def open(self):
+        self.view.open()
+
+    def locked(self, name):
+        app().toast(f"{name} todavía no está disponible")
+
+    def pick(self, crop_id):
+        self.view.dismiss()
+        Clock.schedule_once(lambda *_: app().choose_crop(crop_id), .1)
