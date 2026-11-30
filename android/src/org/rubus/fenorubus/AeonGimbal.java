@@ -143,6 +143,9 @@ public class AeonGimbal {
         }
         wanted = true;
         String addr = prefs().getString(KEY_ADDR, null);
+        // Vinculado en los ajustes de Bluetooth (sirve también fuera de la app, como control de
+        // volumen): se usa esa misma conexión.
+        if (fromSystem()) return;
         if (addr != null) {
             deviceName = savedName();
             connect(adapter.getRemoteDevice(addr));
@@ -166,9 +169,10 @@ public class AeonGimbal {
             if (bm != null) cands.addAll(bm.getConnectedDevices(BluetoothProfile.GATT));
         } catch (Exception ignored) { }
         try { cands.addAll(adapter.getBondedDevices()); } catch (Exception ignored) { }
+        String saved = prefs().getString(KEY_ADDR, "");
         for (BluetoothDevice d : cands) {
             String n = d.getName();
-            if (nameLooksLikeGimbal(n)) {
+            if (nameLooksLikeGimbal(n) || d.getAddress().equals(saved)) {
                 choose(d, n);
                 return true;
             }

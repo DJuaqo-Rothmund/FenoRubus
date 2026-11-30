@@ -117,6 +117,11 @@ public class AeonCamera extends ComponentActivity implements AeonGimbal.Listener
     private int wheelKind = -1, wheelDir = 0;
     private long wheelSeen = 0;
     private boolean manualFocus = false;
+    // Estabilizador vinculado también como control de volumen: el mismo botón llega dos veces
+    // (tecla de volumen y aviso Bluetooth). Se espera un instante y se saca una sola foto.
+    private static final long DUP_MS = 500;
+    private long lastGimbalButton = 0, lastVolumeShot = 0;
+    private Runnable pendingVolumeShot = null;
     private float focusDiopters = -1f;                 // último enfoque que informó la cámara
     private LinearLayout expBox;
     private SeekBar expBar;
@@ -902,11 +907,37 @@ public class AeonCamera extends ComponentActivity implements AeonGimbal.Listener
     }
 
     public void onGimbalShutter() {
+        long now = System.currentTimeMillis();
+        lastGimbalButton = now;
+        boolean volumeAlready = pendingVolumeShot == null && now - lastVolumeShot < 2 * DUP_MS;
+        cancelVolumeShot();
         keyInfo.setText("Estabilizador → foto");
-        shoot();
+        if (!volumeAlready) shoot();
+    }
+
+    private void cancelVolumeShot() {
+        if (pendingVolumeShot != null) ui.removeCallbacks(pendingVolumeShot);
+        pendingVolumeShot = null;
+    }
+
+    /** Tecla de volumen con el estabilizador conectado por Bluetooth: foto, salvo que en un
+     *  instante llegue el mismo botón por Bluetooth (entonces manda ese: foto o cambiar de cámara). */
+    private void volumeWithGimbal(final String name) {
+        if (System.currentTimeMillis() - lastGimbalButton < 2 * DUP_MS || pendingVolumeShot != null) return;
+        pendingVolumeShot = new Runnable() {
+            public void run() {
+                pendingVolumeShot = null;
+                lastVolumeShot = System.currentTimeMillis();
+                shoot();
+                keyInfo.setText("Botón " + name + " → foto");
+            }
+        };
+        ui.postDelayed(pendingVolumeShot, DUP_MS);
     }
 
     public void onGimbalSwitchCamera() {
+        lastGimbalButton = System.currentTimeMillis();
+        cancelVolumeShot();
         keyInfo.setText("Estabilizador → cambiar de cámara");
         front = !front;
         startCamera();
@@ -935,11 +966,17 @@ public class AeonCamera extends ComponentActivity implements AeonGimbal.Listener
                 .show();
     }
 
-    /** La rueda avisa un sentido al girar y 0 al soltar: mientras tanto el zoom o el enfoque avanzan solos. */
+    /** Zoom: la rueda avisa un sentido al girar y 0 al soltar; mientras tanto el zoom avanza solo.
+     *  Enfoque: un paso chico por cada aviso, así sigue lo que se gira (no corre solo hasta el tope). */
     public void onGimbalWheel(int kind, int dir) {
         wheelSeen = System.currentTimeMillis();
         if (dir == 0) {
             stopWheel();
+            return;
+        }
+        if (kind == AeonGimbal.FOCUS) {
+            stopWheel();
+            focusStep(dir);
             return;
         }
         if (kind == wheelKind && dir == wheelDir) return;
@@ -979,7 +1016,7 @@ public class AeonCamera extends ComponentActivity implements AeonGimbal.Listener
             return;
         }
         if (focusDiopters < 0f) focusDiopters = max / 4f;
-        focusDiopters = Math.max(0f, Math.min(max, focusDiopters + dir * max / 50f));
+        focusDiopters = Math.max(0f, Math.min(max, focusDiopters + dir * max / 80f));
         manualFocus = true;
         Camera2CameraControl.from(camera.getCameraControl()).setCaptureRequestOptions(
                 new CaptureRequestOptions.Builder()
@@ -997,7 +1034,9 @@ public class AeonCamera extends ComponentActivity implements AeonGimbal.Listener
         String name = KeyEvent.keyCodeToString(k).replace("KEYCODE_", "");
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
             if (isVolume(k)) {                             // volumen: foto al presionar (sin repetir)
-                if (e.getRepeatCount() == 0) {
+                if (e.getRepeatCount() == 0 && gimbal != null && gimbal.isConnected()) {
+                    volumeWithGimbal(name);
+                } else if (e.getRepeatCount() == 0) {
                     shoot();
                     keyInfo.setText("Botón " + name + " → foto");
                 }
