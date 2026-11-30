@@ -163,68 +163,81 @@ public class AeonCamera extends ComponentActivity implements AeonGimbal.Listener
             p.setStrokeJoin(Paint.Join.ROUND);
         }
 
+        private Path poly(float cx, float cy, float u, float... xy) {
+            Path b = new Path();
+            for (int i = 0; i < xy.length; i += 2) {
+                if (i == 0) b.moveTo(cx + xy[i] * u, cy + xy[i + 1] * u);
+                else b.lineTo(cx + xy[i] * u, cy + xy[i + 1] * u);
+            }
+            return b;
+        }
+
         @Override
         protected void onDraw(Canvas c) {
             float w = getWidth(), h = getHeight(), s = Math.min(w, h), cx = w / 2, cy = h / 2;
             float u = s / 24f;
             boolean on = kind == FLASH ? state != 0 : kind == GIMBAL ? state == 2 : state == 1;
-            p.setColor(on ? GOLD : Color.WHITE);
-            setAlpha(kind == GIMBAL && state == 0 ? .7f : 1f);
-            p.setStrokeWidth(1.9f * u);
+            int col = on ? GOLD : Color.WHITE;
+            // fondo: círculo translúcido (dorado suave si está activo)
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(on ? 0x2EF2C14E : 0x1FFFFFFF);
+            c.drawCircle(cx, cy, 12 * u, p);
+            p.setColor(col);
+            p.setStrokeWidth(1.5f * u);
             p.setStyle(Paint.Style.STROKE);
             if (kind == FLASH) {
-                Path b = new Path();
-                b.moveTo(cx + 1.5f * u, cy - 9 * u);
-                b.lineTo(cx - 5 * u, cy + 1 * u);
-                b.lineTo(cx - .5f * u, cy + 1 * u);
-                b.lineTo(cx - 1.5f * u, cy + 9 * u);
-                b.lineTo(cx + 5 * u, cy - 1.5f * u);
-                b.lineTo(cx + .5f * u, cy - 1.5f * u);
+                Path b = poly(cx, cy, u, 1.5f, -7, -4, 1, -.3f, 1, -1.5f, 7, 4, -1, .3f, -1);
                 b.close();
-                c.drawPath(b, p);
-                if (state == 0) c.drawLine(cx - 7 * u, cy - 7 * u, cx + 7 * u, cy + 7 * u, p);
-                if (state == 1) {
+                if (state == 0) {
+                    c.drawPath(b, p);
+                    c.drawLine(cx - 6 * u, cy - 6 * u, cx + 6 * u, cy + 6 * u, p);
+                } else {
                     p.setStyle(Paint.Style.FILL);
-                    p.setTextSize(7.5f * u);
-                    p.setFakeBoldText(true);
-                    c.drawText("A", cx + 5 * u, cy + 9 * u, p);
+                    c.drawPath(b, p);
+                    if (state == 1) {
+                        p.setTextSize(6 * u);
+                        p.setFakeBoldText(true);
+                        c.drawText("A", cx + 3.6f * u, cy + 7.4f * u, p);
+                    }
                 }
             } else if (kind == GRID) {
-                RectF r = new RectF(cx - 8 * u, cy - 8 * u, cx + 8 * u, cy + 8 * u);
-                c.drawRoundRect(r, 2 * u, 2 * u, p);
+                RectF r = new RectF(cx - 6.5f * u, cy - 6.5f * u, cx + 6.5f * u, cy + 6.5f * u);
+                c.drawRoundRect(r, 2.2f * u, 2.2f * u, p);
                 for (int i = 1; i < 3; i++) {
-                    float t = -8 * u + i * 16 * u / 3;
-                    c.drawLine(cx + t, cy - 8 * u, cx + t, cy + 8 * u, p);
-                    c.drawLine(cx - 8 * u, cy + t, cx + 8 * u, cy + t, p);
+                    float t = -6.5f * u + i * 13 * u / 3;
+                    c.drawLine(cx + t, cy - 6.5f * u, cx + t, cy + 6.5f * u, p);
+                    c.drawLine(cx - 6.5f * u, cy + t, cx + 6.5f * u, cy + t, p);
                 }
-            } else if (kind == EXPOSURE) {
-                c.drawCircle(cx, cy, 8.5f * u, p);
-                c.drawLine(cx - 6 * u, cy + 6 * u, cx + 6 * u, cy - 6 * u, p);
-                c.drawLine(cx - 6 * u, cy - 3 * u, cx - 1.5f * u, cy - 3 * u, p);
-                c.drawLine(cx - 3.75f * u, cy - 5.25f * u, cx - 3.75f * u, cy - .75f * u, p);
-                c.drawLine(cx + 1.5f * u, cy + 3.5f * u, cx + 6 * u, cy + 3.5f * u, p);
-            } else if (kind == GIMBAL) {              // símbolo de Bluetooth
-                Path b = new Path();
-                b.moveTo(cx - 5 * u, cy - 4.5f * u);
-                b.lineTo(cx + 5 * u, cy + 4.5f * u);
-                b.lineTo(cx, cy + 9 * u);
-                b.lineTo(cx, cy - 9 * u);
-                b.lineTo(cx + 5 * u, cy - 4.5f * u);
-                b.lineTo(cx - 5 * u, cy + 4.5f * u);
-                c.drawPath(b, p);
-                if (state == 1) {                     // buscando / conectando: puntitos
+            } else if (kind == EXPOSURE) {               // círculo mitad lleno
+                c.drawCircle(cx, cy, 7 * u, p);
+                p.setStyle(Paint.Style.FILL);
+                c.drawArc(new RectF(cx - 7 * u, cy - 7 * u, cx + 7 * u, cy + 7 * u), 135, 180, true, p);
+            } else if (kind == GIMBAL) {                 // símbolo de Bluetooth
+                c.drawPath(poly(cx, cy, u, -3.8f, -3.5f, 3.8f, 3.5f, 0, 7, 0, -7, 3.8f, -3.5f, -3.8f, 3.5f), p);
+                if (state == 1) {                        // buscando / conectando: puntitos
                     p.setStyle(Paint.Style.FILL);
-                    c.drawCircle(cx - 8.5f * u, cy, 1.2f * u, p);
-                    c.drawCircle(cx + 8.5f * u, cy, 1.2f * u, p);
+                    c.drawCircle(cx - 7 * u, cy, 1 * u, p);
+                    c.drawCircle(cx + 7 * u, cy, 1 * u, p);
                 }
-            } else {                                  // cambiar cámara: dos flechas en círculo
-                RectF r = new RectF(cx - 8 * u, cy - 8 * u, cx + 8 * u, cy + 8 * u);
-                c.drawArc(r, 200, 140, false, p);
-                c.drawArc(r, 20, 140, false, p);
-                c.drawLine(cx + 7.5f * u, cy - 3 * u, cx + 8 * u, cy + 1.5f * u, p);
-                c.drawLine(cx + 8 * u, cy + 1.5f * u, cx + 4 * u, cy - .5f * u, p);
-                c.drawLine(cx - 7.5f * u, cy + 3 * u, cx - 8 * u, cy - 1.5f * u, p);
-                c.drawLine(cx - 8 * u, cy - 1.5f * u, cx - 4 * u, cy + .5f * u, p);
+            } else {                                     // cambiar cámara: dos flechas en círculo
+                float r = 6.5f * u, hd = 2.6f * u;
+                RectF box = new RectF(cx - r, cy - r, cx + r, cy + r);
+                float[][] arcs = {{200, 130}, {20, 130}};
+                for (float[] a : arcs) {
+                    p.setStyle(Paint.Style.STROKE);
+                    c.drawArc(box, a[0], a[1], false, p);
+                    double e = Math.toRadians(a[0] + a[1]);
+                    float ex = cx + r * (float) Math.cos(e), ey = cy + r * (float) Math.sin(e);
+                    float tx = -(float) Math.sin(e), ty = (float) Math.cos(e);
+                    float nx = (float) Math.cos(e), ny = (float) Math.sin(e);
+                    Path head = new Path();
+                    head.moveTo(ex + tx * hd, ey + ty * hd);
+                    head.lineTo(ex - tx * hd * .3f + nx * hd, ey - ty * hd * .3f + ny * hd);
+                    head.lineTo(ex - tx * hd * .3f - nx * hd, ey - ty * hd * .3f - ny * hd);
+                    head.close();
+                    p.setStyle(Paint.Style.FILL);
+                    c.drawPath(head, p);
+                }
             }
         }
     }
