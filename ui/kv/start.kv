@@ -706,6 +706,9 @@
                 active: tabs.current == "preview"
                 on_release: root.on_tab("preview")
     # Mediciones: botón flotante encima de todo (se mueve manteniéndolo presionado)
+    # Solo en la pestaña Muestreo: en Informes y Vista previa no aparece.
     MeasuresFab:
         id: measures_fab
+        opacity: 1 if tabs.current == "sampling" else 0
+        disabled: tabs.current != "sampling"
         on_release: root.ids.ws_banner.open_measures()

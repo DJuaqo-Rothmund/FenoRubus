@@ -57,7 +57,9 @@ class MeasuresFab(ButtonBehavior, Widget):
 
     # ------------------------------------------------------------ toques
     def on_touch_down(self, touch):
-        if not self.collide_point(*touch.pos) or self.disabled:
+        if self.disabled:            # oculto (fuera de Muestreo): no tapa los toques de debajo
+            return False
+        if not self.collide_point(*touch.pos):
             return super().on_touch_down(touch)
         touch.grab(self)
         self._t = 0.0
