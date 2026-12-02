@@ -1280,6 +1280,79 @@ function sheetUnits() {
   return C.varieties(S.state).filter((v) => (trial ? C.isParcel(v) : true));
 }
 
+// Fotos de la medición en esta semana en un ZIP (= photo_zip.py de la app): tal cual o con los
+// cuadros marcados (IA+ / «Contar estructuras») dibujados encima y el conteo en una franja abajo.
+async function boxedJpeg(blob, rec) {
+  const bmp = await createImageBitmap(blob, { imageOrientation: "from-image" });
+  const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+  const W = Math.round(bmp.width * k), H = Math.round(bmp.height * k);
+  const fs = Math.max(14, Math.round(Math.min(W, H) / 48)), lw = Math.max(2, Math.round(Math.min(W, H) / 320));
+  const boxes = (rec.boxes || []).filter((b) => b.c);
+  const name = Object.fromEntries(TR.CLASSES.map(([k2, n]) => [k2, n]));
+  const color = Object.fromEntries(TR.CLASSES.map(([k2, , c]) => [k2, c]));
+  const bh = fs + 16;
+  const cv = document.createElement("canvas");
+  cv.width = W; cv.height = H + bh;
+  const g = cv.getContext("2d");
+  g.fillStyle = "#181818"; g.fillRect(0, 0, W, H + bh);
+  g.drawImage(bmp, 0, 0, W, H);
+  g.font = `bold ${fs}px Roboto, Arial, sans-serif`; g.textBaseline = "top";
+  for (const b of boxes) {
+    const col = color[b.c] || "#FFFFFF", x0 = b.x * W, y0 = b.y * H, w = b.w * W, h = b.h * H;
+    g.globalAlpha = .16; g.fillStyle = col; g.fillRect(x0, y0, w, h);
+    g.globalAlpha = 1; g.strokeStyle = col; g.lineWidth = lw; g.strokeRect(x0, y0, w, h);
+    const t = name[b.c] || b.c, tw = g.measureText(t).width, th = fs + 6;
+    const ty = y0 - th >= 0 ? y0 - th : y0, tx = Math.min(x0, W - tw - 10);
+    g.fillRect(tx, ty, tw + 10, th);
+    g.fillStyle = "#fff"; g.fillText(t, tx + 5, ty + 3);
+  }
+  const n = {};
+  for (const b of boxes) n[b.c] = (n[b.c] || 0) + 1;
+  g.fillStyle = "#fff";
+  g.fillText(TR.CLASSES.filter(([k2]) => n[k2]).map(([k2, nm]) => `${nm}: ${n[k2]}`).join(" · "), 10, H + 8);
+  return new Promise((ok) => cv.toBlob(ok, "image/jpeg", .9));
+}
+
+async function zipMeasurePhotos(paths, marked) {
+  if (!paths.length) { $("mmsg").textContent = "Esta semana no hay fotos en esta medición."; return; }
+  const btn = $("mzip");
+  btn.disabled = true;
+  try {
+    if (marked) await TR.ensureLabels(CROP);
+    const labels = TR.labelsData()?.photos || {};
+    const files = [], used = new Set();
+    let drawn = 0, missing = 0;
+    for (let i = 0; i < paths.length; i++) {
+      $("mmsg").textContent = `Armando el ZIP… ${i + 1} de ${paths.length}`;
+      const nm = base(paths[i]);
+      const u = await photoUrl(paths[i]).catch(() => null);
+      if (!u) { missing++; continue; }
+      let blob = await (await fetch(u)).blob();
+      const rec = labels[nm];
+      let out = nm;
+      if (marked && rec && (rec.boxes || []).length) {
+        blob = await boxedJpeg(blob, rec);
+        out = nm.replace(/\.[^.]+$/, "") + ".jpg";
+        drawn++;
+      }
+      let arc = out, j = 2;
+      while (used.has(arc.toLowerCase())) arc = out.replace(/(\.[^.]+)?$/, ` (${j++})$1`);
+      used.add(arc.toLowerCase());
+      files.push([arc, new Uint8Array(await blob.arrayBuffer())]);
+    }
+    if (!files.length) { $("mmsg").textContent = "Las fotos aún no están en Google Drive."; return; }
+    const title = `${S.ws.code || "ensayo"} ${S.meas.m.name} ${C.weekLabel(S.week)}${marked ? " con cuadros" : ""}`
+      .replace(/[^0-9A-Za-zÁÉÍÓÚÑáéíóúñü ,._-]+/g, "-").replace(/\s+/g, " ").trim();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([C.zipStore(files)], { type: "application/zip" }));
+    a.download = `${title}.zip`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    $("mmsg").textContent = `ZIP listo: ${files.length} foto(s)` + (marked ? `, ${drawn} con cuadros` : "")
+      + (missing ? ` · ${missing} aún no están en Drive` : "") + " (en Descargas).";
+  } finally { btn.disabled = false; }
+}
+
 // Asistente de la planilla nueva (= _structure_box de la app).
 function structPlan() {
   const trial = C.isTrial(S.state);
@@ -1569,8 +1642,19 @@ function renderMeasureBody() {
     head.innerHTML = `<span class="muted small">Arrastre fotos aquí o use «Subir fotos»; luego agregue la descripción y, si corresponde, la variedad.</span><span class="spacer"></span>
       <button type="button" class="ghost" id="mautocount" title="La IA (Gemini) cuenta botones, flores y frutos por estadio en las fotos sin contar; quedan por confirmar">✨ Contar con IA</button>
       <button type="button" class="ghost" id="mtotable" title="Una fila por foto de esta semana con su tratamiento, descripción y cada estructura contada">📋 Conteos a planilla</button>
-      <label class="ghost upload">＋ Subir fotos<input id="mfiles" type="file" accept="image/*" multiple hidden></label>`;
+      <button type="button" class="ghost" id="mzip" title="Las fotos de esta semana en un ZIP, tal cual o con los cuadros marcados dibujados">⬇ Descargar fotos</button>
+      <label class="ghost upload">＋ Subir fotos<input id="mfiles" type="file" accept="image/*" multiple hidden></label>
+      <div id="mzipmenu" class="mzipmenu" hidden>
+        <button type="button" class="ghost" data-zip="1"><b>Con cuadros</b><span class="muted small">Los estados marcados dibujados, con su conteo</span></button>
+        <button type="button" class="ghost" data-zip="0"><b>Sin cuadros</b><span class="muted small">Las fotos originales, tal cual</span></button>
+      </div>`;
     box.appendChild(head);
+    $("mzip").onclick = () => { $("mzipmenu").hidden = !$("mzipmenu").hidden; };
+    head.querySelectorAll("[data-zip]").forEach((b) => (b.onclick = () => {
+      $("mzipmenu").hidden = true;
+      const items = M.rows.filter((r) => !r.gone && r.e && r.e.path).map((r) => r.e.path);
+      zipMeasurePhotos(items, b.dataset.zip === "1").catch((er) => { $("mmsg").textContent = `No se pudo armar el ZIP: ${er.message}`; });
+    }));
     $("mtotable").onclick = () => countsToTable().catch((er) => { $("mmsg").textContent = `No se pudo: ${er.message}`; });
     $("mautocount").onclick = () => {
       const items = M.rows.filter((r) => !r.gone && r.e && r.e.path).map((r) => ({ name: base(r.e.path), path: r.e.path }));

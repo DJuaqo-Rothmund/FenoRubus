@@ -609,6 +609,8 @@ class MeasureScreen(MDScreen):
         (estos dos con íconos propios)."""
         from kivymd.uix.button import MDIconButton
         items = [(theme.ICO_EXCEL, self.export), (theme.ICO_SAVE, self.save)]
+        if self.measure["kind"] != "table":       # bajar las fotos de la semana (con o sin cuadros)
+            items = [("folder-download-outline", self.download_photos)] + items
         if self.measure["kind"] == "table":
             items = [("magnify-minus", lambda: self.set_zoom(-1)), ("magnify-plus", lambda: self.set_zoom(1))] + items
         box = self.ids.top_tools
@@ -2068,6 +2070,66 @@ class MeasureScreen(MDScreen):
         confirm("Eliminar medición",
                 f"Se eliminará «{self.measure['name']}» y sus {n} registro(s) de todas las semanas. "
                 "Las fotos quedan en el teléfono.", [("Eliminar", go)])
+
+    def download_photos(self):
+        """Las fotos de esta medición en esta semana, en un ZIP: tal cual o con los cuadros
+        marcados (estados contados) dibujados encima."""
+        a = app()
+        entries = [e for e in a.db.list_entries(self.measure["id"], week_id=self.week["id"]) if e["path"]]
+        if not entries:
+            a.toast("Esta semana no hay fotos en esta medición")
+            return
+        from ui import boxes as bx
+        st = bx.store()
+        n_marked = sum(1 for e in entries if (st.get(os.path.basename(e["path"])) or {}).get("boxes"))
+        info = (f"«{self.measure['name']}» · {ph.week_title(self.week)}\n{len(entries)} foto(s)"
+                + (f", {n_marked} con cuadros marcados." if n_marked else ", ninguna con cuadros marcados aún."))
+        pick_dialog(f"Descargar fotos\n{info}", [
+            ("Con cuadros", "Los estados marcados dibujados en cada foto, con su conteo",
+             lambda: self._zip_photos(entries, True)),
+            ("Sin cuadros", "Las fotos originales, tal cual",
+             lambda: self._zip_photos(entries, False)),
+        ])
+
+    def _zip_photos(self, entries: list, marked: bool):
+        import threading
+        import photo_zip
+        import training_labels as tl
+        from ui import boxes as bx
+        a = app()
+        code = (a.workspace or {}).get("code", "")
+        items = [{"name": os.path.basename(e["path"]), "path": e["path"], "code": code} for e in entries]
+        title = photo_zip.safe_name(f"{code} {self.measure['name']} {ph.week_title(self.week)}"
+                                    + (" con cuadros" if marked else ""))
+        out = os.path.join(data_subdir("exports"), title + ".zip")
+        st = bx.store()
+
+        def build(*_):
+            a.toast("Armando el ZIP con las fotos…")
+
+            def work():
+                try:
+                    res = photo_zip.build([p["path"] for p in items], out, st.get, list(tl.CLASSES), marked)
+                    err = None
+                except Exception as exc:  # noqa: BLE001
+                    res, err = None, str(exc)
+                Clock.schedule_once(lambda *_: done(res, err))
+            threading.Thread(target=work, daemon=True).start()
+
+        def done(res, err):
+            if err or not res or not res["fotos"]:
+                a.toast(f"No se pudo armar el ZIP: {err}" if err else "Las fotos no están en el teléfono")
+                return
+            info = f"{res['fotos']} foto(s)" + (f", {res['con_cuadros']} con cuadros" if marked else "")
+            if res["faltan"]:
+                info += f" · faltan {res['faltan']} (no están en el teléfono ni en Drive)"
+            a.report_actions(out, title="Fotos listas", info=info, viewable=False)
+
+        if any(not os.path.exists(p["path"]) for p in items) and bx.drive_ready():
+            a.toast("Bajando de Drive las fotos que no están en el teléfono…")
+            bx.fetch_photos(items, done=lambda *_: build())
+        else:
+            build()
 
     def export(self):
         """Excel: solo esta semana o toda la temporada."""
