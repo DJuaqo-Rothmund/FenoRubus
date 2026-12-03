@@ -211,6 +211,30 @@ def test_aeoncrop_web_t0_units_and_week_move_apply_in_app(tmp_path):
     assert p["observation_id"] == o["id"] and os.path.basename(p["path"]) == "20261019-AUF-MEEG.jpg"
 
 
+def test_web_move_measure_to_other_week(tmp_path):
+    """Mover una medición de semana desde la web: la app lo recibe igual que si lo hubiera hecho ella."""
+    data = tmp_path / "app"
+    db = Database(str(data / "AM.sqlite3"), code="AM", workspace={"profile": "predio", "name": "El Amanecer",
+                                                                 "code": "AM"}, seed=True)
+    db.set_season_start(2026, dt.date(2026, 9, 7))
+    v = db.list_varieties()[0]["id"]
+    w1, w2 = db.week_for_date(dt.date(2026, 10, 12)), db.week_for_date(dt.date(2026, 10, 19))
+    t = db.add_measure("Brotes", "table", ["Largo"])
+    db.add_entry(t, w1["id"], v, data={"Largo": "12"})
+    db.add_entry(t, w2["id"], v, data={"Largo": ""})               # fila vacía en el destino
+    img = db.add_measure("Fotos", "images")
+    photo = data / "20261012-AM-fotos-t1.jpg"
+    photo.write_bytes(b"jpg")
+    db.add_entry(img, w1["id"], path=str(photo))
+    res = _node("measmove", sync.export_changes(db, str(data)), tmp_path)
+    assert res["out"]["Brotes"]["entries"] == 1 and res["out"]["Fotos"]["entries"] == 1
+    assert res["out"]["Fotos"]["renames"] == [["20261012-AM-fotos-t1.jpg", "20261019-AM-fotos-t1.jpg"]]
+    sync.apply_changes(db, res["bundle"], str(data), week_for_date=db.week_for_date)
+    assert not db.list_entries(t, week_id=w1["id"]) and not db.list_entries(img, week_id=w1["id"])
+    assert [e["data"]["Largo"] for e in db.list_entries(t, week_id=w2["id"])] == ["12"]
+    assert os.path.basename(db.list_entries(img, week_id=w2["id"])[0]["path"]) == "20261019-AM-fotos-t1.jpg"
+
+
 def test_web_notebook_sheets_and_pasted_photos_roundtrip(tmp_path):
     """Cuaderno en la web: lee las hojas y el lugar de las fotos de la app; lo que cambia
     (otra hoja, hoja nueva, foto movida a otra hoja, foto nueva pegada) llega a la app."""

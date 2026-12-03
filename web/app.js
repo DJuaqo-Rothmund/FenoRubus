@@ -2214,13 +2214,25 @@ function moveText(sum) {
     .filter(Boolean).join(", ");
 }
 
-function openMoveWeek() {
-  const sum = C.weekSummary(S.state, S.week);
+// Lo de una medición en una semana (para «Mover a otra semana» desde la medición).
+function measureSum(uid, week) {
+  const es = C.entriesFor(S.state, uid, week)
+    .filter((e) => e.path || Object.entries(e.data || {}).some(([k, v]) => k !== "Rep." && String(v ?? "").trim()));
+  return { records: 0, photos: 0, entries: es.length, attachments: 0 };
+}
+
+function openMoveWeek(measure = null) {
+  S.moveMeasure = measure;              // null: toda la semana · uid: solo esa medición
+  const sum = measure ? measureSum(measure, S.week) : C.weekSummary(S.state, S.week);
   if (!sum.records && !sum.photos && !sum.entries && !sum.attachments) {
     status(`${C.weekTitle(S.week)} no tiene datos que mover.`);
+    if (measure) $("mmsg").textContent = "Esta semana no hay nada guardado que mover en esta medición.";
     return;
   }
   S.moveTo = null;
+  const mname = measure ? C.measures(S.state).find((x) => x.uid === measure)?.name : "";
+  $("movedlg").querySelector("h2").textContent = measure ? `Mover «${mname}» a otra semana` : "Mover datos de semana";
+  $("mvintro").hidden = !!measure;
   $("mvfrom").textContent = `${C.weekTitle(S.week)} · ${C.weekLabel(S.week)}: ${moveText(sum)}`;
   $("mvto").textContent = "Elija la semana de destino.";
   $("mvmsg").textContent = "";
@@ -2232,29 +2244,33 @@ function openMoveWeek() {
 
 function pickMoveTarget(dst) {
   S.moveTo = dst;
-  const sum = C.weekSummary(S.state, dst);
+  const sum = S.moveMeasure ? measureSum(S.moveMeasure, dst) : C.weekSummary(S.state, dst);
   const has = sum.records || sum.photos || sum.entries || sum.attachments;
   $("mvto").textContent = `Destino: ${C.weekTitle(dst)} · ${C.weekLabel(dst)}` + (has ? ` (ya tiene ${moveText(sum)})` : " (vacía)");
   $("mvmsg").textContent = dst === S.week ? "Es la misma semana." : has
-    ? "El destino ya tiene datos: los registros de la misma variedad se juntarán (no se pierde nada)." : "";
+    ? (S.moveMeasure ? "El destino ya tiene datos de esta medición: se suman (no se pierde nada)."
+      : "El destino ya tiene datos: los registros de la misma variedad se juntarán (no se pierde nada).") : "";
   $("mvgo").disabled = dst === S.week;
 }
 
 async function doMoveWeek() {
   const src = S.week, dst = S.moveTo;
   if (!dst || dst === src) return;
-  const dsum = C.weekSummary(S.state, dst);
+  const dsum = S.moveMeasure ? { records: 0, photos: 0, entries: 0 } : C.weekSummary(S.state, dst);
   if ((dsum.records || dsum.photos || dsum.entries) && !confirm(`${C.weekTitle(dst)} ya tiene datos (${moveText(dsum)}).\n\n¿Está seguro? Los registros de la misma variedad se juntan; nada se sobrescribe.`)) return;
   $("mvgo").disabled = true;
   try {
     // 1) Los archivos de la semana que ya están en Drive (se renombran y mueven allá).
-    const names = [...C.rows(S.state, "photos").filter((p) => C.rows(S.state, "observations").some((o) => o.uid === p.observation_id && o.week_id === src)),
-      ...C.rows(S.state, "measure_entries").filter((e) => e.week_id === src),
-      ...C.rows(S.state, "variety_attachments").filter((a) => a.week_id === src)].map((r) => base(r.path)).filter(Boolean);
+    const mm = S.moveMeasure;
+    const names = (mm ? C.rows(S.state, "measure_entries").filter((e) => e.week_id === src && e.measure_id === mm)
+      : [...C.rows(S.state, "photos").filter((p) => C.rows(S.state, "observations").some((o) => o.uid === p.observation_id && o.week_id === src)),
+        ...C.rows(S.state, "measure_entries").filter((e) => e.week_id === src),
+        ...C.rows(S.state, "variety_attachments").filter((a) => a.week_id === src)]).map((r) => base(r.path)).filter(Boolean);
     $("mvmsg").textContent = "Buscando las fotos en Drive…";
     const ids = new Map();
     await Promise.all(names.map(async (n) => { const id = S.photoIds.get(n) ?? await findId(n).catch(() => null); if (id) ids.set(n, id); }));
-    const r = C.weekMoveChanges(S.state, src, dst, (n) => ids.has(n));
+    const r = mm ? C.measureMoveChanges(S.state, mm, src, dst, (n) => ids.has(n))
+      : C.weekMoveChanges(S.state, src, dst, (n) => ids.has(n));
     // 2) Drive: nombre nuevo y carpeta de la nueva semana (y de su variedad/parcela en I+D).
     const failed = new Map();
     let k = 0;
@@ -2283,6 +2299,7 @@ async function doMoveWeek() {
     }
     await send(r.changes);
     $("movedlg").close();
+    if (mm && $("measure").open) $("measure").close();
     S.week = dst;
     render();
     status(`Movido a ${C.weekTitle(dst)}: ${moveText({ records: r.records + r.merged, photos: r.photos, entries: r.entries, attachments: r.attachments })}`
@@ -3164,6 +3181,7 @@ async function boot() {
   $("uon").onchange = () => $("uopts").classList.toggle("off", !$("uon").checked);
   $("fweek").onchange = setFirstWeek;
   $("mdelweek").onclick = () => deleteMeasure(false);
+  $("mmove").onclick = () => openMoveWeek(S.meas.m.uid);
   $("mdelall").onclick = () => deleteMeasure(true);
   $("skipweek").onchange = (e) => setSkipped(e.target.checked);
   $("clearweek").onclick = clearWeek;

@@ -374,6 +374,17 @@ def rename_entry_photo(entry_id: int) -> None:
             boxes.sync_now()
 
 
+def follow_labels(renames) -> None:
+    """Fotos que cambiaron de nombre al moverlas de semana: sus cuadros marcados (IA+) las siguen."""
+    try:
+        from ui import boxes
+        st = boxes.store()
+        if any([st.rename(old, new) for old, new in renames]):
+            boxes.sync_now()
+    except Exception as exc:  # noqa: BLE001
+        print("marcas al mover:", exc)
+
+
 def rename_all_photos(db) -> int:
     """Una vez por ensayo: las fotos de mediciones que ya tenían tratamiento o descripción toman
     su nombre nuevo (antes «…-30.jpg»)."""
@@ -611,6 +622,7 @@ class MeasureScreen(MDScreen):
         items = [(theme.ICO_EXCEL, self.export), (theme.ICO_SAVE, self.save)]
         if self.measure["kind"] != "table":       # bajar las fotos de la semana (con o sin cuadros)
             items = [("folder-download-outline", self.download_photos)] + items
+        items = [("calendar-arrow-right", self.move_dialog)] + items      # pasar a otra semana
         if self.measure["kind"] == "table":
             items = [("magnify-minus", lambda: self.set_zoom(-1)), ("magnify-plus", lambda: self.set_zoom(1))] + items
         box = self.ids.top_tools
@@ -2130,6 +2142,113 @@ class MeasureScreen(MDScreen):
             bx.fetch_photos(items, done=lambda *_: build())
         else:
             build()
+
+    # ------------------------------------------------------------ mover a otra semana
+    def move_dialog(self):
+        """Pasar los registros de esta medición (todos, o las fotos que se elijan) a otra semana:
+        se anotaron en la semana equivocada."""
+        a = app()
+        self.commit_cells()
+        entries = a.db.list_entries(self.measure["id"], week_id=self.week["id"])
+        if self.measure["kind"] == "table":
+            entries = [e for e in entries if any(str(v).strip() for v in (e["data"] or {}).values())]
+        else:
+            entries = [e for e in entries if e["path"]]
+        if not entries:
+            a.toast("Esta semana no hay nada que mover en esta medición")
+            return
+        unit = "fila(s)" if self.measure["kind"] == "table" else "foto(s)"
+        if self.measure["kind"] == "table" or len(entries) == 1:
+            self._move_pick_week(None, f"{len(entries)} {unit}")
+            return
+        pick_dialog(f"Mover «{self.measure['name']}»\n{ph.week_title(self.week)}", [
+            (f"Todas ({len(entries)} {unit})", "Toda la medición de esta semana", lambda: self._move_pick_week(None, f"{len(entries)} {unit}")),
+            ("Elegir cuáles…", "Marcar las fotos que se mueven", lambda: self._move_choose(entries)),
+        ])
+
+    def _move_choose(self, entries):
+        from kivymd.uix.selectioncontrol import MDCheckbox
+        box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(2))
+        checks = {}
+        for e in entries:
+            row = MDBoxLayout(size_hint_y=None, height=dp(56), spacing=dp(8))
+            cb = MDCheckbox(size_hint=(None, None), size=(dp(40), dp(40)), pos_hint={"center_y": .5})
+            checks[e["id"]] = cb
+            row.add_widget(cb)
+            th = thumb_widget(e["path"])
+            th.size_hint, th.size, th.pos_hint = (None, None), (dp(48), dp(48)), {"center_y": .5}
+            row.add_widget(th)
+            row.add_widget(MDLabel(text=e["caption"] or os.path.basename(e["path"]), font_style="Caption",
+                                   shorten=True, shorten_from="right"))
+            box.add_widget(row)
+        from kivy.uix.scrollview import ScrollView
+        sv = ScrollView(size_hint_y=None, height=min(dp(56) * len(entries) + dp(4), dp(380)))
+        sv.add_widget(box)
+        holder = MDBoxLayout(orientation="vertical", adaptive_height=True)
+        holder.add_widget(sv)
+
+        def ok(_):
+            ids = [i for i, cb in checks.items() if cb.active]
+            if not ids:
+                a = app()
+                a.toast("Marque al menos una foto")
+                return False
+            Clock.schedule_once(lambda *_: self._move_pick_week(ids, f"{len(ids)} foto(s)"), .2)
+        form_dialog("¿Cuáles fotos?", holder, ok, ok_text="SIGUIENTE")
+
+    def _move_pick_week(self, ids, what):
+        a = app()
+        src = self.week
+        mid = self.measure["id"]
+
+        def name(w):
+            return f"{w['label']} · {ph.week_title(w).split(',')[0]}"
+
+        def sub(w):
+            n = len(a.db.list_entries(mid, week_id=w["id"]))
+            return "Sin registros de esta medición" if not n else f"Ya tiene {n}: se suman"
+
+        def go(dst):
+            if dst["id"] == src["id"]:
+                a.toast("Elija una semana distinta")
+                return
+            confirm("Mover a otra semana", f"Pasar {what} de «{self.measure['name']}» de «{name(src)}» a "
+                    f"«{name(dst)}».\n\nLo que ya haya allá se queda; las fotos toman la fecha de la nueva semana.",
+                    [("Mover", lambda: self._do_move(dst, ids, what))])
+
+        def other():
+            from android_bridge import pick_date
+            start = _dt.date.fromisoformat(src["start_date"][:10])
+
+            def picked(day):
+                if day < ph.FIRST_BROWSE or day > ph.LAST_BROWSE:
+                    a.toast("Las semanas van de 2020 a 2050.")
+                    return
+                go(a.db.week_for_date(day))
+            pick_date(start, picked, "Mover a la semana de…")
+
+        prev, nxt = a.db.next_week(src, -1), a.db.next_week(src, 1)
+        pick_dialog(f"Mover {what} a…", [
+            (f"La anterior: {name(prev)}", sub(prev), lambda: go(prev)),
+            (f"La siguiente: {name(nxt)}", sub(nxt), lambda: go(nxt)),
+            ("Otra semana…", "Calendario: cualquier día de la semana de destino", other),
+        ])
+
+    def _do_move(self, dst, ids, what):
+        a = app()
+        try:
+            n = a.db.move_measure_entries(self.measure["id"], self.week["id"], dst["id"], ids)
+        except ValueError as exc:
+            a.toast(str(exc))
+            return
+        follow_labels(getattr(a.db, "last_renames", []))
+        if a.db.get_setting("drive_enabled", False):
+            try:
+                a.drive.flush_async()      # en Drive, las fotos pasan a la carpeta de la nueva semana
+            except Exception:  # noqa: BLE001
+                pass
+        self.load(self.measure["id"], self.week["id"])
+        a.toast(f"{n} registro(s) movidos a {dst['label']} · {ph.week_title(dst).split(',')[0]}")
 
     def export(self):
         """Excel: solo esta semana o toda la temporada."""

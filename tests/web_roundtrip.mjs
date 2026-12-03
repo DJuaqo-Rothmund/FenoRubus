@@ -95,6 +95,19 @@ if (mode === "stats") {
   writeFileSync(output, JSON.stringify({ bundle: C.bundle("webtest", "AUF", all, { ...t.settings, ...u.settings }),
     units, parcels, trts, renames: m.renames.map((r) => [r.from, r.to, r.kind]),
     moved: { records: m.records, merged: m.merged, photos: m.photos, entries: m.entries } }));
+} else if (mode === "measmove") {
+  // Mover UNA medición de semana desde la web (fotos y planilla).
+  const st = C.emptyState();
+  C.applyBundle(st, "p1.json", data);
+  const out = {};
+  const all = [];
+  for (const m of C.measures(st)) {
+    const r = C.measureMoveChanges(st, m.uid, "2026-10-12", "2026-10-19", () => true);
+    C.applyBundle(st, `l${Math.random()}`, { changes: r.changes });
+    all.push(...r.changes);
+    out[m.name] = { entries: r.entries, renames: r.renames.map((x) => [x.from, x.to]) };
+  }
+  writeFileSync(output, JSON.stringify({ bundle: C.bundle("webtest", "AM", all, {}), out }));
 } else if (mode === "settings") {
   // Ajustes hechos en la web: unidad de predio, edición de variedad, ensayo de tratamientos,
   // nombre de un tratamiento y primera semana fija.

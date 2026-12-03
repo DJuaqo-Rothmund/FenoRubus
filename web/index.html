@@ -338,7 +338,7 @@
     <form method="dialog" class="detail">
       <div class="dhead"><div><h2>Mover datos de semana</h2><div id="mvfrom" class="muted small"></div></div>
         <button value="cancel" class="round" aria-label="Cerrar">✕</button></div>
-      <p class="small">Pasa los registros (estado BBCH, notas y fotos), las mediciones y las adjuntas de esta
+      <p class="small" id="mvintro">Pasa los registros (estado BBCH, notas y fotos), las mediciones y las adjuntas de esta
         semana a otra. Las fotos cambian la fecha de su nombre y se mueven en Drive a la carpeta de la
         nueva semana. Si el destino ya tiene un registro con datos, se juntan (nunca se sobrescribe).</p>
       <div class="chips" id="mvchips">
@@ -456,6 +456,7 @@
       <div id="mbody"></div>
       <p id="mmsg" class="muted small"></p>
       <div class="actions">
+        <button type="button" id="mmove" class="ghost" title="Se anotó en la semana equivocada: pasar lo guardado de esta medición a otra semana">📅 Mover a otra semana</button>
         <button type="button" id="mdelweek" class="ghost danger-ghost">Borrar lo de esta semana</button>
         <button type="button" id="mdelall" class="ghost danger-ghost">Eliminar medición</button>
         <span class="spacer"></span>

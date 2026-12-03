@@ -2055,6 +2055,50 @@ class Database:
             "WHERE e.week_id=? AND e.path IS NOT NULL AND e.path != ''", (src_id,))]
         entries = self.execute("UPDATE measure_entries SET week_id=? WHERE week_id=?", (dst_id, src_id)).rowcount
         att = self.execute("UPDATE variety_attachments SET week_id=? WHERE week_id=?", (dst_id, src_id)).rowcount
+        self._move_files(files, src, dst)
+        self.log("update", "week_move", dst_id, f"{src['start_date']} → {dst['start_date']}: "
+                                                f"{moved} registros, {entries} mediciones, {att} adjuntos")
+        return {"records": moved, "entries": entries, "attachments": att, "merged": merged}
+
+    def move_measure_entries(self, measure_id: int, src_id: int, dst_id: int,
+                             entry_ids: list[int] | None = None) -> int:
+        """Pasa los registros de UNA medición (fotos o filas de planilla) de la semana `src_id` a
+        `dst_id` (todos, o solo `entry_ids`). Lo que ya había en el destino se queda: se suman.
+        Las fotos toman la fecha de la nueva semana en su nombre y, al respaldar, se mueven a su
+        carpeta en Drive. Viaja a los otros equipos."""
+        if src_id == dst_id:
+            raise ValueError("Elija una semana distinta.")
+        src, dst = self.get_week(src_id), self.get_week(dst_id)
+        if not src or not dst:
+            raise ValueError("Semana no encontrada.")
+        m = self.get_measure(measure_id)
+        rows = self.query("SELECT id, path FROM measure_entries WHERE measure_id=? AND week_id=?", (measure_id, src_id))
+        if entry_ids is not None:
+            keep = set(entry_ids)
+            rows = [r for r in rows if r["id"] in keep]
+        if not rows:
+            return 0
+        files = [("measure_entries", r["id"], r["path"], (m or {}).get("name", "")) for r in rows if r["path"]]
+        ids = ",".join(str(r["id"]) for r in rows)
+        import sheet_layout as SL
+        # Planilla: las filas VACÍAS que la semana de destino armó sola (una por parcela) se
+        # quitan, para que no queden repetidas con las que llegan.
+        for e in self.query("SELECT id, path, data FROM measure_entries WHERE measure_id=? AND week_id=?",
+                            (measure_id, dst_id)):
+            try:
+                vals = json.loads(e["data"] or "{}")
+            except ValueError:
+                vals = {}
+            if not e["path"] and not any(str(v).strip() for k, v in vals.items() if k != SL.REP_COL):
+                self.execute("DELETE FROM measure_entries WHERE id=?", (e["id"],))
+        self.execute(f"UPDATE measure_entries SET week_id=? WHERE id IN ({ids})", (dst_id,))
+        self._move_files(files, src, dst)
+        self.log("update", "measure_move", measure_id, f"{(m or {}).get('name', '')}: {src['start_date']} → "
+                                                       f"{dst['start_date']}: {len(rows)} registro(s)")
+        return len(rows)
+
+    def _move_files(self, files: list[tuple], src: dict, dst: dict) -> None:
+        """Archivos que cambian de semana: (tabla, id, ruta, subcarpeta en Drive)."""
         # Las fotos llevan la fecha de su semana en el nombre (20261012-C11G.jpg): pasa a la de
         # la nueva semana (también en la cola de Drive). En el próximo respaldo, lo ya subido
         # se MUEVE y renombra en Drive (DriveBackup.relocate_weeks), aunque lo haya subido
@@ -2062,6 +2106,7 @@ class Database:
         d1 = _dt.date.fromisoformat(src["start_date"][:10]).strftime(ph.PHOTO_DATE_FMT)
         d2 = _dt.date.fromisoformat(dst["start_date"][:10]).strftime(ph.PHOTO_DATE_FMT)
         todo = [m for m in (self.get_setting("week_moves_drive") or []) if isinstance(m, dict)]
+        self.last_renames = []        # (nombre anterior, nombre nuevo): las marcas de IA+ los siguen
         for table, rid, path, sub in files:
             old_base = os.path.basename(path or "")
             new_path = path
@@ -2080,12 +2125,10 @@ class Database:
                 if new_path != path:
                     self.execute(f"UPDATE {table} SET path=? WHERE id=?", (new_path, rid))
                     self.execute("UPDATE drive_queue SET path=? WHERE path=?", (new_path, path))
+                    self.last_renames.append((old_base, os.path.basename(new_path)))
             todo.append({"old": old_base, "path": new_path, "src": src["start_date"][:10],
                          "dst": dst["start_date"][:10], "sub": sub})
         self.set_setting("week_moves_drive", todo)
-        self.log("update", "week_move", dst_id, f"{src['start_date']} → {dst['start_date']}: "
-                                                f"{moved} registros, {entries} mediciones, {att} adjuntos")
-        return {"records": moved, "entries": entries, "attachments": att, "merged": merged}
 
     def _merge_observation(self, o: dict, dst: dict) -> list[int]:
         """Junta el registro `o` en `dst` (misma parcela, otra semana) y borra `o`. Devuelve

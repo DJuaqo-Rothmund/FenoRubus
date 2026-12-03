@@ -1006,6 +1006,37 @@ export function renamedPath(path, src, dst, taken) {
   taken.add(name);
   return { from: b, to: name, path: dir + name };
 }
+// (= Database.move_measure_entries) Solo UNA medición (fotos o planilla) de la semana `src` a `dst`.
+// Lo que había allá se queda (se suma); las filas VACÍAS de planilla del destino se quitan.
+export function measureMoveChanges(state, measureUid, src, dst, canRename = () => true) {
+  if (src === dst) throw new Error("Elija otra semana.");
+  const ts = nowTs();
+  const changes = [...weekChange(state, dst)];
+  const renames = [];
+  const taken = new Set([...rows(state, "photos"), ...rows(state, "measure_entries"), ...rows(state, "variety_attachments")]
+    .map((r) => (r.path || "").split(/[\\/]/).pop()).filter(Boolean));
+  const m = rows(state, "measures").find((x) => x.uid === measureUid);
+  const vName = new Map(rows(state, "varieties").map((v) => [v.uid, v]));
+  const filled = (e) => !!e.path || Object.entries(parseJson(e.data, {})).some(([k, v]) => k !== "Rep." && String(v ?? "").trim());
+  for (const e of rows(state, "measure_entries").filter((x) => x.measure_id === measureUid && x.week_id === dst && !filled(x))) {
+    changes.push({ entity: "measure_entries", uid: e.uid, ts, deleted: 1 });
+  }
+  let n = 0;
+  for (const e of rows(state, "measure_entries").filter((x) => x.measure_id === measureUid && x.week_id === src && filled(x))) {
+    const { uid, ...ed } = e;
+    let path = e.path;
+    const b = (e.path || "").split(/[\\/]/).pop();
+    if (b && canRename(b)) {
+      const rn = renamedPath(e.path, src, dst, taken);
+      if (rn) { renames.push({ ...rn, kind: "entry", variety: vName.get(e.variety_id), measure: m?.name || "Otras" }); path = rn.path; }
+    }
+    changes.push({ entity: "measure_entries", uid, ts, deleted: 0, data: { ...ed, week_id: dst, path } });
+    n++;
+  }
+  if (!n) throw new Error("Esta semana no hay nada que mover en esta medición.");
+  return { records: 0, merged: 0, photos: 0, entries: n, attachments: 0, changes, renames };
+}
+
 export function weekMoveChanges(state, src, dst, canRename = () => true) {
   if (src === dst) throw new Error("Elija otra semana.");
   const ts = nowTs();

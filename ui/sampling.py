@@ -419,6 +419,8 @@ class SamplingTab(MDBoxLayout):
         except ValueError as exc:
             a.toast(str(exc))
             return
+        from ui.measures_ui import follow_labels
+        follow_labels(getattr(a.db, "last_renames", []))        # las marcas de IA+ siguen a sus fotos
         self._go(a.db.get_week(dst["id"]))
         if a.db.get_setting("drive_enabled", False):
             a.drive.flush_async()      # en Drive, los archivos pasan a la carpeta de la nueva semana

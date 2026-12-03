@@ -2660,6 +2660,40 @@ def test_move_week_data(db, tmp_path):
         db.move_week_data(w2["id"], w2["id"])
 
 
+def test_move_measure_entries(db, tmp_path):
+    """Mover una medición (fotos o planilla) a otra semana: solo esa medición; las fotos toman
+    la fecha nueva; las filas vacías que el destino armó solo se quitan; lo que había se suma."""
+    db.set_season_start(2026, dt.date(2026, 9, 7))
+    v1, v2 = db.list_varieties()[:2]
+    w1 = db.week_for_date(dt.date(2026, 10, 12))
+    w2 = db.week_for_date(dt.date(2026, 10, 19))
+    t = db.add_measure("Brotes", "table", ["Largo"])
+    other = db.add_measure("Calibre", "table", ["mm"])
+    db.add_entry(t, w1["id"], v1["id"], data={"Largo": "12"})
+    db.add_entry(t, w1["id"], v2["id"], data={"Largo": "9"})
+    db.add_entry(other, w1["id"], v1["id"], data={"mm": "18"})
+    db.add_entry(t, w2["id"], v1["id"], data={"Largo": ""})          # fila vacía del destino
+    db.add_entry(t, w2["id"], v2["id"], data={"Largo": "7"})         # dato que ya estaba
+    assert db.move_measure_entries(t, w1["id"], w2["id"]) == 2
+    assert len(db.list_entries(t, week_id=w1["id"])) == 0
+    assert sorted(e["data"]["Largo"] for e in db.list_entries(t, week_id=w2["id"])) == ["12", "7", "9"]
+    assert len(db.list_entries(other, week_id=w1["id"])) == 1        # la otra medición no se mueve
+    img = db.add_measure("Fotos", "images")
+    src = tmp_path / "20261012-NV-fotos-t1.jpg"
+    src.write_bytes(b"jpg")
+    e1 = db.add_entry(img, w1["id"], path=str(src))
+    e2 = db.add_entry(img, w1["id"], path=str(tmp_path / "20261012-NV-fotos-t2.jpg"))
+    assert db.move_measure_entries(img, w1["id"], w2["id"], [e1]) == 1
+    moved = db.query_one("SELECT * FROM measure_entries WHERE id=?", (e1,))
+    assert moved["week_id"] == w2["id"] and os.path.basename(moved["path"]).startswith("20261019")
+    assert os.path.exists(moved["path"]) and not src.exists()
+    assert db.query_one("SELECT week_id FROM measure_entries WHERE id=?", (e2,))["week_id"] == w1["id"]
+    assert any(m["dst"] == "2026-10-19" for m in db.get_setting("week_moves_drive"))
+    assert db.last_renames == [("20261012-NV-fotos-t1.jpg", os.path.basename(moved["path"]))]
+    with pytest.raises(ValueError):
+        db.move_measure_entries(img, w2["id"], w2["id"])
+
+
 def test_move_week_syncs_over_empty_record(tmp_path):
     """El otro equipo recibe el registro movido aunque allá ya existiera uno vacío de la
     misma parcela en la semana de destino (no se cae la sincronización)."""
