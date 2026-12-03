@@ -673,6 +673,11 @@ class FenoRubusApp(MDApp):
     def measure(self):
         return self._screen(MeasureScreen, "measure")
 
+    def open_designs(self):
+        """Diseño de ensayos (desde la pantalla de AeonCrop)."""
+        from ui import design_ui
+        design_ui.open_home()
+
     def open_measure(self, measure_id: int, week_id: int):
         self.measure.load(measure_id, week_id)
         self.go("measure")

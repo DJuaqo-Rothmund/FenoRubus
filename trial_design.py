@@ -1,0 +1,850 @@
+"""
+trial_design.py
+===============
+Diseño de ensayos: hileras con sus tramos (parcelas de cada tratamiento y repetición, libres,
+vacíos, chicotes y drenajes) y el plano «Mapeo en metros» (como los de La Esperanza y El
+Amanecer). Puro Python: lo usan la app (PNG y PDF) y la web (SVG, con Pyodide).
+
+Diseño (JSON):
+    {"uid", "name", "place", "spacing": 0.35 (m entre hoyos), "color_by": "trat" | "rep",
+     "treatments": [{"code", "name", "color"}],
+     "reps": [{"name", "style": "solid" | "dashed" | "dotted", "color"}],
+     "rows": [{"name", "items": [tramo…]}], "notes": "", "updated": ""}
+
+Tramos de una hilera, desde la cabecera:
+    {"t": "plot", "code": "B11", "rep": 0, "holes": 46, "plants": 46}   parcela (plants = contadas)
+    {"t": "gap", "kind": "libre" | "vacio" | "chicote", "holes": 2}     sin plantas del ensayo
+    {"t": "drain", "m": 2.0, "small": false}                            drenaje (en metros)
+
+Una parcela cortada por un drenaje o un chicote se dibuja como UN solo cuadro con «46 + 98».
+"""
+from __future__ import annotations
+
+import datetime as _dt
+import json
+import uuid
+
+PALETTE = ["#2E9E7A", "#C0563B", "#D08A2E", "#5B6FB8", "#C0457A", "#6E9A3A", "#4E7894", "#8A5BB0",
+           "#B5893A", "#3A8F9E", "#A34E4E", "#5C8A5C"]
+REP_COLORS = ["#2E9E7A", "#C0563B", "#5B5FC7", "#D08A2E", "#C0457A", "#3A8F9E"]
+REP_STYLES = ["solid", "dashed", "dotted"]
+REP_NAMES = ["Rep. I", "Rep. II", "Rep. III", "Rep. IV", "Rep. V", "Rep. VI"]
+GAP_NAMES = {"libre": "Libre", "vacio": "Vacío", "chicote": "Chicote"}
+INK, MUTED, GAP_FILL, GAP_LINE = "#2B2E27", "#5C6156", "#F1EEE6", "#B5AFA2"
+DRAIN_FILL, DRAIN_LINE = "#B6D5F2", "#4F86C6"
+
+
+# ------------------------------------------------------------------ modelo
+def now() -> str:
+    return _dt.datetime.now().isoformat(timespec="milliseconds")
+
+
+def new_design(name: str = "Ensayo nuevo", place: str = "", spacing: float = 0.35, rows: int = 2) -> dict:
+    return normalize({"uid": uuid.uuid4().hex[:12], "name": name, "place": place, "spacing": spacing,
+                      "rows": [{"name": f"Hilera {i + 1}", "items": []} for i in range(rows)]})
+
+
+def normalize(d: dict) -> dict:
+    """Completa lo que falte (diseños viejos o armados a mano)."""
+    d = dict(d or {})
+    d.setdefault("uid", uuid.uuid4().hex[:12])
+    d.setdefault("name", "Ensayo")
+    d.setdefault("place", "")
+    d["spacing"] = float(d.get("spacing") or 0.35)
+    d["color_by"] = d.get("color_by") if d.get("color_by") in ("trat", "rep") else "trat"
+    d.setdefault("notes", "")
+    trs = []
+    for i, t in enumerate(d.get("treatments") or []):
+        t = dict(t)
+        t["code"] = str(t.get("code") or "").strip() or f"T{i + 1}"
+        t.setdefault("name", "")
+        t["color"] = t.get("color") or PALETTE[i % len(PALETTE)]
+        trs.append(t)
+    d["treatments"] = trs
+    reps = []
+    for i, r in enumerate(d.get("reps") or [{}]):
+        r = dict(r)
+        r.setdefault("name", REP_NAMES[i] if i < len(REP_NAMES) else f"Rep. {i + 1}")
+        r["style"] = r.get("style") if r.get("style") in REP_STYLES else REP_STYLES[i % 3]
+        r["color"] = r.get("color") or REP_COLORS[i % len(REP_COLORS)]
+        reps.append(r)
+    d["reps"] = reps
+    rows = []
+    for i, row in enumerate(d.get("rows") or []):
+        row = dict(row)
+        row.setdefault("name", f"Hilera {i + 1}")
+        items = []
+        for it in row.get("items") or []:
+            it = dict(it)
+            t = it.get("t")
+            if t == "plot":
+                it["holes"] = max(0, int(it.get("holes") or 0))
+                it["plants"] = max(0, int(it["plants"] if it.get("plants") not in (None, "") else it["holes"]))
+                it["rep"] = max(0, int(it.get("rep") or 0))
+                it["code"] = str(it.get("code") or "")
+            elif t == "gap":
+                it["kind"] = it.get("kind") if it.get("kind") in GAP_NAMES else "vacio"
+                it["holes"] = max(0, int(it.get("holes") or 0))
+            elif t == "drain":
+                it["m"] = max(0.0, float(it.get("m") or 0))
+                it["small"] = bool(it.get("small"))
+            else:
+                continue
+            items.append(it)
+        row["items"] = items
+        rows.append(row)
+    d["rows"] = rows
+    return d
+
+
+def treatment(d: dict, code: str) -> dict | None:
+    return next((t for t in d["treatments"] if t["code"] == code), None)
+
+
+def add_treatment(d: dict, code: str, name: str = "") -> dict:
+    t = treatment(d, code)
+    if t is None:
+        t = {"code": code, "name": name, "color": PALETTE[len(d["treatments"]) % len(PALETTE)]}
+        d["treatments"].append(t)
+    elif name:
+        t["name"] = name
+    return t
+
+
+def item_len(it: dict, spacing: float) -> float:
+    return it["m"] if it["t"] == "drain" else it["holes"] * spacing
+
+
+def row_length(row: dict, spacing: float) -> float:
+    return sum(item_len(it, spacing) for it in row["items"])
+
+
+def row_stats(row: dict, spacing: float) -> dict:
+    plots = [it for it in row["items"] if it["t"] == "plot"]
+    return {"m": round(row_length(row, spacing), 2), "plants": sum(p["plants"] for p in plots),
+            "holes": sum(it.get("holes", 0) for it in row["items"]),
+            "free": sum(it["holes"] for it in row["items"] if it["t"] == "gap" and it["kind"] == "libre")}
+
+
+def totals(d: dict) -> dict:
+    """Plantas por tratamiento (y por repetición) en todo el ensayo."""
+    out: dict[str, dict] = {}
+    for row in d["rows"]:
+        for it in row["items"]:
+            if it["t"] == "plot":
+                t = out.setdefault(it["code"], {"plants": 0, "reps": {}})
+                t["plants"] += it["plants"]
+                t["reps"][it["rep"]] = t["reps"].get(it["rep"], 0) + it["plants"]
+    return out
+
+
+def groups(row: dict) -> list[dict]:
+    """Parcelas a dibujar: tramos seguidos de la misma parcela (mismo tratamiento y repetición)
+    separados solo por drenajes o chicotes se juntan en una («46 + 98»)."""
+    out, cur, between = [], None, []
+    for i, it in enumerate(row["items"]):
+        if it["t"] == "plot":
+            if cur and cur["code"] == it["code"] and cur["rep"] == it["rep"] and between is not None \
+                    and cur["note"] == it.get("note", ""):
+                cur["parts"].append(i)
+            else:
+                cur = {"code": it["code"], "rep": it["rep"], "note": it.get("note", ""), "parts": [i]}
+                out.append(cur)
+            between = []
+        elif it["t"] == "drain" or (it["t"] == "gap" and it["kind"] == "chicote"):
+            if between is not None:
+                between.append(i)
+        else:
+            between = None
+            cur = None
+    return out
+
+
+def positions(row: dict, spacing: float) -> list[tuple[float, float]]:
+    """(inicio, fin) en metros desde la cabecera de cada tramo."""
+    out, y = [], 0.0
+    for it in row["items"]:
+        n = item_len(it, spacing)
+        out.append((y, y + n))
+        y += n
+    return out
+
+
+def mark_positions(d: dict) -> dict[str, list[list[float]]]:
+    """Metros desde la cabecera (al centro) de chicotes y drenajes, por hilera."""
+    out = {"chicote": [], "drain": []}
+    for row in d["rows"]:
+        pos = positions(row, d["spacing"])
+        ch = [round((a + b) / 2, 2) for it, (a, b) in zip(row["items"], pos) if it["t"] == "gap" and it["kind"] == "chicote"]
+        dr = [round((a + b) / 2, 2) for it, (a, b) in zip(row["items"], pos) if it["t"] == "drain"]
+        out["chicote"].append(ch)
+        out["drain"].append(dr)
+    return out
+
+
+# ------------------------------------------------------------------ texto
+def fmt_m(v: float) -> str:
+    """189,95 · 30,8 · 0,35 · 12"""
+    return f"{v:.2f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
+def _mix(hex_: str, k: float) -> str:
+    """Color aclarado hacia blanco (k = 0 igual, 1 blanco)."""
+    h = hex_.lstrip("#")
+    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+    return "#%02X%02X%02X" % tuple(round(c + (255 - c) * k) for c in (r, g, b))
+
+
+def _text_w(text: str, size: float, bold: bool = False) -> float:
+    try:
+        from pdfdoc import PDFDoc
+        return PDFDoc.width(text, size, bold)
+    except Exception:  # noqa: BLE001
+        return len(text) * size * .55
+
+
+# ------------------------------------------------------------------ plano
+# Estilo «Camellones»: cada hilera es un camellón de tierra con sus parcelas como cápsulas de
+# color; la regla de metros pinta franjas suaves de lado a lado para leer la altura de un vistazo.
+PAPER, SOIL, SOIL_LINE, HEAD_BG, HEAD_INK = "#FBF8F1", "#EDE3D0", "#D8CBB2", "#1F3B2D", "#FFFFFF"
+ZEBRA = "#F3EEE3"
+COL_W, COL_GAP, AXIS_W, MARGIN = 150, 46, 70, 36
+BAND_MIN = 6          # alto mínimo de un drenaje/chicote en el dibujo (px)
+DASH = {"solid": None, "dashed": (7, 4), "dotted": (2, 3)}
+
+
+def _rep_label(rep: dict) -> str:
+    n = rep["name"]
+    for a, b in (("Bloque ", "B"), ("Rep. ", "R"), ("Repetición ", "R")):
+        if n.startswith(a):
+            return b + n[len(a):]
+    return n[:3]
+
+
+def _free_span(a: float, b: float, cuts: list[tuple[float, float]]) -> tuple[float, float]:
+    """El tramo más largo de [a, b] sin drenajes ni chicotes encima (ahí va el texto)."""
+    pts = [a] + [v for c in sorted(cuts) for v in c if a < c[0] < b] + [b]
+    best = (a, b) if not cuts else (a, a)
+    for i in range(0, len(pts) - 1, 2):
+        if pts[i + 1] - pts[i] > best[1] - best[0]:
+            best = (pts[i], pts[i + 1])
+    return best
+
+
+def layout(d: dict, max_h: float = 1150) -> dict:
+    """Primitivas de dibujo (px, y hacia abajo): rect, line, text, circle, poly.
+    Las usan to_svg (web), to_png (app) y to_pdf."""
+    d = normalize(d)
+    sp = d["spacing"]
+    rows = d["rows"]
+    longest = max([row_length(r, sp) for r in rows] + [10])
+    k = min(6.0, max_h / longest)                         # px por metro
+    ncol = max(1, len(rows))
+    W = max(600, MARGIN + AXIS_W + ncol * COL_W + (ncol - 1) * COL_GAP + MARGIN)
+    P: list[tuple] = []
+
+    def rect(x, y, w, h, fill=None, stroke=None, lw=1.0, dash=None, r=0):
+        P.append(("rect", x, y, w, h, fill, stroke, lw, dash, r))
+
+    def line(x1, y1, x2, y2, color=INK, lw=1.0, dash=None):
+        P.append(("line", x1, y1, x2, y2, color, lw, dash))
+
+    def text(x, y, s, size=16, bold=False, color=INK, align="left"):
+        P.append(("text", x, y, s, size, bold, color, align))
+
+    def circle(cx, cy, r, fill=None, stroke=None, lw=1.0):
+        P.append(("circle", cx, cy, r, fill, stroke, lw))
+
+    def poly(pts, color, lw=1.0):
+        P.append(("poly", pts, color, lw))
+
+    rect(0, 0, W, 10, PAPER)                     # el fondo se completa al final (alto total)
+    # ---------------------------------------------------------- encabezado
+    st = [row_stats(r, sp) for r in rows]
+    used: list[str] = []
+    for row in rows:
+        for it in row["items"]:
+            if it["t"] == "plot" and it["code"] not in used:
+                used.append(it["code"])
+    reps_used = sorted({it["rep"] for row in rows for it in row["items"] if it["t"] == "plot"})
+    rect(MARGIN - 12, 18, W - 2 * MARGIN + 24, 104, HEAD_BG, None, 0, None, 22)
+    circle(W - MARGIN - 30, 70, 40, "#2A4D3B")             # adorno en la esquina
+    circle(W - MARGIN - 86, 100, 16, "#28483A")
+    text(MARGIN + 12, 58, d["name"] or "Ensayo", 28, True, HEAD_INK)
+    sub = " · ".join(x for x in (d.get("place"), "Mapeo en metros") if x)
+    text(MARGIN + 12, 84, sub, 15, False, "#CFE3D6")
+    chips = [f"{len(rows)} hilera{'s' if len(rows) != 1 else ''}", f"{sum(s['plants'] for s in st)} plantas",
+             f"{len(used)} tratamiento{'s' if len(used) != 1 else ''}"]
+    if len(reps_used) > 1:
+        chips.append(f"{len(reps_used)} repeticiones")
+    chips.append(f"hoyos a {fmt_m(sp)} m")
+    cx = MARGIN + 12
+    for ch in chips:
+        w = _text_w(ch, 13, True) + 22
+        if cx + w > W - MARGIN - 10:
+            break
+        rect(cx, 96, w, 22, "#2E5743", None, 0, None, 11)
+        text(cx + w / 2, 111.5, ch, 13, True, "#E8F3EC", "center")
+        cx += w + 8
+
+    top = 168
+    y0 = top + 26                                  # cabecera de las hileras (0 m)
+    bottom = y0 + longest * k
+    # ---------------------------------------------------------- regla con franjas
+    step = 20 if longest <= 260 else 50 if longest <= 700 else 100
+    xa = MARGIN + AXIS_W
+    xz = xa + ncol * COL_W + (ncol - 1) * COL_GAP
+    for i, m in enumerate(range(0, int(longest) + 1, step)):
+        yy = y0 + m * k
+        if i % 2 == 0:
+            rect(xa - 14, yy, xz - xa + 28, min(step, longest - m) * k, ZEBRA, None, 0)
+        text(xa - 22, yy + 5, f"{m} m", 13, True if m == 0 else False, MUTED, "right")
+        line(xa - 18, yy, xa - 12, yy, SOIL_LINE, 1.2)
+
+    marks: dict[str, list] = {"chicote": [], "drain": []}
+    xs = []
+    for ci, row in enumerate(rows):
+        x = xa + ci * (COL_W + COL_GAP)
+        xs.append(x)
+        pos = positions(row, sp)
+        total = pos[-1][1] if pos else 0
+        # rótulo de la hilera: una píldora encima del camellón
+        name = row["name"]
+        w = max(_text_w(name, 15, True) + 28, 74)
+        rect(x + COL_W / 2 - w / 2, top - 8, w, 28, "#FFFFFF", SOIL_LINE, 1.2, None, 14)
+        text(x + COL_W / 2, top + 11, name, 15, True, INK, "center")
+        # el camellón
+        rect(x - 6, y0 - 6, COL_W + 12, total * k + 12, SOIL, SOIL_LINE, 1.2, None, 14)
+        cuts = [(a, b) for it, (a, b) in zip(row["items"], pos)
+                if it["t"] == "drain" or (it["t"] == "gap" and it["kind"] == "chicote")]
+        # libres (los vacíos chicos quedan como tierra)
+        for it, (a, b) in zip(row["items"], pos):
+            if it["t"] != "gap" or it["kind"] == "chicote":
+                continue
+            h = (b - a) * k
+            if it["kind"] == "libre" or h >= 30:
+                rect(x + 4, y0 + a * k + 2, COL_W - 8, h - 4, "#F7F2E7", SOIL_LINE, 1, (3, 3), 10)
+                cy = y0 + (a + b) / 2 * k
+                lab = GAP_NAMES[it["kind"]]
+                if h >= 44:
+                    text(x + COL_W / 2, cy - 3, lab, 14, True, MUTED, "center")
+                    text(x + COL_W / 2, cy + 15, f"{it['holes']} hoyos", 13, False, MUTED, "center")
+                elif h >= 18:
+                    text(x + COL_W / 2, cy + 5, f"{lab} · {it['holes']}", 12, True, MUTED, "center")
+        # parcelas
+        for g in groups(row):
+            a, b = pos[g["parts"][0]][0], pos[g["parts"][-1]][1]
+            rep = d["reps"][min(g["rep"], len(d["reps"]) - 1)]
+            tr = treatment(d, g["code"])
+            base = rep["color"] if d["color_by"] == "rep" else (tr["color"] if tr else "#888888")
+            Y, H = y0 + a * k + 2, max(3, (b - a) * k - 4)
+            note = row["items"][g["parts"][0]].get("note", "")
+            fill = "#F4F1EA" if note else _mix(base, .80)
+            rect(x + 4, Y, COL_W - 8, H, fill, base, 1.6, DASH[rep["style"]], 12)
+            rect(x + 4, Y + 6, 6, max(1, H - 12), base, None, 0, None, 3)        # acento de color
+            fa, fb = _free_span(a, b, cuts)
+            cy = y0 + (fa + fb) / 2 * k
+            hh = (fb - fa) * k
+            plants = " + ".join(str(row["items"][i]["plants"]) for i in g["parts"])
+            label2 = note or plants
+            if len(reps_used) > 1 and H >= 40 and d["color_by"] == "trat":
+                bw = _text_w(_rep_label(rep), 11, True) + 12
+                rect(x + COL_W - 10 - bw, Y + 6, bw, 17, "#FFFFFF", base, 1, None, 8)
+                text(x + COL_W - 10 - bw / 2, Y + 18.5, _rep_label(rep), 11, True, base, "center")
+            if hh >= 48:
+                text(x + COL_W / 2 + 3, cy - 3, g["code"], 22, True, INK, "center")
+                text(x + COL_W / 2 + 3, cy + 19, label2, 15, False, "#4A4F44", "center")
+            elif hh >= 20:
+                text(x + COL_W / 2 + 3, cy + 5, f"{g['code']} · {label2}", 13, True, INK, "center")
+        # drenajes y chicotes encima
+        mk = {"chicote": [], "drain": []}
+        for it, (a, b) in zip(row["items"], pos):
+            c = (a + b) / 2
+            yy = y0 + c * k
+            if it["t"] == "drain":
+                h = max(BAND_MIN, (b - a) * k)
+                if it["small"]:
+                    line(x - 6, yy, x + COL_W + 6, yy, DRAIN_LINE, 2, (5, 3))
+                else:
+                    rect(x - 6, yy - h / 2, COL_W + 12, h, DRAIN_FILL, DRAIN_LINE, 1.2, None, 3)
+                    wave = [(x - 2 + i * (COL_W + 4) / 24, yy + (1.6 if i % 2 else -1.6)) for i in range(25)]
+                    poly(wave, "#FFFFFF", 1.2)
+                mk["drain"].append((c, yy))
+            elif it["t"] == "gap" and it["kind"] == "chicote":
+                h = max(BAND_MIN, (b - a) * k)
+                rect(x - 6, yy - h / 2, COL_W + 12, h, "#D9CDB5", "#B9AA8E", 1, None, 3)
+                mk["chicote"].append((c, yy))
+        for kk in marks:
+            marks[kk].append(mk[kk])
+        # pie del camellón: el largo
+        lt = f"{fmt_m(total)} m"
+        w = _text_w(lt, 14, True) + 24
+        rect(x + COL_W / 2 - w / 2, y0 + total * k + 14, w, 26, HEAD_BG, None, 0, None, 13)
+        text(x + COL_W / 2, y0 + total * k + 32, lt, 14, True, HEAD_INK, "center")
+    # líneas entre hileras: el mismo drenaje / chicote (el más cercano, a menos de 15 m)
+    for kind, color in (("drain", DRAIN_LINE), ("chicote", "#A08F70")):
+        for ci in range(len(rows) - 1):
+            for c, ya in marks[kind][ci]:
+                near = min(marks[kind][ci + 1], key=lambda m: abs(m[0] - c), default=None)
+                if near and abs(near[0] - c) <= 15:
+                    line(xs[ci] + COL_W + 6, ya, xs[ci + 1] - 6, near[1], color, 1.3, (4, 3))
+
+    # ---------------------------------------------------------- leyenda y resumen
+    y = bottom + 84
+    text(MARGIN, y, "Tratamientos", 17, True, INK)
+    y += 16
+    tot = totals(d)
+    entries = [(treatment(d, c) or {"code": c, "name": "", "color": "#888888"}) for c in used]
+    maxp = max([tot.get(t["code"], {}).get("plants", 0) for t in entries] + [1])
+    bar_x, bar_w = MARGIN + 230, W - 2 * MARGIN - 230 - 56
+    for t in entries:
+        col = t["color"] if d["color_by"] == "trat" else "#6F7B5E"
+        rect(MARGIN, y, 44, 28, _mix(col, .80), col, 1.4, None, 9)
+        text(MARGIN + 22, y + 19, t["code"], 13, True, INK, "center")
+        text(MARGIN + 56, y + 19, t["name"] or "—", 15, False, INK if t["name"] else MUTED)
+        n = tot.get(t["code"], {}).get("plants", 0)
+        rect(bar_x, y + 7, bar_w, 14, ZEBRA, None, 0, None, 7)
+        rect(bar_x, y + 7, max(14, bar_w * n / maxp), 14, col, None, 0, None, 7)
+        text(bar_x + bar_w + 8, y + 19, str(n), 14, True, INK)
+        y += 36
+    y += 18
+    chips = []
+    if len(reps_used) > 1 or d["color_by"] == "rep":
+        for ri in reps_used or [0]:
+            rep = d["reps"][min(ri, len(d["reps"]) - 1)]
+            chips.append(("rep", rep))
+    chips.append(("soil", None))
+    if any(it["t"] == "drain" for row in rows for it in row["items"]):
+        chips.append(("drain", None))
+    if any(it["t"] == "gap" and it["kind"] == "chicote" for row in rows for it in row["items"]):
+        chips.append(("chicote", None))
+    cx = MARGIN
+    for kind, rep in chips:
+        lab = {"soil": "Vacíos", "drain": "Drenaje", "chicote": "Chicote"}.get(kind) or rep["name"]
+        w = _text_w(lab, 14) + 52
+        if cx + w > W - MARGIN:
+            cx, y = MARGIN, y + 38
+        rect(cx, y, w, 30, "#FFFFFF", SOIL_LINE, 1, None, 15)
+        if kind == "rep":
+            col = rep["color"] if d["color_by"] == "rep" else "#7D8272"
+            rect(cx + 8, y + 7, 26, 16, _mix(col, .8) if d["color_by"] == "rep" else "#FFFFFF", col, 1.4,
+                 DASH[rep["style"]], 5)
+        elif kind == "drain":
+            rect(cx + 8, y + 9, 26, 12, DRAIN_FILL, DRAIN_LINE, 1, None, 3)
+        elif kind == "chicote":
+            rect(cx + 8, y + 10, 26, 10, "#D9CDB5", "#B9AA8E", 1, None, 3)
+        else:
+            rect(cx + 8, y + 7, 26, 16, SOIL, SOIL_LINE, 1, None, 5)
+        text(cx + 42, y + 20, lab, 14, False, INK)
+        cx += w + 10
+    y += 56
+    # notas: dónde están los drenajes y chicotes en cada hilera
+    mp = mark_positions(d)
+    heads = " · ".join(r["name"].replace("Hilera ", "H") for r in rows)
+    notes = []
+    for kind, name in (("chicote", "Chicotes"), ("drain", "Drenajes")):
+        if any(mp[kind]):
+            notes.append((f"{name} desde la cabecera ({heads})",
+                          " | ".join(" · ".join(fmt_m(v) for v in vals) or "–" for vals in mp[kind]) + " m"))
+    notes.append(("Cómo leer", f"hoyos a {fmt_m(sp)} m · el número es de plantas contadas"
+                  + (" · «46 + 98»: la parcela sigue después del drenaje" if any(mp["drain"]) else "")))
+    for ln in str(d.get("notes") or "").splitlines():
+        if ln.strip():
+            notes.append(("", ln.strip()))
+    for head, body in notes:
+        if head:
+            text(MARGIN, y, head, 13, True, "#2E5743")
+            y += 18
+        for ln in _wrap(body, W - 2 * MARGIN, 14):
+            text(MARGIN, y, ln, 14, False, MUTED)
+            y += 19
+        y += 8
+    H = y + 18
+    P[0] = ("rect", 0, 0, W, H, PAPER, None, 0, None, 0)
+    return {"w": W, "h": H, "prims": P}
+
+
+def _wrap(s: str, max_w: float, size: float) -> list[str]:
+    out, cur = [], ""
+    for w in s.split(" "):
+        cand = f"{cur} {w}" if cur else w
+        if _text_w(cand, size) <= max_w or not cur:
+            cur = cand
+        else:
+            out.append(cur)
+            cur = w
+    return out + ([cur] if cur else [])
+
+
+# ------------------------------------------------------------------ salidas
+def _esc(s: str) -> str:
+    return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+def to_svg(d: dict) -> str:
+    L = layout(d)
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {L["w"]:.0f} {L["h"]:.0f}" '
+           f'width="{L["w"]:.0f}" height="{L["h"]:.0f}" font-family="Roboto, Helvetica, Arial, sans-serif">',
+           f'<rect width="100%" height="100%" fill="#FFFFFF"/>']
+    for p in L["prims"]:
+        if p[0] == "rect":
+            _, x, y, w, h, fill, stroke, lw, dash, r = p
+            out.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{r}" '
+                       f'fill="{fill or "none"}" stroke="{stroke or "none"}" stroke-width="{lw}"'
+                       + (f' stroke-dasharray="{dash[0]} {dash[1]}"' if dash else "") + "/>")
+        elif p[0] == "line":
+            _, x1, y1, x2, y2, color, lw, dash = p
+            out.append(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{color}" '
+                       f'stroke-width="{lw}"' + (f' stroke-dasharray="{dash[0]} {dash[1]}"' if dash else "") + "/>")
+        elif p[0] == "circle":
+            _, cx, cy, r, fill, stroke, lw = p
+            out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="{fill or "none"}" '
+                       f'stroke="{stroke or "none"}" stroke-width="{lw}"/>')
+        elif p[0] == "poly":
+            _, pts, color, lw = p
+            out.append(f'<polyline points="{" ".join(f"{a:.1f},{b:.1f}" for a, b in pts)}" fill="none" '
+                       f'stroke="{color}" stroke-width="{lw}" stroke-linejoin="round"/>')
+        else:
+            _, x, y, s, size, bold, color, align = p
+            anchor = {"left": "start", "center": "middle", "right": "end"}[align]
+            out.append(f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{color}" text-anchor="{anchor}"'
+                       + (' font-weight="700"' if bold else "") + f">{_esc(s)}</text>")
+    out.append("</svg>")
+    return "\n".join(out)
+
+
+def svg_json(design_json: str) -> str:
+    """Para la web (Pyodide): el SVG y los totales."""
+    d = normalize(json.loads(design_json))
+    return json.dumps({"svg": to_svg(d), "rows": [row_stats(r, d["spacing"]) for r in d["rows"]],
+                       "totals": totals(d)}, ensure_ascii=False)
+
+
+def pdf_b64(design_json: str) -> str:
+    """Para la web (Pyodide): el PDF en base64."""
+    import base64
+    return base64.b64encode(to_pdf(json.loads(design_json))).decode()
+
+
+def to_pdf(d: dict) -> bytes:
+    """El plano en una hoja (A4 vertical u horizontal según la forma), a escala."""
+    from pdfdoc import PDFDoc
+    import pdfdoc
+    L = layout(d)
+    pw, ph = (pdfdoc.PAGE_W, pdfdoc.PAGE_H)
+    land = L["w"] > L["h"] * 1.05
+    doc = PDFDoc(title=d.get("name") or "Diseño de ensayo", author="AeonCrop")
+    old = pdfdoc.PAGE_H
+    if land:                                   # A4 horizontal: el alto de hoja cambia
+        pw, ph = ph, pw
+    s = min((pw - 40) / L["w"], (ph - 40) / L["h"])
+    ox, oy = (pw - L["w"] * s) / 2, 20
+    pdfdoc.PAGE_H = ph
+    try:
+        doc.add_page()
+        for p in L["prims"]:
+            if p[0] == "rect":
+                _, x, y, w, h, fill, stroke, lw, dash, r = p
+                X, Y, Wd, Hd = ox + x * s, oy + y * s, w * s, h * s
+                if dash and stroke:
+                    doc.rect(X, Y, Wd, Hd, fill=fill, radius=r * s)
+                    ds = (dash[0] * s, dash[1] * s)
+                    for a, b in (((X, Y), (X + Wd, Y)), ((X + Wd, Y), (X + Wd, Y + Hd)),
+                                 ((X + Wd, Y + Hd), (X, Y + Hd)), ((X, Y + Hd), (X, Y))):
+                        doc.line(*a, *b, color=stroke, lw=lw * s, dash=ds)
+                else:
+                    doc.rect(X, Y, Wd, Hd, fill=fill, stroke=stroke, lw=lw * s, radius=r * s)
+            elif p[0] == "line":
+                _, x1, y1, x2, y2, color, lw, dash = p
+                doc.line(ox + x1 * s, oy + y1 * s, ox + x2 * s, oy + y2 * s, color=color, lw=lw * s,
+                         dash=(dash[0] * s, dash[1] * s) if dash else None)
+            elif p[0] == "circle":
+                _, cx, cy, r, fill, stroke, lw = p
+                doc.circle(ox + cx * s, oy + cy * s, r * s, fill=fill, stroke=stroke, lw=lw * s)
+            elif p[0] == "poly":
+                _, pts, color, lw = p
+                doc.polyline([(ox + a * s, oy + b * s) for a, b in pts], color=color, lw=lw * s)
+            else:
+                _, x, y, t, size, bold, color, align = p
+                doc.text(ox + x * s, oy + y * s, t, size * s, bold, color, align)
+        data = doc.output()
+    finally:
+        pdfdoc.PAGE_H = old
+    if land:   # tamaño de hoja horizontal
+        data = data.replace(b"/MediaBox [0 0 595.28 841.89]", b"/MediaBox [0 0 841.89 595.28]")
+    return data
+
+
+def _font(size: int, bold: bool):
+    from PIL import ImageFont
+    import os
+    names = ["Roboto-Bold.ttf" if bold else "Roboto-Regular.ttf"]
+    dirs = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "fonts")]
+    try:
+        import kivy
+        dirs.append(os.path.join(os.path.dirname(kivy.__file__), "data", "fonts"))
+    except Exception:  # noqa: BLE001
+        pass
+    for dd in dirs:
+        for n in names:
+            p = os.path.join(dd, n)
+            if os.path.exists(p):
+                return ImageFont.truetype(p, size)
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def to_png(d: dict, scale: float = 2.0) -> bytes:
+    """El plano como imagen (para ver en la app y compartir)."""
+    import io
+    from PIL import Image, ImageDraw
+    L = layout(d)
+    W, H = round(L["w"] * scale), round(L["h"] * scale)
+    im = Image.new("RGB", (W, H), "white")
+    g = ImageDraw.Draw(im)
+    fonts: dict = {}
+
+    def dashed(x1, y1, x2, y2, color, lw, dash):
+        import math
+        L_ = math.hypot(x2 - x1, y2 - y1)
+        if not L_:
+            return
+        on, off = dash[0] * scale, dash[1] * scale
+        t = 0.0
+        while t < L_:
+            t2 = min(L_, t + on)
+            g.line([(x1 + (x2 - x1) * t / L_, y1 + (y2 - y1) * t / L_),
+                    (x1 + (x2 - x1) * t2 / L_, y1 + (y2 - y1) * t2 / L_)], fill=color, width=lw)
+            t = t2 + off
+
+    for p in L["prims"]:
+        if p[0] == "rect":
+            _, x, y, w, h, fill, stroke, lw, dash, r = p
+            box = [x * scale, y * scale, (x + w) * scale, (y + h) * scale]
+            lwp = max(1, round(lw * scale))
+            if fill:
+                g.rounded_rectangle(box, radius=r * scale, fill=fill,
+                                    outline=None if (dash or not stroke) else stroke, width=lwp)
+            if stroke and dash:
+                X0, Y0, X1, Y1 = box
+                for a, b in (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
+                    dashed(*a, *b, stroke, lwp, dash)
+            elif stroke and not fill:
+                g.rounded_rectangle(box, radius=r * scale, outline=stroke, width=lwp)
+        elif p[0] == "line":
+            _, x1, y1, x2, y2, color, lw, dash = p
+            lwp = max(1, round(lw * scale))
+            if dash:
+                dashed(x1 * scale, y1 * scale, x2 * scale, y2 * scale, color, lwp, dash)
+            else:
+                g.line([(x1 * scale, y1 * scale), (x2 * scale, y2 * scale)], fill=color, width=lwp)
+        elif p[0] == "circle":
+            _, cx, cy, r, fill, stroke, lw = p
+            g.ellipse([(cx - r) * scale, (cy - r) * scale, (cx + r) * scale, (cy + r) * scale], fill=fill,
+                      outline=stroke, width=max(1, round(lw * scale)) if stroke else 0)
+        elif p[0] == "poly":
+            _, pts, color, lw = p
+            g.line([(a * scale, b * scale) for a, b in pts], fill=color, width=max(1, round(lw * scale)), joint="curve")
+        else:
+            _, x, y, t, size, bold, color, align = p
+            key = (round(size * scale), bold)
+            if key not in fonts:
+                fonts[key] = _font(*key)
+            f = fonts[key]
+            tw = g.textlength(t, font=f)
+            X = x * scale - (tw / 2 if align == "center" else tw if align == "right" else 0)
+            g.text((X, y * scale), t, fill=color, font=f, anchor="ls")
+    out = io.BytesIO()
+    im.save(out, "PNG", optimize=True)
+    return out.getvalue()
+
+
+# ------------------------------------------------------------------ guardar y sincronizar
+DRIVE_DIR = "Diseños de ensayos"
+
+
+class DesignStore:
+    """Los diseños en el teléfono: un JSON por diseño (data/disenos/<uid>.json). Borrar deja una
+    marca («deleted») para que el borrado también llegue a Drive y a la web."""
+
+    def __init__(self, folder: str):
+        import os
+        self.dir = folder
+        os.makedirs(folder, exist_ok=True)
+
+    def _path(self, uid: str) -> str:
+        import os
+        return os.path.join(self.dir, f"{uid}.json")
+
+    def all(self, deleted: bool = False) -> list[dict]:
+        import os
+        out = []
+        for n in sorted(os.listdir(self.dir)):
+            if n.endswith(".json"):
+                try:
+                    with open(os.path.join(self.dir, n), encoding="utf-8") as f:
+                        d = json.load(f)
+                except (OSError, ValueError):
+                    continue
+                if deleted or not d.get("deleted"):
+                    out.append(d if d.get("deleted") else normalize(d))
+        out.sort(key=lambda d: d.get("updated", ""), reverse=True)
+        return out
+
+    def get(self, uid: str) -> dict | None:
+        try:
+            with open(self._path(uid), encoding="utf-8") as f:
+                d = json.load(f)
+        except (OSError, ValueError):
+            return None
+        return None if d.get("deleted") else normalize(d)
+
+    def save(self, d: dict, touch: bool = True) -> dict:
+        import os
+        if touch:
+            d["updated"] = now()
+            d["dirty"] = True
+        tmp = self._path(d["uid"]) + ".part"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False)
+        os.replace(tmp, self._path(d["uid"]))
+        return d
+
+    def delete(self, uid: str) -> None:
+        self.save({"uid": uid, "deleted": True})
+
+    def sync(self, drive) -> dict:
+        """Junta con Drive («AeonCrop/Diseños de ensayos/<uid>.json», igual que la web): gana el
+        más reciente.
+        drive: DriveBackup (o algo con root_id, _folder, _call y _download)."""
+        import urllib.parse
+        from drive_backup import API, UPLOAD
+        drive.root_id()                         # (ordena la carpeta «AeonCrop» si es la antigua)
+        folder = drive._folder(DRIVE_DIR, drive._folder("AeonCrop", None))
+        remote, token = {}, None
+        while True:
+            params = {"q": f"'{folder}' in parents and trashed=false", "fields": "nextPageToken, files(id, name)",
+                      "pageSize": "1000", "spaces": "drive"}
+            if token:
+                params["pageToken"] = token
+            res = drive._call("GET", f"{API}?" + urllib.parse.urlencode(params))
+            for f in res.get("files", []):
+                if f["name"].endswith(".json"):
+                    remote[f["name"][:-5]] = f["id"]
+            token = res.get("nextPageToken")
+            if not token:
+                break
+        local = {d["uid"]: d for d in self.all(deleted=True)}
+        got = sent = 0
+        for uid, fid in remote.items():
+            try:
+                r = json.loads(drive._download(fid))
+            except Exception:  # noqa: BLE001
+                continue
+            mine = local.get(uid)
+            if mine is None or (r.get("updated", "") > mine.get("updated", "")):
+                r.pop("dirty", None)
+                self.save(r, touch=False)
+                local[uid] = r
+                got += 1
+            elif mine.get("dirty") or mine.get("updated", "") > r.get("updated", ""):
+                mine["dirty"] = True
+        for uid, d in local.items():
+            if not d.get("dirty") and uid in remote:
+                continue
+            body = dict(d)
+            body.pop("dirty", None)
+            data = json.dumps(body, ensure_ascii=False).encode()
+            import uuid as _u
+            b = _u.uuid4().hex
+            meta = {"name": f"{uid}.json"} if uid in remote else {"name": f"{uid}.json", "parents": [folder]}
+            payload = (f"--{b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".encode()
+                       + json.dumps(meta).encode() + f"\r\n--{b}\r\nContent-Type: application/json\r\n\r\n".encode()
+                       + data + f"\r\n--{b}--\r\n".encode())
+            url = UPLOAD.replace("/files?", f"/files/{remote[uid]}?") if uid in remote else UPLOAD
+            drive._call("PATCH" if uid in remote else "POST", url, payload, f"multipart/related; boundary={b}")
+            d["dirty"] = False
+            self.save(d, touch=False)
+            sent += 1
+        return {"bajados": got, "subidos": sent}
+
+
+# ------------------------------------------------------------------ desde Plantas
+def from_plant_trial(trial: dict, codes: dict | None = None) -> dict:
+    """Diseño a partir de un ensayo de Plantas (assets/plantas/NV.json: hoyo por hoyo). Los saltos
+    entre hoyos más largos que la distancia de plantación son drenajes."""
+    sp = float(trial.get("spacing") or .7)
+    d = new_design(trial.get("name") or trial.get("code") or "Ensayo", trial.get("predio") or "", sp, 0)
+    codes = codes or {}
+    reps = sorted({h[4] for r in trial["rows"] for h in r["holes"] if h[4]})
+    d["reps"] = [{"name": f"Bloque {b}"} for b in reps]
+    d["color_by"] = "rep" if len(reps) > 1 else "trat"
+    rep_ix = {b: i for i, b in enumerate(reps)}
+
+    def code_of(var):
+        if var in codes:
+            return codes[var]
+        if var.startswith("#"):
+            return var[1:]
+        words = [w for w in var.replace("-", " ").split() if w]
+        return "".join(w[0] for w in words[:2]).upper() if len(words) > 1 else var[:2].upper()
+
+    for r in trial["rows"]:
+        items: list[dict] = []
+        prev = None
+        for num, pos, kind, var, blk, _n in r["holes"]:
+            if prev is not None and pos - prev > sp * 1.3:                     # drenaje
+                items.append({"t": "drain", "m": round(pos - prev - sp, 2), "small": pos - prev - sp < 1})
+            prev = pos
+            if kind in ("planta", "falla", "replante", "muerta", "eliminada") and var:
+                code = code_of(var)
+                add_treatment(d, code, f"Código {var[1:]}" if var.startswith("#") else var)
+                last = items[-1] if items else None
+                key = (code, rep_ix.get(blk, 0))
+                if last and last["t"] == "plot" and (last["code"], last["rep"]) == key and \
+                        last.get("note", "") == ("eliminada" if kind == "eliminada" else ""):
+                    last["holes"] += 1
+                    last["plants"] += kind in ("planta", "replante")
+                else:
+                    items.append({"t": "plot", "code": code, "rep": key[1], "holes": 1,
+                                  "plants": int(kind in ("planta", "replante")),
+                                  **({"note": "eliminada"} if kind == "eliminada" else {})})
+            else:
+                last = items[-1] if items else None
+                if last and last["t"] == "gap":
+                    last["holes"] += 1
+                else:
+                    items.append({"t": "gap", "kind": "vacio", "holes": 1})
+        if items and items[0]["t"] == "gap" and items[0]["holes"] == 1:   # el primer medio hoyo
+            pass
+        d["rows"].append({"name": f"Hilera {r.get('field_n') or r.get('label')}", "items": items})
+    return normalize(d)
+
+
+# ------------------------------------------------------------------ ejemplo
+def sample_amanecer() -> dict:
+    """El Amanecer (NV): el plano de referencia, armado con este modelo."""
+    P = lambda code, rep, n, holes=None: {"t": "plot", "code": code, "rep": rep, "holes": holes or n, "plants": n}  # noqa: E731
+    V = lambda n=2: {"t": "gap", "kind": "vacio", "holes": n}  # noqa: E731
+    D = lambda small=False: {"t": "drain", "m": 1.5, "small": small}  # noqa: E731
+    h1 = [P("CH", 0, 43), D(), P("CH", 0, 8), V(), P("31", 0, 50, 76), V(), P("W", 0, 20, 30), D(True),
+          P("W", 0, 30, 48), D(), P("11", 0, 50, 62), V(), {"t": "gap", "kind": "vacio", "holes": 37},
+          V(), P("M", 0, 50, 76), V(), P("M", 1, 53, 82), D(), P("24", 1, 55, 78), V(), P("CH", 1, 33), D(),
+          P("CH", 1, 19, 30), V(), P("W", 1, 50, 76), V(), P("31", 1, 6, 8)]
+    h2 = [P("11", 2, 41), D(), P("11", 2, 9, 16), V(), P("W", 2, 50, 77), V(), P("81", 2, 52, 77), D(),
+          P("M", 2, 51, 55), V(), P("24", 2, 2, 4), D(True), P("24", 2, 37, 50), D(True), P("24", 2, 12, 16),
+          V(), P("55", 2, 50, 77), V(), P("31", 2, 50, 77), D(), P("CH", 2, 51, 76), V(),
+          P("L", 2, 24, 72), D(), P("11", 1, 10, 14), D(True), P("11", 1, 40, 60), V(), P("31", 1, 47, 74)]
+    d = new_design("El Amanecer", "Nuevas variedades · hoyos a 0,70 m", .7)
+    d["color_by"] = "rep"
+    d["reps"] = [{"name": "Bloque 1", "style": "solid", "color": "#2E9E7A"},
+                 {"name": "Bloque 2", "style": "dashed", "color": "#B5533C"},
+                 {"name": "Bloque 3", "style": "dotted", "color": "#5B5FC7"}]
+    for code, name in (("CH", "Cascade Harvest"), ("W", "Wakefield"), ("M", "Meeker"), ("L", "Lagorai"),
+                       ("11", ""), ("31", ""), ("24", ""), ("81", ""), ("55", "")):
+        add_treatment(d, code, name)
+    d["rows"][0]["items"], d["rows"][1]["items"] = h1, h2
+    d["notes"] = "CH Cascade Harvest · W Wakefield · M Meeker · L Lagorai"
+    return normalize(d)

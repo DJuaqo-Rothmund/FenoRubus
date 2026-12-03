@@ -320,6 +320,7 @@ class CropScreen(MDScreen):
         t = time.monotonic() - self._t0
         self.ids.feno.bob = dp(6) * math.sin(t * 1.3)
         self.ids.scout.bob = dp(5) * math.sin(t * 1.3 + 2.6)
+        self.ids.diseno.bob = dp(5) * math.sin(t * 1.3 + 4.4)
         if self.ai_shown:
             self.ids.ai.glow_level = .7 + .25 * math.sin(t * 1.6)
         # Mientras IA e IA+ están ocultas, el logo «respira» (se puede tocar).

@@ -1,0 +1,772 @@
+"""
+ui/design_ui.py
+===============
+Diseño de ensayos (desde la pantalla de AeonCrop): armar las hileras de un ensayo tramo a
+tramo — parcelas de cada tratamiento y repetición, libres, vacíos, chicotes y drenajes — y
+sacar el plano «Mapeo en metros» (imagen o PDF). Datos y dibujo en trial_design.py.
+
+* `DesignsHome`  — los diseños (con su miniatura) y «Nuevo ensayo».
+* `DesignEditor` — tres pestañas: Hileras (la hilera como una franja de colores y sus tramos),
+  Tratamientos (códigos, nombres, colores, repeticiones y ajustes) y Plano (el dibujo final,
+  para compartir).
+"""
+from __future__ import annotations
+
+import os
+import threading
+
+from kivy.clock import Clock
+from kivy.core.image import Image as CoreImage
+from kivy.factory import Factory
+from kivy.graphics import Color, Line, RoundedRectangle
+from kivy.metrics import dp, sp
+from kivy.properties import ListProperty, ObjectProperty
+from kivy.uix.behaviors import ButtonBehavior
+from kivy.uix.image import Image
+from kivy.uix.scrollview import ScrollView
+from kivy.uix.widget import Widget
+from kivymd.uix.boxlayout import MDBoxLayout
+
+import trial_design as T
+from ui import theme
+from ui.common import confirm, form_dialog
+from ui.plantas_ui import (PlRow, PlScreen, app, buttons, card, field, lbl, pill, pills_row, section,
+                           swatch, _num, _screen)
+from ui.theme import c
+
+GREEN = "#1F3B2D"
+ACCENT = "#2E7D5B"
+KINDS = {"plot": "Parcela", "drain": "Drenaje", "libre": "Libre", "vacio": "Vacío", "chicote": "Chicote"}
+
+
+def store() -> T.DesignStore:
+    from platform_utils import data_subdir
+    return T.DesignStore(data_subdir("disenos"))
+
+
+def png_texture(d: dict, scale: float = 1.0):
+    import io
+    data = io.BytesIO(T.to_png(d, scale))
+    return CoreImage(data, ext="png").texture
+
+
+# ============================================================================ franja de la hilera
+class RowStrip(ButtonBehavior, Widget):
+    """La hilera como una franja horizontal (cabecera a la izquierda): cada tramo con su color y
+    su largo real. El tramo elegido se marca con un borde."""
+    design = ObjectProperty(None, allownone=True)
+    row = ObjectProperty(None, allownone=True)
+    selected = ListProperty([])
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.bind(pos=self.draw, size=self.draw, row=self.draw, selected=self.draw)
+
+    def draw(self, *_):
+        self.canvas.clear()
+        if not self.row or not self.design:
+            return
+        d, sp_ = self.design, self.design["spacing"]
+        total = max(T.row_length(self.row, sp_), .01)
+        x, y, w, h = self.x, self.y, self.width, self.height
+        with self.canvas:
+            Color(*c("#EDE3D0"))
+            RoundedRectangle(pos=(x, y), size=(w, h), radius=[dp(8)])
+            pos = T.positions(self.row, sp_)
+            for i, (it, (a, b)) in enumerate(zip(self.row["items"], pos)):
+                x0, x1 = x + a / total * w, x + b / total * w
+                if it["t"] == "plot":
+                    rep = d["reps"][min(it["rep"], len(d["reps"]) - 1)]
+                    tr = T.treatment(d, it["code"])
+                    col = rep["color"] if d["color_by"] == "rep" else (tr["color"] if tr else "#888888")
+                    Color(*c(col))
+                    RoundedRectangle(pos=(x0 + dp(.6), y + dp(3)), size=(max(dp(1.5), x1 - x0 - dp(1.2)), h - dp(6)),
+                                     radius=[dp(3)])
+                elif it["t"] == "drain":
+                    Color(*c(T.DRAIN_LINE))
+                    RoundedRectangle(pos=(x0, y), size=(max(dp(2), x1 - x0), h), radius=[dp(1)])
+                elif it["kind"] == "chicote":
+                    Color(*c("#B9AA8E"))
+                    RoundedRectangle(pos=(x0, y), size=(max(dp(2), x1 - x0), h), radius=[dp(1)])
+                if i in self.selected:
+                    Color(*c("#1F3B2D"))
+                    Line(rounded_rectangle=(x0, y - dp(2), max(dp(4), x1 - x0), h + dp(4), dp(3)), width=dp(1.6))
+
+
+# ============================================================================ inicio
+class DesignsHome(PlScreen):
+    def on_pre_enter(self, *_):
+        self.title = "Diseño de ensayos"
+        self.actions = [["cloud-sync-outline", lambda x: self.sync(), "Sincronizar con Drive"]]
+        self.refresh()
+
+    def refresh(self):
+        body = self.clear()
+        head = MDBoxLayout(size_hint_y=None, height=dp(86), spacing=dp(12))
+        badge = Widget(size_hint=(None, None), size=(dp(70), dp(70)), pos_hint={"center_y": .5})
+
+        def paint(w, *_):
+            w.canvas.clear()
+            with w.canvas:
+                Color(*c(GREEN))
+                RoundedRectangle(pos=w.pos, size=w.size, radius=[dp(20)])
+                cols = ["#7FD1AE", "#F2B58C", "#B9B8F0"]
+                for i, col in enumerate(cols):            # tres hileras con sus tramos
+                    xx = w.x + dp(14) + i * dp(16)
+                    for j, (hh, cc) in enumerate(((.30, col), (.06, "#7DB7EC"), (.38, cols[(i + 1) % 3]))):
+                        Color(*c(cc))
+                        yy = w.y + dp(10) + sum(z for z, _ in ((.30, 0), (.06, 0), (.38, 0))[:j]) * dp(54) + j * dp(2)
+                        RoundedRectangle(pos=(xx, yy), size=(dp(10), hh * dp(54)), radius=[dp(3)])
+        badge.bind(pos=paint, size=paint)
+        head.add_widget(badge)
+        txt = MDBoxLayout(orientation="vertical", adaptive_height=True, pos_hint={"center_y": .5})
+        txt.add_widget(lbl("Diseño de ensayos", 22, True, GREEN))
+        txt.add_widget(lbl("Hileras, tratamientos y repeticiones · el plano listo para compartir", 12.5,
+                           False, theme.MUTED))
+        head.add_widget(txt)
+        body.add_widget(head)
+        body.add_widget(buttons([("+  Nuevo ensayo", self.new, "d")], height=52))
+        designs = store().all()
+        if designs:
+            k = card()
+            k.add_widget(section("Mis diseños"))
+            for d in designs:
+                k.add_widget(self._design_row(d))
+            body.add_widget(k)
+        # desde Plantas: los ensayos con su mapeo hoyo por hoyo
+        try:
+            import plantas as P
+            assets = P.trial_assets()
+        except Exception:  # noqa: BLE001
+            assets = []
+        have = {d.get("from") for d in designs}
+        extra = [a for a in assets if a["path"] not in have]
+        if extra:
+            k = card()
+            k.add_widget(section("Desde un ensayo de Plantas"))
+            for a in extra:
+                item = PlRow(title=f"{a['name']}", subtitle=f"Su mapeo hoyo por hoyo · hileras {', '.join(a['rows'])}",
+                             value="Traer ›", swatch=swatch("#C9CFC4"))
+                item.bind(on_release=lambda *_, a=a: self.from_plants(a))
+                k.add_widget(item)
+            body.add_widget(k)
+        if not designs:
+            body.add_widget(Factory.Muted(
+                text="Arme un ensayo nuevo: cuántas hileras, la distancia entre hoyos y las repeticiones. "
+                     "Después agrega los tramos de cada hilera (parcelas, drenajes, libres) y la app dibuja el plano."))
+
+    def _design_row(self, d):
+        st = [T.row_stats(r, d["spacing"]) for r in d["rows"]]
+        box = Factory.PlCard()
+        box.padding = (dp(4), dp(6), dp(4), dp(6))
+        row = PlRow(title=d["name"], value="Abrir ›", swatch=swatch(GREEN),
+                    subtitle=" · ".join(x for x in (d.get("place"), f"{len(d['rows'])} hileras",
+                                                    f"{sum(s['plants'] for s in st)} plantas") if x))
+        row.bind(on_release=lambda *_: open_editor(d["uid"]))
+        box.add_widget(row)
+        if d["rows"]:                                # miniatura: las hileras como franjas
+            longest = max(T.row_length(r, d["spacing"]) for r in d["rows"]) or 1
+            for r in d["rows"][:6]:
+                line_ = MDBoxLayout(size_hint_y=None, height=dp(12), padding=(dp(16), 0, dp(16), 0))
+                frac = T.row_length(r, d["spacing"]) / longest
+                strip = RowStrip(design=d, row=r, size_hint_x=max(.05, frac))
+                strip.bind(on_release=lambda *_: open_editor(d["uid"]))
+                line_.add_widget(strip)
+                if frac < 1:
+                    line_.add_widget(Widget(size_hint_x=1 - frac))
+                box.add_widget(line_)
+        return box
+
+    def new(self):
+        box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(6))
+        f_name = field("Nombre del ensayo (p. ej. «La Esperanza LE2»)")
+        f_place = field("Lugar o predio (opcional)")
+        f_rows = field("¿Cuántas hileras?", "2", "int")
+        f_sp = field("Distancia entre hoyos (m)", "0,35")
+        f_reps = field("¿Cuántas repeticiones?", "2", "int")
+        for w in (f_name, f_place, f_rows, f_sp, f_reps):
+            box.add_widget(w)
+
+        def ok(_):
+            name = f_name.text.strip()
+            if not name:
+                app().toast("Póngale un nombre al ensayo")
+                return False
+            n = max(1, min(30, _num(f_rows.text, int) or 1))
+            d = T.new_design(name, f_place.text.strip(), _num(f_sp.text) or .35, n)
+            d["reps"] = [{} for _ in range(max(1, min(6, _num(f_reps.text, int) or 1)))]
+            d = store().save(T.normalize(d))
+            open_editor(d["uid"], tab="trat")
+        form_dialog("Nuevo ensayo", box, ok, ok_text="CREAR")
+
+    def from_plants(self, a):
+        import json
+        old = next((d for d in store().all() if d.get("from") == a["path"]), None)
+        if old:                                    # ya traído: se abre el mismo
+            open_editor(old["uid"], tab="plano")
+            return
+        try:
+            with open(a["path"], encoding="utf-8") as f:
+                trial = json.load(f)
+            d = T.from_plant_trial(trial, {"Cascade Harvest": "CH", "Wakefield": "W", "Meeker": "M", "Lagorai": "L"})
+            d["from"] = a["path"]
+            if d.get("place") == "AM":
+                d["place"] = "El Amanecer"
+            d = store().save(d)
+        except Exception as exc:  # noqa: BLE001
+            app().toast(f"No se pudo traer: {exc}")
+            return
+        open_editor(d["uid"], tab="plano")
+
+    def sync(self):
+        sync_now(lambda *_: self.refresh(), quiet=False)
+
+
+def sync_now(done=None, quiet=True):
+    """Junta los diseños con Drive (en segundo plano)."""
+    a = app()
+
+    def work():
+        msg = None
+        try:
+            import crops
+            from drive_backup import DriveBackup
+            from ui.plantas_ui import db as plant_db
+            drv = DriveBackup(plant_db(), crop=crops.current())     # la misma cuenta que Plantas
+            if not drv.enabled or not drv.available:
+                msg = "Conecte su cuenta de Google en Ajustes para guardar los diseños en Drive."
+            else:
+                r = store().sync(drv)
+                msg = f"Diseños al día · {r['subidos']} subido(s), {r['bajados']} bajado(s)"
+        except Exception as exc:  # noqa: BLE001
+            msg = f"No se pudo sincronizar: {exc}"
+        Clock.schedule_once(lambda *_: (None if quiet else a.toast(msg), done and done()))
+    threading.Thread(target=work, daemon=True).start()
+
+
+# ============================================================================ editor
+class DesignEditor(PlScreen):
+    uid = ""
+    tab = "hileras"
+    row_i = 0
+    sel = -1
+
+    def on_pre_enter(self, *_):
+        self.load()
+
+    def on_leave(self, *_):
+        sync_now()
+
+    def load(self):
+        self.d = store().get(self.uid)
+        if self.d is None:
+            app().back()
+            return
+        self.title = self.d["name"]
+        self.actions = [["pencil-outline", lambda x: self.edit_info(), "Nombre y ajustes"],
+                        ["share-variant-outline", lambda x: self.export(), "Compartir el plano"]]
+        self.row_i = min(self.row_i, max(0, len(self.d["rows"]) - 1))
+        self.refresh()
+
+    def save(self):
+        self.d = store().save(T.normalize(self.d))
+        self.refresh()
+
+    # ---------------------------------------------------------------- pestañas
+    def refresh(self):
+        body = self.clear()
+        tabs = MDBoxLayout(size_hint_y=None, height=dp(42), spacing=dp(6))
+        for key, text in (("hileras", "Hileras"), ("trat", "Tratamientos"), ("plano", "Plano")):
+            tabs.add_widget(pill(text, lambda k=key: self.go_tab(k), self.tab == key, None, GREEN, 42, 14))
+        body.add_widget(tabs)
+        {"hileras": self._rows_tab, "trat": self._trat_tab, "plano": self._plan_tab}[self.tab](body)
+
+    def go_tab(self, key):
+        self.tab = key
+        self.refresh()
+        self.ids.scroll.scroll_y = 1
+
+    # ---------------------------------------------------------------- hileras
+    def _rows_tab(self, body):
+        d = self.d
+        items = [(r["name"].replace("Hilera ", "H"), lambda i=i: self.pick_row(i), i == self.row_i, None, GREEN)
+                 for i, r in enumerate(d["rows"])]
+        items.append(("+ Hilera", self.add_row, False, 92, ACCENT))
+        body.add_widget(pills_row(items, 38))
+        if not d["rows"]:
+            body.add_widget(Factory.Muted(text="Agregue la primera hilera."))
+            return
+        row = d["rows"][self.row_i]
+        st = T.row_stats(row, d["spacing"])
+        k = card()
+        head = MDBoxLayout(size_hint_y=None, height=dp(30))
+        head.add_widget(lbl(row["name"], 18, True, GREEN))
+        head.add_widget(lbl(f"[b]{T.fmt_m(st['m'])} m[/b]", 15, False, theme.INK, "right"))
+        k.add_widget(head)
+        k.add_widget(lbl(f"{st['plants']} plantas · {st['holes']} hoyos"
+                         + (f" · {st['free']} libres" if st["free"] else "")
+                         + " · la cabecera a la izquierda", 12.5, False, theme.MUTED))
+        strip = RowStrip(design=d, row=row, size_hint_y=None, height=dp(34),
+                         selected=[self.sel] if self.sel >= 0 else [])
+        k.add_widget(strip)
+        k.add_widget(buttons([("Renombrar", self.rename_row, "g"), ("Duplicar", self.dup_row, "g"),
+                              ("Eliminar", self.del_row, "g")], height=38))
+        body.add_widget(k)
+        # tramos
+        k = card()
+        k.add_widget(section("Tramos desde la cabecera"))
+        pos = T.positions(row, d["spacing"])
+        if not row["items"]:
+            k.add_widget(Factory.Muted(text="Sin tramos todavía. Agregue parcelas, drenajes o libres con los "
+                                            "botones de abajo, en orden desde la cabecera."))
+        for i, (it, (a, b)) in enumerate(zip(row["items"], pos)):
+            k.add_widget(self._item_row(i, it, a, b))
+        body.add_widget(k)
+        body.add_widget(buttons([("+ Parcela", lambda: self.edit_item(None, "plot"), "d"),
+                                 ("+ Drenaje", lambda: self.edit_item(None, "drain"), "g")], height=48))
+        body.add_widget(buttons([("+ Libre / vacío", lambda: self.edit_item(None, "gap"), "g"),
+                                 ("+ Chicote", lambda: self.edit_item(None, "chicote"), "g")], height=44))
+
+    def _item_row(self, i, it, a, b):
+        d = self.d
+        where = f"de {T.fmt_m(a)} a {T.fmt_m(b)} m"
+        if it["t"] == "plot":
+            tr = T.treatment(d, it["code"]) or {"name": "", "color": "#888888"}
+            rep = d["reps"][min(it["rep"], len(d["reps"]) - 1)]
+            col = rep["color"] if d["color_by"] == "rep" else tr["color"]
+            title = f"{it['code']}" + (f"  ·  {tr['name']}" if tr["name"] else "")
+            sub = f"{it['plants']} plantas · {it['holes']} hoyos · {where}"
+            if it.get("note"):
+                sub = f"{it['note']} · {it['holes']} hoyos · {where}"
+            value = rep["name"]
+        elif it["t"] == "drain":
+            col, title = T.DRAIN_LINE, f"Drenaje{' chico' if it['small'] else ''}"
+            sub, value = where, f"{T.fmt_m(it['m'])} m"
+        else:
+            col = "#B9AA8E" if it["kind"] == "chicote" else "#D8CBB2"
+            title, sub, value = T.GAP_NAMES[it["kind"]], where, f"{it['holes']} hoyos"
+        r = PlRow(title=title, subtitle=sub, value=value, swatch=swatch(col), h=58, value_w=84)
+        r.bind(on_release=lambda *_: self.edit_item(i))
+        return r
+
+    def pick_row(self, i):
+        self.row_i, self.sel = i, -1
+        self.refresh()
+
+    def add_row(self):
+        n = len(self.d["rows"]) + 1
+        self.d["rows"].append({"name": f"Hilera {n}", "items": []})
+        self.row_i, self.sel = n - 1, -1
+        self.save()
+
+    def rename_row(self):
+        row = self.d["rows"][self.row_i]
+        f = field("Nombre de la hilera", row["name"])
+        box = MDBoxLayout(orientation="vertical", adaptive_height=True)
+        box.add_widget(f)
+
+        def ok(_):
+            row["name"] = f.text.strip() or row["name"]
+            self.save()
+        form_dialog("Renombrar hilera", box, ok)
+
+    def dup_row(self):
+        import copy
+        row = copy.deepcopy(self.d["rows"][self.row_i])
+        row["name"] = f"Hilera {len(self.d['rows']) + 1}"
+        self.d["rows"].insert(self.row_i + 1, row)
+        self.row_i += 1
+        self.save()
+        app().toast("Hilera duplicada: cambie lo que sea distinto")
+
+    def del_row(self):
+        row = self.d["rows"][self.row_i]
+
+        def go():
+            self.d["rows"].pop(self.row_i)
+            self.row_i = max(0, self.row_i - 1)
+            self.save()
+        confirm("Eliminar hilera", f"¿Eliminar «{row['name']}» con sus {len(row['items'])} tramos?", [("Eliminar", go)])
+
+    # ---------------------------------------------------------------- un tramo
+    def edit_item(self, idx, kind=None):
+        """Agregar (idx None) o corregir un tramo. Para parcelas: tratamiento, repetición, hoyos
+        y plantas contadas (si se deja vacío = todos los hoyos con planta)."""
+        d = self.d
+        row = d["rows"][self.row_i]
+        it = dict(row["items"][idx]) if idx is not None else None
+        if it is None:
+            last = next((x for x in reversed(row["items"]) if x["t"] == "plot"), None)
+            if kind == "plot":
+                it = {"t": "plot", "code": (last or {}).get("code") or (d["treatments"][0]["code"] if d["treatments"] else ""),
+                      "rep": (last or {}).get("rep", 0), "holes": "", "plants": ""}
+            elif kind == "drain":
+                it = {"t": "drain", "m": 2.0, "small": False}
+            else:
+                it = {"t": "gap", "kind": "chicote" if kind == "chicote" else "vacio", "holes": 2}
+        self.sel = idx if idx is not None else -1
+        box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(8))
+        state = dict(it)
+        if it["t"] == "plot":
+            box.add_widget(section("Tratamiento"))
+            holder = MDBoxLayout(orientation="vertical", adaptive_height=True)
+
+            def trat_pills():
+                holder.clear_widgets()
+                its = [(t["code"], lambda code=t["code"]: (state.update(code=code), trat_pills()),
+                        state.get("code") == t["code"], None, t["color"]) for t in d["treatments"]]
+                its.append(("+ Nuevo", new_trat, False, 86, ACCENT))
+                holder.add_widget(pills_row(its, 38))
+
+            def new_trat():
+                self._trat_dialog(None, lambda code: (state.update(code=code), trat_pills()))
+            trat_pills()
+            box.add_widget(holder)
+            if len(d["reps"]) > 1:
+                box.add_widget(section("Repetición"))
+                rh = MDBoxLayout(orientation="vertical", adaptive_height=True)
+
+                def rep_pills():
+                    rh.clear_widgets()
+                    rh.add_widget(pills_row([(r["name"], lambda i=i: (state.update(rep=i), rep_pills()),
+                                              state.get("rep", 0) == i, None, r["color"])
+                                             for i, r in enumerate(d["reps"])], 38))
+                rep_pills()
+                box.add_widget(rh)
+            f_holes = field("Hoyos (largo de la parcela)", it.get("holes", ""), "int")
+            f_plants = field("Plantas contadas (vacío = todos los hoyos)",
+                             "" if it.get("plants") in ("", None) or it.get("plants") == it.get("holes") else it["plants"], "int")
+            info = lbl("", 12.5, False, theme.MUTED)
+
+            def upd(*_):
+                h = _num(f_holes.text, int) or 0
+                info.text = f"= {T.fmt_m(h * d['spacing'])} m (hoyos a {T.fmt_m(d['spacing'])} m)" if h else ""
+            f_holes.bind(text=upd)
+            upd()
+            box.add_widget(f_holes)
+            box.add_widget(info)
+            box.add_widget(f_plants)
+        elif it["t"] == "drain":
+            f_m = field("Ancho del drenaje (m)", T.fmt_m(it["m"]))
+            box.add_widget(f_m)
+            sm = MDBoxLayout(orientation="vertical", adaptive_height=True)
+
+            def small_pills():
+                sm.clear_widgets()
+                sm.add_widget(pills_row([("Drenaje", lambda: (state.update(small=False), small_pills()), not state["small"], 110, T.DRAIN_LINE),
+                                         ("Drenaje chico", lambda: (state.update(small=True), small_pills()), state["small"], 140, T.DRAIN_LINE)], 38))
+            small_pills()
+            box.add_widget(sm)
+        else:
+            kh = MDBoxLayout(orientation="vertical", adaptive_height=True)
+
+            def kind_pills():
+                kh.clear_widgets()
+                kh.add_widget(pills_row([(T.GAP_NAMES[k_], lambda k_=k_: (state.update(kind=k_), kind_pills()),
+                                          state["kind"] == k_, 96, "#8D7B5A") for k_ in ("vacio", "libre", "chicote")], 38))
+            kind_pills()
+            box.add_widget(kh)
+            f_h = field("Hoyos", it.get("holes", 2), "int")
+            box.add_widget(f_h)
+        if idx is not None:
+            box.add_widget(buttons([("Subir", lambda: self.move_item(idx, -1), "g"),
+                                    ("Bajar", lambda: self.move_item(idx, 1), "g"),
+                                    ("Eliminar", lambda: self.del_item(idx), "g")], height=40))
+
+        def ok(_):
+            new = dict(state)
+            if new["t"] == "plot":
+                h = _num(f_holes.text, int)
+                if not h:
+                    app().toast("¿Cuántos hoyos tiene la parcela?")
+                    return False
+                if not new.get("code"):
+                    app().toast("Elija o cree el tratamiento")
+                    return False
+                p = _num(f_plants.text, int)
+                new["holes"], new["plants"] = h, min(h, p) if p is not None else h
+            elif new["t"] == "drain":
+                new["m"] = _num(f_m.text) or 0
+            else:
+                new["holes"] = _num(f_h.text, int) or 0
+            if idx is None:
+                row["items"].append(new)
+                self.sel = len(row["items"]) - 1
+            else:
+                row["items"][idx] = new
+            self.save()
+        title = {"plot": "Parcela", "drain": "Drenaje", "gap": "Libre, vacío o chicote"}[it["t"]]
+        self._dlg = form_dialog(("Nueva " if idx is None and it["t"] == "plot" else "Nuevo " if idx is None else "")
+                                + title.lower() if idx is None else title, box, ok,
+                                ok_text="AGREGAR" if idx is None else "GUARDAR")
+
+    def move_item(self, idx, step):
+        items = self.d["rows"][self.row_i]["items"]
+        j = idx + step
+        if 0 <= j < len(items):
+            items[idx], items[j] = items[j], items[idx]
+            self.sel = j
+        self._close()
+        self.save()
+
+    def del_item(self, idx):
+        self.d["rows"][self.row_i]["items"].pop(idx)
+        self.sel = -1
+        self._close()
+        self.save()
+
+    def _close(self):
+        dlg = getattr(self, "_dlg", None)
+        if dlg is not None:
+            dlg.dismiss()
+            self._dlg = None
+
+    # ---------------------------------------------------------------- tratamientos
+    def _trat_tab(self, body):
+        d = self.d
+        tot = T.totals(d)
+        k = card()
+        k.add_widget(section("Tratamientos"))
+        if not d["treatments"]:
+            k.add_widget(Factory.Muted(text="Agregue los tratamientos (variedades, dosis…): un código corto para "
+                                            "el plano y su nombre completo."))
+        for t in d["treatments"]:
+            n = tot.get(t["code"], {}).get("plants", 0)
+            r = PlRow(title=f"{t['code']}" + (f"  ·  {t['name']}" if t["name"] else ""),
+                      subtitle=f"{n} plantas en el ensayo" if n else "Aún sin parcelas",
+                      value="Editar", swatch=swatch(t["color"]), h=56, value_w=70)
+            r.bind(on_release=lambda *_, t=t: self._trat_dialog(t))
+            k.add_widget(r)
+        k.add_widget(buttons([("+ Tratamiento", lambda: self._trat_dialog(None), "d")], height=44))
+        body.add_widget(k)
+        k = card()
+        k.add_widget(section("Repeticiones"))
+        for i, rep in enumerate(d["reps"]):
+            r = PlRow(title=rep["name"], subtitle={"solid": "Borde continuo", "dashed": "Borde de trazos",
+                                                   "dotted": "Borde de puntos"}[rep["style"]],
+                      value="Editar", swatch=swatch(rep["color"]), h=52, value_w=70)
+            r.bind(on_release=lambda *_, i=i: self._rep_dialog(i))
+            k.add_widget(r)
+        k.add_widget(buttons([("+ Repetición", self.add_rep, "g")], height=40))
+        body.add_widget(k)
+        k = card()
+        k.add_widget(section("Colores del plano"))
+        k.add_widget(pills_row([("Por tratamiento", lambda: self.set_color_by("trat"), d["color_by"] == "trat", 150, GREEN),
+                                ("Por repetición", lambda: self.set_color_by("rep"), d["color_by"] == "rep", 150, GREEN)], 38))
+        k.add_widget(lbl("Por tratamiento: cada variedad con su color y la repetición en el borde. "
+                         "Por repetición: cada bloque de un color (como el plano de El Amanecer).",
+                         12, False, theme.MUTED))
+        body.add_widget(k)
+
+    def _trat_dialog(self, t, done=None):
+        d = self.d
+        box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(8))
+        f_code = field("Código corto (p. ej. «B11»)", (t or {}).get("code", ""))
+        f_name = field("Nombre (p. ej. «SDNB11»)", (t or {}).get("name", ""))
+        box.add_widget(f_code)
+        box.add_widget(f_name)
+        box.add_widget(section("Color"))
+        state = {"color": (t or {}).get("color") or T.PALETTE[len(d["treatments"]) % len(T.PALETTE)]}
+        ch = MDBoxLayout(orientation="vertical", adaptive_height=True)
+
+        def colors():
+            ch.clear_widgets()
+            ch.add_widget(pills_row([("•" if state["color"] == col else " ", lambda col=col: (state.update(color=col), colors()),
+                                      True, 40, col) for col in T.PALETTE], 38))
+        colors()
+        box.add_widget(ch)
+        if t is not None:
+            box.add_widget(buttons([("Eliminar tratamiento", lambda: self._del_trat(t), "g")], height=40))
+
+        def ok(_):
+            code = f_code.text.strip()
+            if not code:
+                app().toast("Falta el código")
+                return False
+            if t is None:
+                if T.treatment(d, code):
+                    app().toast("Ese código ya existe")
+                    return False
+                d["treatments"].append({"code": code, "name": f_name.text.strip(), "color": state["color"]})
+            else:
+                old = t["code"]
+                t.update(code=code, name=f_name.text.strip(), color=state["color"])
+                if old != code:                    # las parcelas siguen al código nuevo
+                    for row in d["rows"]:
+                        for it in row["items"]:
+                            if it["t"] == "plot" and it["code"] == old:
+                                it["code"] = code
+            self.d = store().save(T.normalize(d))
+            if done:
+                done(code)
+            else:
+                self.refresh()
+        self._dlg_t = form_dialog("Nuevo tratamiento" if t is None else "Tratamiento", box, ok)
+
+    def _del_trat(self, t):
+        used = sum(1 for r in self.d["rows"] for it in r["items"] if it["t"] == "plot" and it["code"] == t["code"])
+        if used:
+            app().toast(f"Está en {used} parcela(s): cámbielas o elimínelas primero")
+            return
+        self.d["treatments"] = [x for x in self.d["treatments"] if x is not t]
+        if getattr(self, "_dlg_t", None):
+            self._dlg_t.dismiss()
+        self.save()
+
+    def _rep_dialog(self, i):
+        rep = self.d["reps"][i]
+        box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(8))
+        f = field("Nombre (p. ej. «Rep. I» o «Bloque 1»)", rep["name"])
+        box.add_widget(f)
+        box.add_widget(section("Borde en el plano"))
+        state = {"style": rep["style"], "color": rep["color"]}
+        sh = MDBoxLayout(orientation="vertical", adaptive_height=True)
+
+        def styles():
+            sh.clear_widgets()
+            sh.add_widget(pills_row([(n, lambda s=s: (state.update(style=s), styles()), state["style"] == s, 104, GREEN)
+                                     for s, n in (("solid", "Continuo"), ("dashed", "Trazos"), ("dotted", "Puntos"))], 38))
+            sh.add_widget(Widget(size_hint_y=None, height=dp(6)))
+            sh.add_widget(pills_row([("•" if state["color"] == col else " ", lambda col=col: (state.update(color=col), styles()),
+                                      True, 40, col) for col in T.REP_COLORS + T.PALETTE[:4]], 38))
+        styles()
+        box.add_widget(sh)
+        if len(self.d["reps"]) > 1:
+            box.add_widget(buttons([("Eliminar repetición", lambda: self._del_rep(i), "g")], height=40))
+
+        def ok(_):
+            rep.update(name=f.text.strip() or rep["name"], **state)
+            self.save()
+        self._dlg_r = form_dialog("Repetición", box, ok)
+
+    def _del_rep(self, i):
+        if any(it["t"] == "plot" and it["rep"] == i for r in self.d["rows"] for it in r["items"]):
+            app().toast("Hay parcelas en esta repetición: cámbielas primero")
+            return
+        self.d["reps"].pop(i)
+        for r in self.d["rows"]:
+            for it in r["items"]:
+                if it["t"] == "plot" and it["rep"] > i:
+                    it["rep"] -= 1
+        if getattr(self, "_dlg_r", None):
+            self._dlg_r.dismiss()
+        self.save()
+
+    def add_rep(self):
+        self.d["reps"].append({})
+        self.save()
+
+    def set_color_by(self, v):
+        self.d["color_by"] = v
+        self.save()
+
+    # ---------------------------------------------------------------- plano
+    def _plan_tab(self, body):
+        k = card()
+        try:
+            tex = png_texture(self.d, 1.0)
+        except Exception as exc:  # noqa: BLE001
+            k.add_widget(lbl(f"No se pudo dibujar: {exc}", 13, False, theme.BERRY))
+            body.add_widget(k)
+            return
+        img = _TapImage(texture=tex, size_hint_y=None, fit_mode="contain")
+        img.bind(width=lambda w, *_: setattr(w, "height", w.width * tex.height / max(1, tex.width)))
+        img.bind(on_release=lambda *_: open_viewer(self.d))
+        k.add_widget(img)
+        k.add_widget(lbl("Toque el plano para verlo en grande (pellizque para acercar).", 12, False, theme.MUTED,
+                         "center"))
+        body.add_widget(k)
+        body.add_widget(buttons([("Compartir imagen", lambda: self.export("png"), "d"),
+                                 ("PDF", lambda: self.export("pdf"), "g")], height=48))
+        body.add_widget(Factory.Muted(text="El plano se arma solo con los tramos de cada hilera. Las parcelas "
+                                           "cortadas por un drenaje o un chicote salen juntas («46 + 98»)."))
+
+    def export(self, kind=None):
+        if kind is None:
+            from ui.common import pick_dialog
+            pick_dialog("Compartir el plano", [
+                ("Imagen (PNG)", "Para WhatsApp o una presentación", lambda: self.export("png")),
+                ("PDF", "Una hoja, a escala, para imprimir", lambda: self.export("pdf"))])
+            return
+        from platform_utils import data_subdir
+        name = "".join(ch if ch.isalnum() or ch in " ._-," else "-" for ch in self.d["name"]).strip() or "ensayo"
+        path = os.path.join(data_subdir("exports"), f"{name} · plano.{kind}")
+        try:
+            data = T.to_png(self.d, 2.0) if kind == "png" else T.to_pdf(self.d)
+            with open(path, "wb") as f:
+                f.write(data)
+        except Exception as exc:  # noqa: BLE001
+            app().toast(f"No se pudo armar el plano: {exc}")
+            return
+        app().report_actions(path, title="Plano listo", info=f"{os.path.basename(path)} · {len(data) // 1024} KB",
+                             viewable=kind == "pdf")
+
+    def edit_info(self):
+        d = self.d
+        box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(6))
+        f_name = field("Nombre del ensayo", d["name"])
+        f_place = field("Lugar o predio", d.get("place", ""))
+        f_sp = field("Distancia entre hoyos (m)", T.fmt_m(d["spacing"]))
+        f_notes = field("Notas para el plano (opcional)", d.get("notes", ""), multiline=True)
+        f_notes.height = dp(90)
+        for w in (f_name, f_place, f_sp, f_notes):
+            box.add_widget(w)
+        box.add_widget(buttons([("Eliminar este diseño", self.delete, "g")], height=40))
+
+        def ok(_):
+            d.update(name=f_name.text.strip() or d["name"], place=f_place.text.strip(),
+                     spacing=_num(f_sp.text) or d["spacing"], notes=f_notes.text.strip())
+            self.title = d["name"]
+            self.save()
+        self._dlg_i = form_dialog("Ensayo", box, ok)
+
+    def delete(self):
+        def go():
+            if getattr(self, "_dlg_i", None):
+                self._dlg_i.dismiss()
+            store().delete(self.uid)
+            app().back()
+        confirm("Eliminar diseño", f"¿Eliminar «{self.d['name']}»? Se borra también de Drive.", [("Eliminar", go)])
+
+
+class _TapImage(ButtonBehavior, Image):
+    pass
+
+
+def open_viewer(d: dict):
+    """El plano a pantalla completa: pellizcar para acercar, arrastrar para moverse."""
+    from kivy.core.window import Window
+    from kivy.uix.modalview import ModalView
+    from kivy.uix.scatter import Scatter
+    tex = png_texture(d, 2.0)
+    mv = ModalView(background_color=(0, 0, 0, .92), auto_dismiss=True)
+    k = min(Window.width / tex.width, Window.height * .9 / tex.height)
+    sc = Scatter(do_rotation=False, scale_min=k * .8, scale_max=k * 8, size=tex.size, size_hint=(None, None))
+    sc.add_widget(Image(texture=tex, size=tex.size, fit_mode="fill"))
+    sc.scale = k
+    sc.center = Window.center
+    from kivy.uix.floatlayout import FloatLayout
+    root = FloatLayout()
+    root.add_widget(sc)
+    from kivymd.uix.button import MDIconButton
+    root.add_widget(MDIconButton(icon="close", theme_icon_color="Custom", icon_color=(1, 1, 1, 1),
+                                 md_bg_color=(1, 1, 1, .16), pos_hint={"right": .97, "top": .98},
+                                 on_release=lambda *_: mv.dismiss()))
+    mv.add_widget(root)
+    mv.open()
+
+
+# ============================================================================ abrir
+def open_home():
+    _screen(DesignsHome, "disenos")
+    app().go("disenos")
+
+
+def open_editor(uid, tab="hileras"):
+    s = _screen(DesignEditor, "diseno")
+    if s.uid != uid:
+        s.row_i, s.sel = 0, -1
+    s.uid, s.tab = uid, tab
+    if app().sm.current == "diseno":
+        s.load()
+    app().go("diseno")

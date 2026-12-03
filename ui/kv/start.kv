@@ -186,9 +186,18 @@
             logo: theme.SCOUT_LOGO
             app_name: "AeonScout"
             accent: "#7CC9C4" if theme.is_dark() else "#1D5E63"
-            side: dp(138)
-            pos_hint: {"center_x": .5, "center_y": .27}
+            side: dp(128)
+            pos_hint: {"center_x": .28, "center_y": .27}
             on_release: app.open_scout()
+        # Diseño de ensayos: hileras, tratamientos y el plano en metros.
+        FloatCrop:
+            id: diseno
+            logo: theme.START_DISENO
+            app_name: "Diseño de ensayos"
+            accent: "#9ED7B8" if theme.is_dark() else "#1F3B2D"
+            side: dp(128)
+            pos_hint: {"center_x": .72, "center_y": .27}
+            on_release: app.open_designs()
         MDBoxLayout:
             orientation: "vertical"
             adaptive_height: True

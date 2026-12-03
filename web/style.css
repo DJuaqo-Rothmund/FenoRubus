@@ -713,3 +713,50 @@ dialog.rcfg { width: min(720px, 96vw); background: #FBF8F1; }
   background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.14); }
 .mzipmenu[hidden] { display: none; }
 .mzipmenu button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; border-radius: 10px; }
+
+/* ------------------------------------------------------------------ Diseño de ensayos */
+.dscropcard b { color: #1F3B2D; }
+.dshead { display: flex; align-items: center; gap: 14px; }
+.dshead h2 { margin: 0 0 4px; color: #1F3B2D; }
+.dsgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
+.dscard { display: grid; gap: 4px; text-align: left; padding: 14px 16px; border-radius: 18px; border: 1px solid var(--line);
+  background: #fff; cursor: pointer; transition: transform .12s, box-shadow .12s; }
+.dscard:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(31, 59, 45, .12); }
+.dscard b { font-size: 16px; color: #1F3B2D; }
+.dsmini { display: grid; gap: 5px; margin-top: 8px; }
+.dsstrip { display: flex; height: 12px; border-radius: 6px; background: #EDE3D0; overflow: hidden; gap: 1px; padding: 2px; }
+.dsstrip i { display: block; border-radius: 3px; min-width: 1px; }
+.dsstrip i.dr { background: #4F86C6; } .dsstrip i.ch { background: #B9AA8E; } .dsstrip i.gp { background: transparent; }
+.dsstrip i.sel { outline: 2px solid #1F3B2D; }
+#dsrowstrip .dsstrip { height: 26px; border-radius: 9px; margin: 8px 0; }
+.dsbar { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.dscols { display: grid; grid-template-columns: minmax(360px, 520px) 1fr; gap: 14px; align-items: start; }
+@media (max-width: 900px) { .dscols { grid-template-columns: 1fr; } }
+.dsform .card { margin-bottom: 12px; }
+.dsform input, .dsform select, .dsform textarea { border: 1px solid var(--line); border-radius: 10px; padding: 7px 9px; font: inherit; background: #fff; }
+.dsform textarea { width: 100%; box-sizing: border-box; margin-top: 8px; }
+.dsbig { font-size: 17px; font-weight: 700; width: 100%; box-sizing: border-box; color: #1F3B2D; }
+.dsline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.dsline input:not(.short) { flex: 1; min-width: 140px; }
+input.short { width: 64px; }
+.dstrat { display: flex; gap: 6px; align-items: center; margin: 6px 0; }
+.dstrat input[type=color] { width: 34px; height: 34px; padding: 2px; border-radius: 10px; }
+.dstrat .code { width: 70px; font-weight: 700; } .dstrat .nm { flex: 1; }
+.dschips { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px; }
+.dschips .chip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 14px; cursor: pointer; font-weight: 600; }
+.dschips .chip.on { background: #1F3B2D; color: #fff; border-color: #1F3B2D; }
+.dschips .chip.add { color: #2E7D5B; border-style: dashed; }
+.dsitem { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 7px 8px; margin: 5px 0;
+  border-radius: 12px; background: #FBF8F1; border: 1px solid #EDE3D0; }
+.dsitem > i { width: 8px; align-self: stretch; border-radius: 4px; }
+.dsitem label { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+.dsitem input[type=number], .dsitem .m { width: 64px; }
+.dsitem .where { margin-left: auto; }
+.dsitem button { padding: 2px 7px; }
+.dsadd { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.dsplanbox { position: sticky; top: 10px; max-height: calc(100vh - 30px); overflow: auto; background: #FBF8F1; }
+#dsplan svg { width: 100%; height: auto; display: block; }
+main#designs { max-width: 1500px; }
+.dstrat input[type=color] { flex: none; }
+.dscols { grid-template-columns: minmax(380px, 500px) minmax(0, 1fr); }
+.dstrat select { width: 130px; flex: none; }

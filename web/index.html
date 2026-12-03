@@ -44,6 +44,62 @@
     </section>
   </main>
 
+  <main id="designs" hidden>
+    <div id="dshome">
+      <section class="card dshead">
+        <img src="diseno.png" alt="" width="72" height="72">
+        <div class="grow"><h2>Diseño de ensayos</h2>
+          <div class="muted small">Hileras, tratamientos y repeticiones: arme cada hilera tramo a tramo y el plano
+            «Mapeo en metros» sale solo. Son los mismos diseños de la app (AeonCrop › Diseño de ensayos).</div></div>
+        <button id="dsnew" class="primary">＋ Nuevo ensayo</button>
+      </section>
+      <section id="dslist" class="dsgrid"></section>
+    </div>
+    <div id="dsedit" hidden>
+      <div class="dsbar"><button id="dsback" class="ghost">‹ Diseños</button><span class="spacer"></span>
+        <span id="dsmsg" class="muted small"></span>
+        <button id="dspng" class="ghost">⬇ Imagen</button><button id="dspdf" class="ghost">⬇ PDF</button>
+        <button id="dsdel" class="ghost danger">Eliminar</button></div>
+      <div class="dscols">
+        <div class="dsform">
+          <section class="card">
+            <div class="label">ENSAYO</div>
+            <input id="dsname" class="dsbig" placeholder="Nombre del ensayo">
+            <div class="dsline"><input id="dsplace" placeholder="Lugar o predio">
+              <label>hoyos a <input id="dssp" class="short"> m</label></div>
+            <div class="dsline"><label>Colores del plano <select id="dscolor"><option value="trat">por tratamiento</option>
+              <option value="rep">por repetición</option></select></label></div>
+            <textarea id="dsnotes" rows="2" placeholder="Notas para el plano (opcional)"></textarea>
+          </section>
+          <section class="card">
+            <div class="label">TRATAMIENTOS</div>
+            <div id="dstrats"></div>
+            <button id="dsaddtrat" class="ghost">＋ Tratamiento</button>
+            <div class="label" style="margin-top:12px">REPETICIONES</div>
+            <div id="dsreps"></div>
+            <button id="dsaddrep" class="ghost">＋ Repetición</button>
+          </section>
+          <section class="card">
+            <div class="label">HILERAS</div>
+            <div id="dsrowtabs" class="dschips"></div>
+            <div id="dsrow">
+              <div class="dsline"><input id="dsrowname" class="dsbig"><span class="spacer"></span>
+                <button id="dsrowdup" class="ghost">Duplicar</button><button id="dsrowdel" class="ghost">Eliminar</button></div>
+              <div id="dsrowinfo" class="muted small"></div>
+              <div id="dsrowstrip"></div>
+              <div id="dsitems"></div>
+              <div class="dsadd"><button class="primary" data-dsadd="plot">＋ Parcela</button>
+                <button class="ghost" data-dsadd="drain">＋ Drenaje</button>
+                <button class="ghost" data-dsadd="gap">＋ Libre / vacío</button>
+                <button class="ghost" data-dsadd="chicote">＋ Chicote</button></div>
+            </div>
+          </section>
+        </div>
+        <section class="card dsplanbox"><div id="dsplan"></div></section>
+      </div>
+    </div>
+  </main>
+
   <main id="scout" hidden>
     <section class="card scouthead">
       <img src="scout/scout_logo.png" alt="" width="72" height="72">

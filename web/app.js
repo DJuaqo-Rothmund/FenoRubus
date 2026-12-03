@@ -11,6 +11,7 @@ import { warm as warmPdf, makePdf, py as callPy } from "./pdf.js";
 import { weekCompleted } from "./celebrate.js";
 import { photoHeat, pickPoint, sectorMap } from "./maps.js";
 import * as SC from "./scout.js";
+import * as DS from "./designs.js";
 import * as YD from "./yield.js";
 import * as SH from "./sheet.js";
 import * as VO from "./voice.js";
@@ -2904,6 +2905,7 @@ async function start() {
 // Pantalla de inicio de AeonCrop: un botón por cultivo (cada uno con sus ensayos y predios,
 // su escala BBCH y su carpeta en Drive) y AeonScout.
 function showCrops() {
+  $("designs").hidden = true;
   $("app").hidden = true;
   $("scout").hidden = true;
   $("crops").hidden = false;
@@ -2931,6 +2933,18 @@ function showCrops() {
   sb.innerHTML = `<img src="scout/scout_logo.png" alt=""><b>AeonScout</b><span>Plagas, malezas y enfermedades</span>`;
   sb.onclick = () => openScout();
   box.appendChild(sb);
+  const db = document.createElement("button");
+  db.className = "cropcard dscropcard";
+  db.innerHTML = `<img src="diseno.png" alt=""><b>Diseño de ensayos</b><span>Hileras, tratamientos y el plano en metros</span>`;
+  db.onclick = () => openDesigns();
+  box.appendChild(db);
+}
+
+async function openDesigns() {
+  ["sync", "ws", "profiles"].forEach((id) => ($(id).hidden = true));
+  $("cropbtn").textContent = "Diseño de ensayos ▾";
+  $("cropbtn").hidden = false;
+  await DS.open({ api, list, folder, download, upload, updateFile, status });
 }
 
 function resetCropState() {
@@ -2952,6 +2966,7 @@ async function openCrop(mod) {
   $("cropbtn").hidden = false;
   $("crops").hidden = true;
   $("scout").hidden = true;
+  $("designs").hidden = true;
   $("app").hidden = false;
   $("app").classList.remove("empty");
   ["sync", "ws"].forEach((id) => ($(id).hidden = false));
@@ -2995,6 +3010,7 @@ async function openCrop(mod) {
 }
 
 async function openScout() {
+  $("designs").hidden = true;
   $("crops").hidden = true;
   $("app").hidden = true;
   $("scout").hidden = false;
@@ -3065,6 +3081,7 @@ async function boot() {
   };
   $("sync").onclick = () => pull().then(render).catch((e) => status(e.message));
   $("cropbtn").onclick = showCrops;
+  DS.init();
   $("ws").onchange = (e) => openWs(e.target.value);
   document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => {
     S.tab = b.dataset.tab;

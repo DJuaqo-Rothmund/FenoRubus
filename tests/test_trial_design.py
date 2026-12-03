@@ -1,0 +1,95 @@
+"""Diseño de ensayos: modelo, plano y sincronización de los diseños."""
+import json
+
+import trial_design as T
+
+NV = "assets/plantas/NV.json"
+
+
+def _amanecer():
+    return T.from_plant_trial(json.load(open(NV, encoding="utf-8")),
+                              {"Cascade Harvest": "CH", "Wakefield": "W", "Meeker": "M", "Lagorai": "L"})
+
+
+def test_from_plants_matches_field_lengths():
+    d = _amanecer()
+    st = [T.row_stats(r, d["spacing"]) for r in d["rows"]]
+    assert [s["m"] for s in st] == [386.3, 389.7]              # = lo medido en el campo
+    assert [s["plants"] for s in st] == [467, 526]
+    assert [r["name"] for r in d["reps"]] == ["Bloque 1", "Bloque 2", "Bloque 3"]
+    assert T.totals(d)["CH"]["plants"] == 43 + 8 + 33 + 19 + 51
+
+
+def test_groups_join_plots_split_by_drains():
+    row = {"items": [{"t": "plot", "code": "B11", "rep": 0, "holes": 46, "plants": 46},
+                     {"t": "drain", "m": 2},
+                     {"t": "plot", "code": "B11", "rep": 0, "holes": 98, "plants": 98},
+                     {"t": "gap", "kind": "vacio", "holes": 2},
+                     {"t": "plot", "code": "B11", "rep": 0, "holes": 10, "plants": 9}]}
+    g = T.groups(T.normalize({"rows": [row]})["rows"][0])
+    assert [x["parts"] for x in g] == [[0, 2], [4]]
+
+
+def test_plan_outputs():
+    d = _amanecer()
+    svg = T.to_svg(d)
+    assert svg.startswith("<svg") and "43 + 8" in svg and "386,3 m" in svg and "eliminada" in svg
+    pdf = T.to_pdf(d)
+    assert pdf.startswith(b"%PDF")
+    png = T.to_png(d, 1)
+    assert png[:4] == b"\x89PNG"
+    out = json.loads(T.svg_json(json.dumps(d)))
+    assert out["rows"][0]["plants"] == 467
+
+
+def test_new_design_and_fmt():
+    d = T.new_design("LE2", "La Esperanza", .35, 4)
+    T.add_treatment(d, "ED", "Santa Eduvina")
+    d["rows"][0]["items"] = [{"t": "plot", "code": "ED", "holes": 36}, {"t": "gap", "kind": "libre", "holes": 53}]
+    d = T.normalize(d)
+    assert d["rows"][0]["items"][0]["plants"] == 36            # sin contar: = hoyos
+    assert T.fmt_m(T.row_length(d["rows"][0], .35)) == "31,15"
+    assert T.fmt_m(189.95) == "189,95" and T.fmt_m(30.8) == "30,8" and T.fmt_m(12.0) == "12"
+
+
+class FakeDrive:
+    def __init__(self):
+        self.files = {}
+
+    def root_id(self):
+        return "root"
+
+    def _folder(self, name, parent):
+        return "dir"
+
+    def _call(self, method, url, body=None, ctype=None):
+        if method == "GET":
+            return {"files": [{"id": k, "name": k} for k in self.files]}
+        b = body.decode("utf-8", "replace")
+        meta = json.loads(b.split("\r\n\r\n")[1].split("\r\n--")[0])
+        data = b.split("\r\n\r\n")[2].rsplit("\r\n--", 1)[0]
+        name = meta.get("name")
+        self.files[name] = data.encode()
+        return {"id": name}
+
+    def _download(self, fid):
+        return self.files[fid]
+
+
+def test_store_sync_between_phone_and_web(tmp_path):
+    drive = FakeDrive()
+    a = T.DesignStore(str(tmp_path / "a"))
+    d = a.save(T.new_design("LE2"))
+    assert a.sync(drive) == {"bajados": 0, "subidos": 1}
+    b = T.DesignStore(str(tmp_path / "b"))
+    assert b.sync(drive)["bajados"] == 1 and b.get(d["uid"])["name"] == "LE2"
+    d2 = b.get(d["uid"])
+    d2["name"] = "La Esperanza"
+    b.save(d2)
+    b.sync(drive)
+    a.sync(drive)
+    assert a.get(d["uid"])["name"] == "La Esperanza"
+    a.delete(d["uid"])
+    a.sync(drive)
+    b.sync(drive)
+    assert b.get(d["uid"]) is None and b.all() == []
