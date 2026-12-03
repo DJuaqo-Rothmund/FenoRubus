@@ -44,9 +44,9 @@ def store() -> T.DesignStore:
     return T.DesignStore(data_subdir("disenos"))
 
 
-def png_texture(d: dict, scale: float = 1.0):
+def png_texture(d: dict, scale: float = 1.0, legend: bool = True):
     import io
-    data = io.BytesIO(T.to_png(d, scale))
+    data = io.BytesIO(T.to_png(d, scale, legend=legend))
     return CoreImage(data, ext="png").texture
 
 
@@ -88,6 +88,10 @@ class RowStrip(ButtonBehavior, Widget):
                 elif it["kind"] == "chicote":
                     Color(*c("#B9AA8E"))
                     RoundedRectangle(pos=(x0, y), size=(max(dp(2), x1 - x0), h), radius=[dp(1)])
+                elif it["kind"] in ("borde", "sinplanta"):
+                    Color(*c(T.BORDE_LINE if it["kind"] == "borde" else "#FFFFFF"))
+                    RoundedRectangle(pos=(x0 + dp(.6), y + dp(3)), size=(max(dp(1.5), x1 - x0 - dp(1.2)), h - dp(6)),
+                                     radius=[dp(3)])
                 if i in self.selected:
                     Color(*c("#1F3B2D"))
                     Line(rounded_rectangle=(x0, y - dp(2), max(dp(4), x1 - x0), h + dp(4), dp(3)), width=dp(1.6))
@@ -186,6 +190,8 @@ class DesignsHome(PlScreen):
         f_reps = field("¿Cuántas repeticiones?", "2", "int")
         for w in (f_name, f_place, f_rows, f_sp, f_reps):
             box.add_widget(w)
+        opts = {"term": "var", "unit": "plantas"}
+        box.add_widget(_choice_block(opts))
 
         def ok(_):
             name = f_name.text.strip()
@@ -195,6 +201,7 @@ class DesignsHome(PlScreen):
             n = max(1, min(30, _num(f_rows.text, int) or 1))
             d = T.new_design(name, f_place.text.strip(), _num(f_sp.text) or .35, n)
             d["reps"] = [{} for _ in range(max(1, min(6, _num(f_reps.text, int) or 1)))]
+            d.update(term=opts["term"], unit=opts["unit"], per_polin=opts.get("per_polin", T.PER_POLIN))
             d = store().save(T.normalize(d))
             open_editor(d["uid"], tab="trat")
         form_dialog("Nuevo ensayo", box, ok, ok_text="CREAR")
@@ -255,6 +262,9 @@ class DesignEditor(PlScreen):
         self.load()
 
     def on_leave(self, *_):
+        old = getattr(self, "_leg", None)
+        if old is not None and old.parent is not None:
+            old.parent.remove_widget(old)
         sync_now()
 
     def load(self):
@@ -276,15 +286,25 @@ class DesignEditor(PlScreen):
     def refresh(self):
         body = self.clear()
         tabs = MDBoxLayout(size_hint_y=None, height=dp(42), spacing=dp(6))
-        for key, text in (("hileras", "Hileras"), ("trat", "Tratamientos"), ("plano", "Plano")):
+        for key, text in (("hileras", "Hileras"), ("trat", T.term(self.d, True)), ("plano", "Plano")):
             tabs.add_widget(pill(text, lambda k=key: self.go_tab(k), self.tab == key, None, GREEN, 42, 14))
         body.add_widget(tabs)
         {"hileras": self._rows_tab, "trat": self._trat_tab, "plano": self._plan_tab}[self.tab](body)
+        self._legend()
 
     def go_tab(self, key):
         self.tab = key
         self.refresh()
         self.ids.scroll.scroll_y = 1
+
+    def _legend(self):
+        old = getattr(self, "_leg", None)
+        if old is not None and old.parent is not None:
+            old.parent.remove_widget(old)
+        self._leg = None
+        if self.tab == "plano" and self.d:
+            self._leg = FloatingLegend(self.d)
+            self.add_widget(self._leg)
 
     # ---------------------------------------------------------------- hileras
     def _rows_tab(self, body):
@@ -303,7 +323,10 @@ class DesignEditor(PlScreen):
         head.add_widget(lbl(row["name"], 18, True, GREEN))
         head.add_widget(lbl(f"[b]{T.fmt_m(st['m'])} m[/b]", 15, False, theme.INK, "right"))
         k.add_widget(head)
-        k.add_widget(lbl(f"{st['plants']} plantas · {st['holes']} hoyos"
+        k.add_widget(lbl(f"{st['plants']} plantas · "
+                         + (T.polines(st["holes"], d) if d["unit"] == "polines" else f"{st['holes']} hoyos")
+                         + (f" · {st['borde']} de borde" if st["borde"] else "")
+                         + (f" · {st['empty']} sin planta" if st["empty"] else "")
                          + (f" · {st['free']} libres" if st["free"] else "")
                          + " · la cabecera a la izquierda", 12.5, False, theme.MUTED))
         strip = RowStrip(design=d, row=row, size_hint_y=None, height=dp(34),
@@ -324,6 +347,8 @@ class DesignEditor(PlScreen):
         body.add_widget(k)
         body.add_widget(buttons([("+ Parcela", lambda: self.edit_item(None, "plot"), "d"),
                                  ("+ Drenaje", lambda: self.edit_item(None, "drain"), "g")], height=48))
+        body.add_widget(buttons([("+ Borde", lambda: self.edit_item(None, "borde"), "g"),
+                                 ("+ Sin planta", lambda: self.edit_item(None, "sinplanta"), "g")], height=44))
         body.add_widget(buttons([("+ Libre / vacío", lambda: self.edit_item(None, "gap"), "g"),
                                  ("+ Chicote", lambda: self.edit_item(None, "chicote"), "g")], height=44))
 
@@ -335,19 +360,26 @@ class DesignEditor(PlScreen):
             rep = d["reps"][min(it["rep"], len(d["reps"]) - 1)]
             col = rep["color"] if d["color_by"] == "rep" else tr["color"]
             title = f"{it['code']}" + (f"  ·  {tr['name']}" if tr["name"] else "")
-            sub = f"{it['plants']} plantas · {it['holes']} hoyos · {where}"
+            sub = f"{it['plants']} plantas · {self._size(it['holes'])} · {where}"
             if it.get("note"):
-                sub = f"{it['note']} · {it['holes']} hoyos · {where}"
+                sub = f"{it['note']} · {self._size(it['holes'])} · {where}"
             value = rep["name"]
         elif it["t"] == "drain":
             col, title = T.DRAIN_LINE, f"Drenaje{' chico' if it['small'] else ''}"
             sub, value = where, f"{T.fmt_m(it['m'])} m"
         else:
-            col = "#B9AA8E" if it["kind"] == "chicote" else "#D8CBB2"
-            title, sub, value = T.GAP_NAMES[it["kind"]], where, f"{it['holes']} hoyos"
+            col = {"chicote": "#B9AA8E", "borde": T.BORDE_LINE, "sinplanta": "#FFFFFF"}.get(it["kind"], "#D8CBB2")
+            title = {"borde": "Borde · fuera del estudio", "sinplanta": "Sin planta"}.get(it["kind"], T.GAP_NAMES[it["kind"]])
+            sub = where
+            value = (f"{it['holes']} plantas" if it["kind"] == "borde" and d["unit"] != "polines"
+                     else f"{it['holes']} hoyos" if it["kind"] in ("vacio", "chicote")
+                     else self._size(it["holes"]))
         r = PlRow(title=title, subtitle=sub, value=value, swatch=swatch(col), h=58, value_w=84)
         r.bind(on_release=lambda *_: self.edit_item(i))
         return r
+
+    def _size(self, holes):
+        return T.polines(holes, self.d) if self.d["unit"] == "polines" else f"{holes} hoyos"
 
     def pick_row(self, i):
         self.row_i, self.sel = i, -1
@@ -403,12 +435,13 @@ class DesignEditor(PlScreen):
             elif kind == "drain":
                 it = {"t": "drain", "m": 2.0, "small": False}
             else:
-                it = {"t": "gap", "kind": "chicote" if kind == "chicote" else "vacio", "holes": 2}
+                it = {"t": "gap", "kind": kind if kind in ("chicote", "borde", "sinplanta") else "vacio",
+                      "holes": d["per_polin"] if d["unit"] == "polines" and kind in ("borde", "sinplanta") else 2}
         self.sel = idx if idx is not None else -1
         box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(8))
         state = dict(it)
         if it["t"] == "plot":
-            box.add_widget(section("Tratamiento"))
+            box.add_widget(section(T.term(d)))
             holder = MDBoxLayout(orientation="vertical", adaptive_height=True)
 
             def trat_pills():
@@ -433,14 +466,16 @@ class DesignEditor(PlScreen):
                                              for i, r in enumerate(d["reps"])], 38))
                 rep_pills()
                 box.add_widget(rh)
-            f_holes = field("Hoyos (largo de la parcela)", it.get("holes", ""), "int")
+            pol = d["unit"] == "polines"
+            f_holes = _len_field(d, it.get("holes", ""), "largo de la parcela")
             f_plants = field("Plantas contadas (vacío = todos los hoyos)",
                              "" if it.get("plants") in ("", None) or it.get("plants") == it.get("holes") else it["plants"], "int")
-            info = lbl("", 12.5, False, theme.MUTED)
+            info = lbl(" ", 12.5, False, theme.MUTED)
 
             def upd(*_):
-                h = _num(f_holes.text, int) or 0
-                info.text = f"= {T.fmt_m(h * d['spacing'])} m (hoyos a {T.fmt_m(d['spacing'])} m)" if h else ""
+                h = _holes(d, f_holes.text)
+                info.text = (f"= {h} plantas · {T.fmt_m(h * d['spacing'])} m" if pol else
+                             f"= {T.fmt_m(h * d['spacing'])} m (hoyos a {T.fmt_m(d['spacing'])} m)") if h else " "
             f_holes.bind(text=upd)
             upd()
             box.add_widget(f_holes)
@@ -463,10 +498,16 @@ class DesignEditor(PlScreen):
             def kind_pills():
                 kh.clear_widgets()
                 kh.add_widget(pills_row([(T.GAP_NAMES[k_], lambda k_=k_: (state.update(kind=k_), kind_pills()),
-                                          state["kind"] == k_, 96, "#8D7B5A") for k_ in ("vacio", "libre", "chicote")], 38))
+                                          state["kind"] == k_, 104, "#8D7B5A")
+                                         for k_ in ("borde", "sinplanta", "vacio", "libre", "chicote")], 38))
+                kh.add_widget(lbl({"borde": ("Plantas que no son de ninguna variedad" if d["term"] == "var" else
+                                             "Plantas que no son de ningún tratamiento") + " (bordes del estudio).",
+                                   "sinplanta": "Hoyos sin planta: espacio en blanco.",
+                                   "vacio": "Separación entre parcelas.", "libre": "Hoyos libres al final de la hilera.",
+                                   "chicote": "Cruce o pasillo dentro de la hilera."}[state["kind"]], 12, False, theme.MUTED))
             kind_pills()
             box.add_widget(kh)
-            f_h = field("Hoyos", it.get("holes", 2), "int")
+            f_h = _len_field(d, it.get("holes", 2), "largo")
             box.add_widget(f_h)
         if idx is not None:
             box.add_widget(buttons([("Subir", lambda: self.move_item(idx, -1), "g"),
@@ -476,26 +517,26 @@ class DesignEditor(PlScreen):
         def ok(_):
             new = dict(state)
             if new["t"] == "plot":
-                h = _num(f_holes.text, int)
+                h = _holes(d, f_holes.text)
                 if not h:
-                    app().toast("¿Cuántos hoyos tiene la parcela?")
+                    app().toast("¿Cuántos polines tiene la parcela?" if d["unit"] == "polines" else "¿Cuántos hoyos tiene la parcela?")
                     return False
                 if not new.get("code"):
-                    app().toast("Elija o cree el tratamiento")
+                    app().toast(f"Elija o cree {'la variedad' if d['term'] == 'var' else 'el tratamiento'}")
                     return False
                 p = _num(f_plants.text, int)
                 new["holes"], new["plants"] = h, min(h, p) if p is not None else h
             elif new["t"] == "drain":
                 new["m"] = _num(f_m.text) or 0
             else:
-                new["holes"] = _num(f_h.text, int) or 0
+                new["holes"] = _holes(d, f_h.text)
             if idx is None:
                 row["items"].append(new)
                 self.sel = len(row["items"]) - 1
             else:
                 row["items"][idx] = new
             self.save()
-        title = {"plot": "Parcela", "drain": "Drenaje", "gap": "Libre, vacío o chicote"}[it["t"]]
+        title = {"plot": "Parcela", "drain": "Drenaje", "gap": "Espacio"}[it["t"]]
         self._dlg = form_dialog(("Nueva " if idx is None and it["t"] == "plot" else "Nuevo " if idx is None else "")
                                 + title.lower() if idx is None else title, box, ok,
                                 ok_text="AGREGAR" if idx is None else "GUARDAR")
@@ -526,10 +567,10 @@ class DesignEditor(PlScreen):
         d = self.d
         tot = T.totals(d)
         k = card()
-        k.add_widget(section("Tratamientos"))
+        k.add_widget(section(T.term(d, True)))
         if not d["treatments"]:
-            k.add_widget(Factory.Muted(text="Agregue los tratamientos (variedades, dosis…): un código corto para "
-                                            "el plano y su nombre completo."))
+            k.add_widget(Factory.Muted(text=f"Agregue {'las variedades' if d['term'] == 'var' else 'los tratamientos'}: "
+                                            "un código corto para el plano y su nombre completo."))
         for t in d["treatments"]:
             n = tot.get(t["code"], {}).get("plants", 0)
             r = PlRow(title=f"{t['code']}" + (f"  ·  {t['name']}" if t["name"] else ""),
@@ -537,7 +578,7 @@ class DesignEditor(PlScreen):
                       value="Editar", swatch=swatch(t["color"]), h=56, value_w=70)
             r.bind(on_release=lambda *_, t=t: self._trat_dialog(t))
             k.add_widget(r)
-        k.add_widget(buttons([("+ Tratamiento", lambda: self._trat_dialog(None), "d")], height=44))
+        k.add_widget(buttons([(f"+ {T.term(d)}", lambda: self._trat_dialog(None), "d")], height=44))
         body.add_widget(k)
         k = card()
         k.add_widget(section("Repeticiones"))
@@ -551,7 +592,7 @@ class DesignEditor(PlScreen):
         body.add_widget(k)
         k = card()
         k.add_widget(section("Colores del plano"))
-        k.add_widget(pills_row([("Por tratamiento", lambda: self.set_color_by("trat"), d["color_by"] == "trat", 150, GREEN),
+        k.add_widget(pills_row([(f"Por {T.term(d).lower()}", lambda: self.set_color_by("trat"), d["color_by"] == "trat", 150, GREEN),
                                 ("Por repetición", lambda: self.set_color_by("rep"), d["color_by"] == "rep", 150, GREEN)], 38))
         k.add_widget(lbl("Por tratamiento: cada variedad con su color y la repetición en el borde. "
                          "Por repetición: cada bloque de un color (como el plano de El Amanecer).",
@@ -576,7 +617,7 @@ class DesignEditor(PlScreen):
         colors()
         box.add_widget(ch)
         if t is not None:
-            box.add_widget(buttons([("Eliminar tratamiento", lambda: self._del_trat(t), "g")], height=40))
+            box.add_widget(buttons([(f"Eliminar {T.term(d).lower()}", lambda: self._del_trat(t), "g")], height=40))
 
         def ok(_):
             code = f_code.text.strip()
@@ -601,7 +642,8 @@ class DesignEditor(PlScreen):
                 done(code)
             else:
                 self.refresh()
-        self._dlg_t = form_dialog("Nuevo tratamiento" if t is None else "Tratamiento", box, ok)
+        nt = T.term(d)
+        self._dlg_t = form_dialog((("Nueva " if d["term"] == "var" else "Nuevo ") + nt.lower()) if t is None else nt, box, ok)
 
     def _del_trat(self, t):
         used = sum(1 for r in self.d["rows"] for it in r["items"] if it["t"] == "plot" and it["code"] == t["code"])
@@ -664,7 +706,7 @@ class DesignEditor(PlScreen):
     def _plan_tab(self, body):
         k = card()
         try:
-            tex = png_texture(self.d, 1.0)
+            tex = png_texture(self.d, 1.0, legend=False)
         except Exception as exc:  # noqa: BLE001
             k.add_widget(lbl(f"No se pudo dibujar: {exc}", 13, False, theme.BERRY))
             body.add_widget(k)
@@ -711,11 +753,13 @@ class DesignEditor(PlScreen):
         f_notes.height = dp(90)
         for w in (f_name, f_place, f_sp, f_notes):
             box.add_widget(w)
+        opts = {"term": d["term"], "unit": d["unit"], "per_polin": d["per_polin"]}
+        box.add_widget(_choice_block(opts))
         box.add_widget(buttons([("Eliminar este diseño", self.delete, "g")], height=40))
 
         def ok(_):
             d.update(name=f_name.text.strip() or d["name"], place=f_place.text.strip(),
-                     spacing=_num(f_sp.text) or d["spacing"], notes=f_notes.text.strip())
+                     spacing=_num(f_sp.text) or d["spacing"], notes=f_notes.text.strip(), **opts)
             self.title = d["name"]
             self.save()
         self._dlg_i = form_dialog("Ensayo", box, ok)
@@ -729,6 +773,181 @@ class DesignEditor(PlScreen):
         confirm("Eliminar diseño", f"¿Eliminar «{self.d['name']}»? Se borra también de Drive.", [("Eliminar", go)])
 
 
+def _holes(d: dict, text: str) -> int:
+    """Lo anotado (plantas u hoyos, o polines) → hoyos."""
+    v = _num(text) or 0
+    return max(0, round(v * d["per_polin"])) if d["unit"] == "polines" else max(0, int(round(v)))
+
+
+def _len_field(d: dict, holes, what: str):
+    if d["unit"] == "polines":
+        val = "" if holes in ("", None) else T.fmt_m(round(int(holes) / d["per_polin"], 2))
+        return field(f"Polines (1 polín = {d['per_polin']} plantas)", val)
+    return field(f"Hoyos o plantas ({what})", holes, "int")
+
+
+def _choice_block(opts: dict):
+    """Variedades o tratamientos · trabajar en plantas o en polines (y plantas por polín)."""
+    box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(6))
+
+    def draw():
+        box.clear_widgets()
+        box.add_widget(section("El ensayo compara"))
+        box.add_widget(pills_row([("Variedades", lambda: (opts.update(term="var"), draw()), opts["term"] == "var", 130, GREEN),
+                                  ("Tratamientos", lambda: (opts.update(term="trat"), draw()), opts["term"] == "trat", 140, GREEN)], 38))
+        box.add_widget(section("Largos en"))
+        box.add_widget(pills_row([("Plantas", lambda: (opts.update(unit="plantas"), draw()), opts["unit"] == "plantas", 110, GREEN),
+                                  ("Polines", lambda: (opts.update(unit="polines"), draw()), opts["unit"] == "polines", 110, GREEN)], 38))
+        if opts["unit"] == "polines":
+            f = field("Plantas entre dos polines", opts.get("per_polin", T.PER_POLIN), "int")
+            f.bind(text=lambda w, t: opts.update(per_polin=max(1, _num(t, int) or T.PER_POLIN)))
+            box.add_widget(f)
+    draw()
+    return box
+
+
+LEGEND_POS = "design_legend_pos"      # (x, y) como fracción de la pantalla
+
+
+class LegendSwatch(Widget):
+    """Muestra de color de la leyenda: relleno claro y borde (continuo, trazos o puntos)."""
+
+    def __init__(self, fill, stroke, style="solid", kind="box", **kw):
+        super().__init__(size_hint=(None, None), size=(dp(26), dp(18)), **kw)
+        self.f, self.s, self.st, self.kind = fill, stroke, style, kind
+        self.bind(pos=self.draw, size=self.draw)
+
+    def draw(self, *_):
+        self.canvas.clear()
+        x, y, w, h = self.x, self.y, self.width, self.height
+        with self.canvas:
+            if self.kind == "polin":
+                Color(*c("#6B5A3E"))
+                RoundedRectangle(pos=(x + dp(4), y + h / 2 - dp(2)), size=(dp(14), dp(4)), radius=[dp(2)])
+                return
+            if self.kind in ("drain", "chicote"):
+                Color(*c(self.f))
+                RoundedRectangle(pos=(x, y + h / 2 - dp(4)), size=(w, dp(8)), radius=[dp(2)])
+                return
+            Color(*c(self.f))
+            RoundedRectangle(pos=(x, y), size=(w, h), radius=[dp(5)])
+            Color(*c(self.s))
+            if self.st == "solid":
+                Line(rounded_rectangle=(x, y, w, h, dp(5)), width=dp(1.2))
+            else:
+                Line(rectangle=(x, y, w, h), width=1, dash_length=dp(4 if self.st == "dashed" else 1.5),
+                     dash_offset=dp(3 if self.st == "dashed" else 2))     # (Kivy solo raya con ancho 1)
+
+
+class FloatingLegend(MDBoxLayout):
+    """Leyenda del plano: un panel que se despliega o se recoge con un toque en su título y se
+    arrastra a cualquier parte de la pantalla (queda donde se deje)."""
+
+    def __init__(self, d: dict, **kw):
+        super().__init__(orientation="vertical", size_hint=(None, None), width=dp(252),
+                         padding=(dp(12), dp(8), dp(12), dp(10)), spacing=dp(4), **kw)
+        self.d = d
+        self.open_ = True
+        self._drag = None
+        with self.canvas.before:
+            Color(0, 0, 0, .16)
+            self._sh = RoundedRectangle(radius=[dp(16)])
+            Color(*c("#FFFFFF", .97))
+            self._bg = RoundedRectangle(radius=[dp(16)])
+        self.bind(pos=self._bgd, size=self._bgd)
+        self.build()
+        Clock.schedule_once(self.place, 0)
+
+    def _bgd(self, *_):
+        self._sh.pos, self._sh.size = (self.x + dp(1), self.y - dp(3)), self.size
+        self._bg.pos, self._bg.size = self.pos, self.size
+
+    def build(self):
+        self.clear_widgets()
+        L = T.legend_data(self.d)
+        head = MDBoxLayout(size_hint_y=None, height=dp(30), spacing=dp(6))
+        head.add_widget(lbl(f"[b]Leyenda[/b] · {L['title'].lower()}", 14, False, GREEN))
+        from kivymd.uix.label import MDIcon
+        head.add_widget(MDIcon(icon="chevron-up" if self.open_ else "chevron-down", size_hint=(None, None),
+                               size=(dp(24), dp(24)), pos_hint={"center_y": .5}, theme_text_color="Custom",
+                               text_color=c(GREEN)))
+        self.head = head
+        self.add_widget(head)
+        if self.open_:
+            for it in L["items"]:
+                col = it["color"] if L["color_by"] == "trat" else "#6F7B5E"
+                self.add_widget(self._line(LegendSwatch(T._mix(col, .8), col),
+                                           f"[b]{it['code']}[/b]" + (f" · {it['name']}" if it["name"] else "")
+                                           + f"  [color=#7D8272]{it['plants']}[/color]"))
+            if len(L["reps"]) > 1 or L["color_by"] == "rep":
+                for r in L["reps"]:
+                    col = r["color"] if L["color_by"] == "rep" else "#7D8272"
+                    fill = T._mix(col, .8) if L["color_by"] == "rep" else "#FFFFFF"
+                    self.add_widget(self._line(LegendSwatch(fill, col, r["style"]), r["name"]))
+            fills = {"borde": (T.BORDE, T.BORDE_LINE), "sinplanta": ("#FFFFFF", "#9AA39A"),
+                     "drain": (T.DRAIN_FILL, T.DRAIN_LINE), "chicote": ("#D9CDB5", "#B9AA8E"),
+                     "libre": ("#F7F2E7", "#D8CBB2"), "vacio": ("#EDE3D0", "#D8CBB2"), "polin": ("#6B5A3E", "#6B5A3E")}
+            for k_, name in L["marks"]:
+                f, st = fills.get(k_, ("#EEE", "#CCC"))
+                self.add_widget(self._line(LegendSwatch(f, st, "dashed" if k_ == "sinplanta" else "solid", k_), name))
+        self.height = sum(ch.height for ch in self.children) + dp(4) * (len(self.children) - 1) + dp(18)
+
+    def _line(self, sw, text):
+        row = MDBoxLayout(size_hint_y=None, height=dp(24), spacing=dp(8))
+        sw.pos_hint = {"center_y": .5}
+        row.add_widget(sw)
+        t = lbl(text, 12.5, False, theme.INK)
+        t.shorten, t.shorten_from = True, "right"
+        t.pos_hint = {"center_y": .5}
+        row.add_widget(t)
+        return row
+
+    def place(self, *_):
+        from platform_utils import global_get
+        p = self.parent
+        if p is None:
+            return
+        fx, fy = global_get(LEGEND_POS, None) or (1.0, 0.0)
+        self.x = min(max(dp(6), fx * p.width - (self.width if fx >= .99 else 0) - (dp(10) if fx >= .99 else 0)),
+                     p.width - self.width - dp(6))
+        self.y = min(max(dp(10), fy * p.height + (dp(16) if fy <= .01 else 0)), p.height - self.height - dp(70))
+
+    def on_touch_down(self, touch):
+        if self.collide_point(*touch.pos):
+            touch.grab(self)
+            self._drag = (touch.x, touch.y, self.x, self.y, False)
+            return True
+        return super().on_touch_down(touch)
+
+    def on_touch_move(self, touch):
+        if touch.grab_current is self and self._drag:
+            x0, y0, bx, by, moved = self._drag
+            if moved or abs(touch.x - x0) + abs(touch.y - y0) > dp(8):
+                self._drag = (x0, y0, bx, by, True)
+                p = self.parent
+                self.x = min(max(0, bx + touch.x - x0), p.width - self.width)
+                self.y = min(max(0, by + touch.y - y0), p.height - self.height)
+            return True
+        return super().on_touch_move(touch)
+
+    def on_touch_up(self, touch):
+        if touch.grab_current is self:
+            touch.ungrab(self)
+            moved = self._drag and self._drag[4]
+            self._drag = None
+            if moved:
+                from platform_utils import global_set
+                p = self.parent
+                global_set(LEGEND_POS, [self.x / p.width, self.y / p.height])
+            else:                                  # un toque: desplegar o recoger
+                top = self.top
+                self.open_ = not self.open_
+                self.build()
+                self.top = top
+            return True
+        return super().on_touch_up(touch)
+
+
 class _TapImage(ButtonBehavior, Image):
     pass
 
@@ -738,7 +957,7 @@ def open_viewer(d: dict):
     from kivy.core.window import Window
     from kivy.uix.modalview import ModalView
     from kivy.uix.scatter import Scatter
-    tex = png_texture(d, 2.0)
+    tex = png_texture(d, 2.0, legend=False)
     mv = ModalView(background_color=(0, 0, 0, .92), auto_dismiss=True)
     k = min(Window.width / tex.width, Window.height * .9 / tex.height)
     sc = Scatter(do_rotation=False, scale_min=k * .8, scale_max=k * 8, size=tex.size, size_hint=(None, None))
@@ -752,6 +971,7 @@ def open_viewer(d: dict):
     root.add_widget(MDIconButton(icon="close", theme_icon_color="Custom", icon_color=(1, 1, 1, 1),
                                  md_bg_color=(1, 1, 1, .16), pos_hint={"right": .97, "top": .98},
                                  on_release=lambda *_: mv.dismiss()))
+    root.add_widget(FloatingLegend(d))
     mv.add_widget(root)
     mv.open()
 

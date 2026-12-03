@@ -93,3 +93,21 @@ def test_store_sync_between_phone_and_web(tmp_path):
     a.sync(drive)
     b.sync(drive)
     assert b.get(d["uid"]) is None and b.all() == []
+
+
+def test_varieties_polines_borde_and_floating_legend():
+    d = T.new_design("Polines", spacing=.35, rows=1)
+    d.update(term="var", unit="polines", per_polin=13)
+    T.add_treatment(d, "A", "Aurora")
+    d["rows"][0]["items"] = [{"t": "gap", "kind": "borde", "holes": 13},
+                             {"t": "plot", "code": "A", "holes": 39, "plants": 37},
+                             {"t": "gap", "kind": "sinplanta", "holes": 26}]
+    d = T.normalize(d)
+    st = T.row_stats(d["rows"][0], d["spacing"])
+    assert (st["borde"], st["empty"], st["plants"]) == (13, 26, 37)
+    assert T.polines(39, d) == "3 polines" and T.polines(13, d) == "1 polín"
+    L = T.legend_data(d)
+    assert L["title"] == "Variedades" and [m[0] for m in L["marks"]] == ["borde", "sinplanta", "polin"]
+    svg = T.to_svg(d, legend=False)
+    assert "Variedades" not in svg and "polín = 13 plantas" in svg and "Sin planta" in svg
+    assert "Variedades" in T.to_svg(d)                      # el plano exportado lleva su leyenda

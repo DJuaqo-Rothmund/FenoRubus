@@ -760,3 +760,14 @@ main#designs { max-width: 1500px; }
 .dstrat input[type=color] { flex: none; }
 .dscols { grid-template-columns: minmax(380px, 500px) minmax(0, 1fr); }
 .dstrat select { width: 130px; flex: none; }
+.dsstrip i.bd { background: #8E9A82; } .dsstrip i.sp { background: #fff; }
+.dslegend { position: fixed; right: 24px; bottom: 24px; z-index: 30; width: 270px; background: rgba(255, 255, 255, .97);
+  border-radius: 16px; box-shadow: 0 10px 30px rgba(31, 59, 45, .22); padding: 8px 12px 10px; font-size: 13px; }
+.dslegend .lhead { cursor: grab; user-select: none; display: flex; align-items: center; gap: 4px; color: #1F3B2D; padding: 4px 0; touch-action: none; }
+.dslegend .lhead span { margin-left: auto; transition: transform .15s; }
+.dslegend.closed .lhead span { transform: rotate(180deg); }
+.dslegend.closed .lbody { display: none; }
+.dslegend .lbody div { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+.dslegend .lbody i { width: 22px; height: 14px; border-radius: 4px; flex: none; box-sizing: border-box; }
+.dslegend .lbody em { color: #7D8272; font-style: normal; margin-left: auto; }
+.dsitem .holes { width: 70px; }

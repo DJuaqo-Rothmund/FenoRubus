@@ -13,7 +13,11 @@ Diseño (JSON):
 
 Tramos de una hilera, desde la cabecera:
     {"t": "plot", "code": "B11", "rep": 0, "holes": 46, "plants": 46}   parcela (plants = contadas)
-    {"t": "gap", "kind": "libre" | "vacio" | "chicote", "holes": 2}     sin plantas del ensayo
+    {"t": "gap", "kind": "vacio" | "libre" | "sinplanta" | "borde" | "chicote", "holes": 2}
+        fuera del estudio: «sinplanta» = hoyos sin planta (espacio en blanco); «borde» = plantas
+        que no son de ningún tratamiento (bordes)
+
+En «polines» (unit) los largos se anotan en polines: holes = polines × per_polin (13).
     {"t": "drain", "m": 2.0, "small": false}                            drenaje (en metros)
 
 Una parcela cortada por un drenaje o un chicote se dibuja como UN solo cuadro con «46 + 98».
@@ -29,7 +33,11 @@ PALETTE = ["#2E9E7A", "#C0563B", "#D08A2E", "#5B6FB8", "#C0457A", "#6E9A3A", "#4
 REP_COLORS = ["#2E9E7A", "#C0563B", "#5B5FC7", "#D08A2E", "#C0457A", "#3A8F9E"]
 REP_STYLES = ["solid", "dashed", "dotted"]
 REP_NAMES = ["Rep. I", "Rep. II", "Rep. III", "Rep. IV", "Rep. V", "Rep. VI"]
-GAP_NAMES = {"libre": "Libre", "vacio": "Vacío", "chicote": "Chicote"}
+GAP_NAMES = {"vacio": "Vacío", "libre": "Libre", "sinplanta": "Sin planta", "borde": "Borde", "chicote": "Chicote"}
+BORDE, BORDE_LINE = "#E6E9DF", "#8E9A82"     # plantas que no son del estudio
+TERMS = {"trat": ("Tratamiento", "Tratamientos"), "var": ("Variedad", "Variedades")}
+UNITS = ("plantas", "polines")
+PER_POLIN = 13          # plantas entre dos polines (aprox.)
 INK, MUTED, GAP_FILL, GAP_LINE = "#2B2E27", "#5C6156", "#F1EEE6", "#B5AFA2"
 DRAIN_FILL, DRAIN_LINE = "#B6D5F2", "#4F86C6"
 
@@ -53,6 +61,9 @@ def normalize(d: dict) -> dict:
     d["spacing"] = float(d.get("spacing") or 0.35)
     d["color_by"] = d.get("color_by") if d.get("color_by") in ("trat", "rep") else "trat"
     d.setdefault("notes", "")
+    d["term"] = d.get("term") if d.get("term") in TERMS else "trat"      # variedades o tratamientos
+    d["unit"] = d.get("unit") if d.get("unit") in UNITS else "plantas"   # se anota en plantas o polines
+    d["per_polin"] = max(1, int(d.get("per_polin") or PER_POLIN))
     trs = []
     for i, t in enumerate(d.get("treatments") or []):
         t = dict(t)
@@ -111,6 +122,17 @@ def add_treatment(d: dict, code: str, name: str = "") -> dict:
     return t
 
 
+def term(d: dict, plural: bool = False) -> str:
+    return TERMS[d.get("term", "trat")][1 if plural else 0]
+
+
+def polines(holes: int, d: dict) -> str:
+    """«3 polines» · «2,5 polines» (si se trabaja en polines)."""
+    v = holes / d["per_polin"]
+    t = fmt_m(round(v * 2) / 2 if abs(v * 2 - round(v * 2)) < .08 else round(v, 1))
+    return f"{t} polín" if t == "1" else f"{t} polines"
+
+
 def item_len(it: dict, spacing: float) -> float:
     return it["m"] if it["t"] == "drain" else it["holes"] * spacing
 
@@ -123,7 +145,9 @@ def row_stats(row: dict, spacing: float) -> dict:
     plots = [it for it in row["items"] if it["t"] == "plot"]
     return {"m": round(row_length(row, spacing), 2), "plants": sum(p["plants"] for p in plots),
             "holes": sum(it.get("holes", 0) for it in row["items"]),
-            "free": sum(it["holes"] for it in row["items"] if it["t"] == "gap" and it["kind"] == "libre")}
+            "free": sum(it["holes"] for it in row["items"] if it["t"] == "gap" and it["kind"] == "libre"),
+            "borde": sum(it["holes"] for it in row["items"] if it["t"] == "gap" and it["kind"] == "borde"),
+            "empty": sum(it["holes"] for it in row["items"] if it["t"] == "gap" and it["kind"] == "sinplanta")}
 
 
 def totals(d: dict) -> dict:
@@ -231,7 +255,7 @@ def _free_span(a: float, b: float, cuts: list[tuple[float, float]]) -> tuple[flo
     return best
 
 
-def layout(d: dict, max_h: float = 1150) -> dict:
+def layout(d: dict, max_h: float = 1150, legend: bool = True) -> dict:
     """Primitivas de dibujo (px, y hacia abajo): rect, line, text, circle, poly.
     Las usan to_svg (web), to_png (app) y to_pdf."""
     d = normalize(d)
@@ -273,10 +297,13 @@ def layout(d: dict, max_h: float = 1150) -> dict:
     text(MARGIN + 12, 58, d["name"] or "Ensayo", 28, True, HEAD_INK)
     sub = " · ".join(x for x in (d.get("place"), "Mapeo en metros") if x)
     text(MARGIN + 12, 84, sub, 15, False, "#CFE3D6")
+    tn = term(d, len(used) != 1).lower()
     chips = [f"{len(rows)} hilera{'s' if len(rows) != 1 else ''}", f"{sum(s['plants'] for s in st)} plantas",
-             f"{len(used)} tratamiento{'s' if len(used) != 1 else ''}"]
+             f"{len(used)} {tn}"]
     if len(reps_used) > 1:
         chips.append(f"{len(reps_used)} repeticiones")
+    if d["unit"] == "polines":
+        chips.append(f"polín = {d['per_polin']} plantas")
     chips.append(f"hoyos a {fmt_m(sp)} m")
     cx = MARGIN + 12
     for ch in chips:
@@ -322,13 +349,22 @@ def layout(d: dict, max_h: float = 1150) -> dict:
             if it["t"] != "gap" or it["kind"] == "chicote":
                 continue
             h = (b - a) * k
-            if it["kind"] == "libre" or h >= 30:
-                rect(x + 4, y0 + a * k + 2, COL_W - 8, h - 4, "#F7F2E7", SOIL_LINE, 1, (3, 3), 10)
+            if it["kind"] in ("libre", "sinplanta", "borde") or h >= 30:
+                blank, borde = it["kind"] == "sinplanta", it["kind"] == "borde"
+                if borde:
+                    rect(x + 4, y0 + a * k + 2, COL_W - 8, h - 4, BORDE, BORDE_LINE, 1.2, None, 10)
+                    for yy in range(int(y0 + a * k + 10), int(y0 + b * k - 6), 12):   # rayado suave
+                        line(x + 12, yy, x + COL_W - 12, yy, "#D3D8CA", 1)
+                else:
+                    rect(x + 4, y0 + a * k + 2, COL_W - 8, h - 4, "#FFFFFF" if blank else "#F7F2E7",
+                         "#9AA39A" if blank else SOIL_LINE, 1.3 if blank else 1, (6, 4) if blank else (3, 3), 10)
                 cy = y0 + (a + b) / 2 * k
                 lab = GAP_NAMES[it["kind"]]
+                size_t = polines(it["holes"], d) if d["unit"] == "polines" and it["kind"] != "vacio" else \
+                    f"{it['holes']} {'plantas' if it['kind'] == 'borde' else 'hoyos'}"
                 if h >= 44:
                     text(x + COL_W / 2, cy - 3, lab, 14, True, MUTED, "center")
-                    text(x + COL_W / 2, cy + 15, f"{it['holes']} hoyos", 13, False, MUTED, "center")
+                    text(x + COL_W / 2, cy + 15, size_t, 13, False, MUTED, "center")
                 elif h >= 18:
                     text(x + COL_W / 2, cy + 5, f"{lab} · {it['holes']}", 12, True, MUTED, "center")
         # parcelas
@@ -351,7 +387,12 @@ def layout(d: dict, max_h: float = 1150) -> dict:
                 bw = _text_w(_rep_label(rep), 11, True) + 12
                 rect(x + COL_W - 10 - bw, Y + 6, bw, 17, "#FFFFFF", base, 1, None, 8)
                 text(x + COL_W - 10 - bw / 2, Y + 18.5, _rep_label(rep), 11, True, base, "center")
-            if hh >= 48:
+            if hh >= 76 and d["unit"] == "polines":
+                text(x + COL_W / 2 + 3, cy - 10, g["code"], 22, True, INK, "center")
+                text(x + COL_W / 2 + 3, cy + 12, label2, 15, False, "#4A4F44", "center")
+                text(x + COL_W / 2 + 3, cy + 30, polines(sum(row["items"][i]["holes"] for i in g["parts"]), d),
+                     12, False, MUTED, "center")
+            elif hh >= 48:
                 text(x + COL_W / 2 + 3, cy - 3, g["code"], 22, True, INK, "center")
                 text(x + COL_W / 2 + 3, cy + 19, label2, 15, False, "#4A4F44", "center")
             elif hh >= 20:
@@ -374,6 +415,16 @@ def layout(d: dict, max_h: float = 1150) -> dict:
                 h = max(BAND_MIN, (b - a) * k)
                 rect(x - 6, yy - h / 2, COL_W + 12, h, "#D9CDB5", "#B9AA8E", 1, None, 3)
                 mk["chicote"].append((c, yy))
+        if d["unit"] == "polines":                     # los polines: un poste cada per_polin hoyos
+            n = 0
+            for it, (a, b) in zip(row["items"], pos):
+                if it["t"] == "drain" or not it.get("holes"):
+                    continue
+                for j in range(it["holes"]):
+                    n += 1
+                    if n % d["per_polin"] == 0:
+                        yy = y0 + (a + (j + 1) * sp) * k
+                        rect(x - 9, yy - 1.5, 9, 3, "#6B5A3E", None, 0, None, 1.5)
         for kk in marks:
             marks[kk].append(mk[kk])
         # pie del camellón: el largo
@@ -391,7 +442,11 @@ def layout(d: dict, max_h: float = 1150) -> dict:
 
     # ---------------------------------------------------------- leyenda y resumen
     y = bottom + 84
-    text(MARGIN, y, "Tratamientos", 17, True, INK)
+    if not legend:                       # en pantalla la leyenda va aparte (desplegable y movible)
+        H = y - 20
+        P[0] = ("rect", 0, 0, W, H, PAPER, None, 0, None, 0)
+        return {"w": W, "h": H, "prims": P}
+    text(MARGIN, y, term(d, True), 17, True, INK)
     y += 16
     tot = totals(d)
     entries = [(treatment(d, c) or {"code": c, "name": "", "color": "#888888"}) for c in used]
@@ -418,9 +473,13 @@ def layout(d: dict, max_h: float = 1150) -> dict:
         chips.append(("drain", None))
     if any(it["t"] == "gap" and it["kind"] == "chicote" for row in rows for it in row["items"]):
         chips.append(("chicote", None))
+    for kk in ("borde", "sinplanta"):
+        if any(it["t"] == "gap" and it["kind"] == kk for row in rows for it in row["items"]):
+            chips.append((kk, None))
     cx = MARGIN
     for kind, rep in chips:
-        lab = {"soil": "Vacíos", "drain": "Drenaje", "chicote": "Chicote"}.get(kind) or rep["name"]
+        lab = {"soil": "Vacíos", "drain": "Drenaje", "chicote": "Chicote", "sinplanta": "Sin planta",
+                "borde": "Borde (fuera del estudio)"}.get(kind) or rep["name"]
         w = _text_w(lab, 14) + 52
         if cx + w > W - MARGIN:
             cx, y = MARGIN, y + 38
@@ -433,6 +492,10 @@ def layout(d: dict, max_h: float = 1150) -> dict:
             rect(cx + 8, y + 9, 26, 12, DRAIN_FILL, DRAIN_LINE, 1, None, 3)
         elif kind == "chicote":
             rect(cx + 8, y + 10, 26, 10, "#D9CDB5", "#B9AA8E", 1, None, 3)
+        elif kind == "sinplanta":
+            rect(cx + 8, y + 7, 26, 16, "#FFFFFF", "#9AA39A", 1.2, (4, 3), 5)
+        elif kind == "borde":
+            rect(cx + 8, y + 7, 26, 16, BORDE, BORDE_LINE, 1.2, None, 5)
         else:
             rect(cx + 8, y + 7, 26, 16, SOIL, SOIL_LINE, 1, None, 5)
         text(cx + 42, y + 20, lab, 14, False, INK)
@@ -447,6 +510,7 @@ def layout(d: dict, max_h: float = 1150) -> dict:
             notes.append((f"{name} desde la cabecera ({heads})",
                           " | ".join(" · ".join(fmt_m(v) for v in vals) or "–" for vals in mp[kind]) + " m"))
     notes.append(("Cómo leer", f"hoyos a {fmt_m(sp)} m · el número es de plantas contadas"
+                  + (f" · cada marca café al costado es un polín ({d['per_polin']} plantas)" if d["unit"] == "polines" else "")
                   + (" · «46 + 98»: la parcela sigue después del drenaje" if any(mp["drain"]) else "")))
     for ln in str(d.get("notes") or "").splitlines():
         if ln.strip():
@@ -476,13 +540,37 @@ def _wrap(s: str, max_w: float, size: float) -> list[str]:
     return out + ([cur] if cur else [])
 
 
+def legend_data(d: dict) -> dict:
+    """Lo que muestra la leyenda flotante de la pantalla (la del plano exportado va dibujada)."""
+    d = normalize(d)
+    tot = totals(d)
+    used = []
+    for row in d["rows"]:
+        for it in row["items"]:
+            if it["t"] == "plot" and it["code"] not in used:
+                used.append(it["code"])
+    codes = used + [t["code"] for t in d["treatments"] if t["code"] not in used]
+    items = [{"code": c, "name": (treatment(d, c) or {}).get("name", ""),
+              "color": (treatment(d, c) or {}).get("color", "#888888"), "plants": tot.get(c, {}).get("plants", 0)}
+             for c in codes]
+    kinds = {it.get("kind") or it["t"] for r in d["rows"] for it in r["items"] if it["t"] != "plot"}
+    marks = [(k, n) for k, n in (("borde", "Borde (fuera del estudio)"), ("sinplanta", "Sin planta"),
+                                 ("drain", "Drenaje"), ("chicote", "Chicote"), ("libre", "Libre"),
+                                 ("vacio", "Vacíos")) if k in kinds]
+    if d["unit"] == "polines":
+        marks.append(("polin", f"Polín ({d['per_polin']} plantas)"))
+    return {"title": term(d, True), "color_by": d["color_by"], "items": items,
+            "reps": [{"name": r["name"], "color": r["color"], "style": r["style"]} for r in d["reps"]],
+            "marks": marks}
+
+
 # ------------------------------------------------------------------ salidas
 def _esc(s: str) -> str:
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 
-def to_svg(d: dict) -> str:
-    L = layout(d)
+def to_svg(d: dict, legend: bool = True) -> str:
+    L = layout(d, legend=legend)
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {L["w"]:.0f} {L["h"]:.0f}" '
            f'width="{L["w"]:.0f}" height="{L["h"]:.0f}" font-family="Roboto, Helvetica, Arial, sans-serif">',
            f'<rect width="100%" height="100%" fill="#FFFFFF"/>']
@@ -516,7 +604,7 @@ def to_svg(d: dict) -> str:
 def svg_json(design_json: str) -> str:
     """Para la web (Pyodide): el SVG y los totales."""
     d = normalize(json.loads(design_json))
-    return json.dumps({"svg": to_svg(d), "rows": [row_stats(r, d["spacing"]) for r in d["rows"]],
+    return json.dumps({"svg": to_svg(d, legend=False), "legend": legend_data(d), "rows": [row_stats(r, d["spacing"]) for r in d["rows"]],
                        "totals": totals(d)}, ensure_ascii=False)
 
 
@@ -596,11 +684,11 @@ def _font(size: int, bold: bool):
         return ImageFont.load_default()
 
 
-def to_png(d: dict, scale: float = 2.0) -> bytes:
+def to_png(d: dict, scale: float = 2.0, legend: bool = True) -> bytes:
     """El plano como imagen (para ver en la app y compartir)."""
     import io
     from PIL import Image, ImageDraw
-    L = layout(d)
+    L = layout(d, legend=legend)
     W, H = round(L["w"] * scale), round(L["h"] * scale)
     im = Image.new("RGB", (W, H), "white")
     g = ImageDraw.Draw(im)

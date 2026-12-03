@@ -10,7 +10,14 @@ const PALETTE = ["#2E9E7A", "#C0563B", "#D08A2E", "#5B6FB8", "#C0457A", "#6E9A3A
   "#B5893A", "#3A8F9E", "#A34E4E", "#5C8A5C"];
 const REP_COLORS = ["#2E9E7A", "#C0563B", "#5B5FC7", "#D08A2E", "#C0457A", "#3A8F9E"];
 const REP_NAMES = ["Rep. I", "Rep. II", "Rep. III", "Rep. IV", "Rep. V", "Rep. VI"];
-const GAP = { vacio: "Vacío", libre: "Libre", chicote: "Chicote" };
+const GAP = { borde: "Borde (fuera del estudio)", sinplanta: "Sin planta", vacio: "Vacío", libre: "Libre", chicote: "Chicote" };
+const TERMS = { trat: ["Tratamiento", "Tratamientos"], var: ["Variedad", "Variedades"] };
+const term = (d, pl = false) => TERMS[d.term || "trat"][pl ? 1 : 0];
+const usePol = (d) => d.unit === "polines";
+// Lo anotado (hoyos, o polines con decimales) ↔ hoyos guardados.
+const toHoles = (d, v) => (usePol(d) ? Math.max(0, Math.round(num(v) * d.per_polin)) : Math.max(0, Math.round(num(v))));
+const fromHoles = (d, h) => (usePol(d) ? fmt(Math.round((parseInt(h) || 0) / d.per_polin * 100) / 100) : String(parseInt(h) || 0));
+const unitName = (d) => (usePol(d) ? "polines" : "hoyos");
 const DIR = "Diseños de ensayos";
 
 let X = null;                // {api, list, folder, download, upload, updateFile, status}
@@ -27,6 +34,9 @@ const num = (s) => { const v = parseFloat(String(s ?? "").replace(",", ".")); re
 function normalize(d) {
   d.spacing = num(d.spacing) || 0.35;
   d.color_by = d.color_by === "rep" ? "rep" : "trat";
+  d.term = d.term === "var" ? "var" : "trat";
+  d.unit = d.unit === "polines" ? "polines" : "plantas";
+  d.per_polin = Math.max(1, parseInt(d.per_polin) || 13);
   d.treatments ||= []; d.reps = (d.reps && d.reps.length ? d.reps : [{}]);
   d.reps.forEach((r, i) => { r.name ||= REP_NAMES[i] || `Rep. ${i + 1}`; r.style ||= ["solid", "dashed", "dotted"][i % 3]; r.color ||= REP_COLORS[i % REP_COLORS.length]; });
   d.treatments.forEach((t, i) => { t.color ||= PALETTE[i % PALETTE.length]; t.name ??= ""; });
@@ -87,6 +97,7 @@ export async function open(ctx) {
 
 function renderList() {
   $("dsedit").hidden = true;
+  if ($("dslegend")) $("dslegend").hidden = true;
   $("dshome").hidden = false;
   const box = $("dslist");
   box.innerHTML = designs.length ? "" : `<p class="muted">Todavía no hay diseños. Cree uno con «＋ Nuevo ensayo» o en la app (AeonCrop › Diseño de ensayos).</p>`;
@@ -116,7 +127,7 @@ function strip(d, r, frac = 1, sel = -1) {
     if (it.t === "plot") {
       const rep = d.reps[Math.min(it.rep || 0, d.reps.length - 1)];
       s.style.background = d.color_by === "rep" ? rep.color : (d.treatments.find((t) => t.code === it.code)?.color || "#888");
-    } else s.className = it.t === "drain" ? "dr" : it.kind === "chicote" ? "ch" : "gp";
+    } else s.className = it.t === "drain" ? "dr" : it.kind === "chicote" ? "ch" : it.kind === "borde" ? "bd" : it.kind === "sinplanta" ? "sp" : "gp";
     if (i === sel) s.classList.add("sel");
     s.title = it.t === "plot" ? `${it.code} · ${it.plants} plantas` : it.t === "drain" ? `Drenaje ${fmt(num(it.m))} m` : `${GAP[it.kind]} · ${it.holes} hoyos`;
     el.appendChild(s);
@@ -130,7 +141,10 @@ function newDesign() {
   const n = Math.max(1, Math.min(30, parseInt(prompt("¿Cuántas hileras?", "2")) || 2));
   const sp = num(prompt("Distancia entre hoyos (m):", "0,35")) || 0.35;
   const reps = Math.max(1, Math.min(6, parseInt(prompt("¿Cuántas repeticiones?", "2")) || 1));
+  const isVar = confirm("¿El ensayo compara VARIEDADES?\n\nAceptar = variedades · Cancelar = tratamientos");
+  const isPol = confirm("¿Anotar los largos en POLINES (13 plantas aprox.)?\n\nAceptar = polines · Cancelar = plantas/hoyos");
   const d = normalize({ uid: uid(), name: name.trim(), place: "", spacing: sp, color_by: "trat", notes: "",
+    term: isVar ? "var" : "trat", unit: isPol ? "polines" : "plantas", per_polin: 13,
     treatments: [], reps: Array.from({ length: reps }, () => ({})),
     rows: Array.from({ length: n }, (_, i) => ({ name: `Hilera ${i + 1}`, items: [] })) });
   const e = { d, id: null };
@@ -155,6 +169,11 @@ function renderEditor() {
   $("dsname").value = d.name; $("dsplace").value = d.place || ""; $("dssp").value = fmt(d.spacing);
   $("dsnotes").value = d.notes || "";
   $("dscolor").value = d.color_by;
+  $("dsterm").value = d.term; $("dsunit").value = d.unit; $("dsperpol").value = d.per_polin;
+  $("dsperpolbox").hidden = !usePol(d);
+  $("dscolor").options[0].textContent = `por ${term(d).toLowerCase()}`;
+  $("dstratlabel").textContent = term(d, true).toUpperCase();
+  $("dsaddtrat").textContent = `＋ ${term(d)}`;
   // tratamientos
   const tb = $("dstrats");
   tb.innerHTML = "";
@@ -218,7 +237,9 @@ function renderEditor() {
   $("dsrow").hidden = !row;
   if (!row) return;
   $("dsrowname").value = row.name;
-  $("dsrowinfo").textContent = `${fmt(rowLen(row, d.spacing))} m · ${rowPlants(row)} plantas · cabecera a la izquierda`;
+  const holes = row.items.filter((x) => x.t !== "drain").reduce((a, x) => a + (parseInt(x.holes) || 0), 0);
+  $("dsrowinfo").textContent = `${fmt(rowLen(row, d.spacing))} m · ${rowPlants(row)} plantas · `
+    + (usePol(d) ? `${fromHoles(d, holes)} polines` : `${holes} hoyos`) + " · cabecera a la izquierda";
   const sh = $("dsrowstrip"); sh.innerHTML = ""; sh.appendChild(strip(d, row));
   const list = $("dsitems");
   list.innerHTML = "";
@@ -233,16 +254,17 @@ function renderEditor() {
       col = d.color_by === "rep" ? rep.color : (trat(it.code)?.color || "#888");
       el.innerHTML = `<i style="background:${col}"></i><select class="code">${d.treatments.map((t) => `<option ${t.code === it.code ? "selected" : ""}>${esc(t.code)}</option>`).join("")}</select>
         ${d.reps.length > 1 ? `<select class="rep">${d.reps.map((r, k) => `<option value="${k}" ${k === (it.rep || 0) ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select>` : ""}
-        <label>hoyos <input class="holes" type="number" min="0" value="${it.holes}"></label>
+        <label>${unitName(d)} <input class="holes" value="${fromHoles(d, it.holes)}"></label>
         <label>plantas <input class="plants" type="number" min="0" value="${it.plants}"></label>`;
     } else if (it.t === "drain") {
       col = "#4F86C6";
       el.innerHTML = `<i style="background:${col}"></i><b>Drenaje</b><label>ancho (m) <input class="m" value="${fmt(num(it.m))}"></label>
         <label class="chk"><input type="checkbox" class="small" ${it.small ? "checked" : ""}> chico</label>`;
     } else {
-      col = it.kind === "chicote" ? "#B9AA8E" : "#D8CBB2";
-      el.innerHTML = `<i style="background:${col}"></i><select class="kind">${Object.entries(GAP).map(([k, n]) => `<option value="${k}" ${k === it.kind ? "selected" : ""}>${n}</option>`).join("")}</select>
-        <label>hoyos <input class="holes" type="number" min="0" value="${it.holes}"></label>`;
+      col = { chicote: "#B9AA8E", borde: "#8E9A82", sinplanta: "#FFFFFF" }[it.kind] || "#D8CBB2";
+      const pol = usePol(d) && !["vacio", "chicote"].includes(it.kind);
+      el.innerHTML = `<i style="background:${col};border:1px solid #CFC4AE"></i><select class="kind">${Object.entries(GAP).map(([k, n]) => `<option value="${k}" ${k === it.kind ? "selected" : ""}>${n}</option>`).join("")}</select>
+        <label>${pol ? "polines" : it.kind === "borde" ? "plantas" : "hoyos"} <input class="holes" data-hol="${pol ? "p" : "h"}" value="${pol ? fromHoles(d, it.holes) : it.holes}"></label>`;
     }
     el.insertAdjacentHTML("beforeend", `<span class="muted small where">${fmt(a)}–${fmt(y)} m</span>
       <button class="ghost up" title="Subir">▲</button><button class="ghost down" title="Bajar">▼</button><button class="ghost del" title="Quitar">✕</button>`);
@@ -250,7 +272,7 @@ function renderEditor() {
     if (q(".code")) q(".code").onchange = (ev) => { it.code = ev.target.value; changed(); };
     if (q(".rep")) q(".rep").onchange = (ev) => { it.rep = parseInt(ev.target.value); changed(); };
     if (q(".holes")) q(".holes").onchange = (ev) => {
-      const h = parseInt(ev.target.value) || 0;
+      const h = ev.target.dataset.hol === "h" ? Math.max(0, parseInt(ev.target.value) || 0) : toHoles(d, ev.target.value);
       if (it.t === "plot" && (parseInt(it.plants) || 0) === (parseInt(it.holes) || 0)) it.plants = h;   // seguía a los hoyos
       it.holes = h; changed();
     };
@@ -270,13 +292,15 @@ function addItem(kind) {
   const d = cur, row = d.rows[rowI];
   if (!row) return;
   if (kind === "plot") {
-    if (!d.treatments.length) { alert("Primero agregue un tratamiento (arriba, «＋ Tratamiento»)."); return; }
+    if (!d.treatments.length) { alert(`Primero agregue ${d.term === "var" ? "una variedad" : "un tratamiento"} (arriba).`); return; }
     const last = [...row.items].reverse().find((x) => x.t === "plot");
-    const h = parseInt(prompt("¿Cuántos hoyos tiene la parcela?", last?.holes || "")) || 0;
+    const h = toHoles(d, prompt(usePol(d) ? `¿Cuántos polines tiene la parcela? (1 polín = ${d.per_polin} plantas)` : "¿Cuántos hoyos tiene la parcela?",
+      last ? fromHoles(d, last.holes) : ""));
     if (!h) return;
     row.items.push({ t: "plot", code: last?.code || d.treatments[0].code, rep: last?.rep || 0, holes: h, plants: h });
   } else if (kind === "drain") row.items.push({ t: "drain", m: 2, small: false });
-  else row.items.push({ t: "gap", kind: kind === "chicote" ? "chicote" : "vacio", holes: 2 });
+  else row.items.push({ t: "gap", kind: ["chicote", "borde", "sinplanta"].includes(kind) ? kind : "vacio",
+    holes: usePol(d) && ["borde", "sinplanta"].includes(kind) ? d.per_polin : 2 });
   changed();
 }
 
@@ -291,9 +315,58 @@ async function draw() {
     const out = await py("design_svg", [JSON.stringify(cur)]);
     if (seq !== drawSeq) return;
     box.innerHTML = out.svg;
+    legend(out.legend);
   } catch (e) {
     box.innerHTML = `<p class="warn small">No se pudo dibujar: ${esc(e.message)}</p>`;
   }
+}
+
+// Leyenda flotante: se despliega o recoge con un toque en su título y se arrastra donde se quiera.
+const LKEY = "ac_design_legend";
+function legend(L) {
+  let el = $("dslegend");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "dslegend"; el.className = "dslegend";
+    $("designs").appendChild(el);          // dentro de la página: se oculta con ella
+    let st = {};
+    try { st = JSON.parse(localStorage.getItem(LKEY) || "{}"); } catch { /* sin datos */ }
+    if (st.x != null) { el.style.left = `${Math.min(st.x, innerWidth - 80)}px`; el.style.top = `${Math.min(st.y, innerHeight - 40)}px`; }
+    if (st.closed) el.classList.add("closed");
+    let drag = null;
+    el.addEventListener("pointerdown", (e) => {
+      if (!e.target.closest(".lhead")) return;
+      const r = el.getBoundingClientRect();
+      drag = { x: e.clientX, y: e.clientY, l: r.left, t: r.top, moved: false };
+      el.setPointerCapture(e.pointerId);
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 6) return;
+      drag.moved = true;
+      el.style.left = `${Math.max(0, Math.min(innerWidth - 60, drag.l + dx))}px`;
+      el.style.top = `${Math.max(0, Math.min(innerHeight - 30, drag.t + dy))}px`;
+      el.style.right = "auto"; el.style.bottom = "auto";
+    });
+    el.addEventListener("pointerup", () => {
+      if (!drag) return;
+      if (!drag.moved) el.classList.toggle("closed");
+      const r = el.getBoundingClientRect();
+      try { localStorage.setItem(LKEY, JSON.stringify({ x: r.left, y: r.top, closed: el.classList.contains("closed") })); } catch { /* sin guardar */ }
+      drag = null;
+    });
+  }
+  el.hidden = $("designs").hidden || $("dsedit").hidden;
+  const sw = (fill, stroke, style = "solid") => `<i style="background:${fill};border:1.5px ${style} ${stroke}"></i>`;
+  const mix = (hex) => `color-mix(in srgb, ${hex} 22%, white)`;
+  const MARK = { borde: ["#E6E9DF", "#8E9A82"], sinplanta: ["#fff", "#9AA39A", "dashed"], drain: ["#B6D5F2", "#4F86C6"],
+    chicote: ["#D9CDB5", "#B9AA8E"], libre: ["#F7F2E7", "#D8CBB2", "dashed"], vacio: ["#EDE3D0", "#D8CBB2"], polin: ["#6B5A3E", "#6B5A3E"] };
+  el.innerHTML = `<div class="lhead"><b>Leyenda</b> · ${esc(L.title.toLowerCase())}<span>▾</span></div><div class="lbody">`
+    + L.items.map((t) => { const c = L.color_by === "trat" ? t.color : "#6F7B5E"; return `<div>${sw(mix(c), c)}<b>${esc(t.code)}</b>${t.name ? ` · ${esc(t.name)}` : ""} <em>${t.plants}</em></div>`; }).join("")
+    + ((L.reps.length > 1 || L.color_by === "rep") ? L.reps.map((r) => { const c = L.color_by === "rep" ? r.color : "#7D8272";
+      return `<div>${sw(L.color_by === "rep" ? mix(c) : "#fff", c, { solid: "solid", dashed: "dashed", dotted: "dotted" }[r.style])}${esc(r.name)}</div>`; }).join("") : "")
+    + L.marks.map(([k, n]) => `<div>${sw(...(MARK[k] || ["#eee", "#ccc"]))}${esc(n)}</div>`).join("") + "</div>";
 }
 
 function download(blob, name) {
@@ -345,8 +418,11 @@ export function init() {
   $("dssp").onchange = (e) => { cur.spacing = num(e.target.value) || cur.spacing; changed(); };
   $("dsnotes").onchange = (e) => { cur.notes = e.target.value; changed(); };
   $("dscolor").onchange = (e) => { cur.color_by = e.target.value; changed(); };
+  $("dsterm").onchange = (e) => { cur.term = e.target.value; changed(); };
+  $("dsunit").onchange = (e) => { cur.unit = e.target.value; changed(); };
+  $("dsperpol").onchange = (e) => { cur.per_polin = Math.max(1, parseInt(e.target.value) || 13); changed(); };
   $("dsaddtrat").onclick = () => {
-    const code = (prompt("Código corto del tratamiento (p. ej. «B11»):") || "").trim();
+    const code = (prompt(`Código corto ${cur.term === "var" ? "de la variedad" : "del tratamiento"} (p. ej. «B11»):`) || "").trim();
     if (!code) return;
     if (trat(code)) { alert("Ese código ya existe."); return; }
     cur.treatments.push({ code, name: (prompt("Nombre completo (opcional):") || "").trim(), color: PALETTE[cur.treatments.length % PALETTE.length] });
