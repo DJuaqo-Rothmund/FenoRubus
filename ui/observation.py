@@ -112,6 +112,7 @@ class ObservationScreen(MDScreen):
         where = ph.unit_place(self.variety)       # predio: equipo y sector, en la línea de abajo
         self.ids.week_caption.text = (f"{where} · " if where else "") + \
             f"{ph.week_title(self.week)} · {self.week['label']}"
+        self._images_mode(a.db.images_only)
         self._refresh_slot("canopy")
         self._refresh_slot("detail")
         self.load_attachments()
@@ -125,7 +126,7 @@ class ObservationScreen(MDScreen):
         self._show_ai_from_obs()
         self.refresh_location()
         # Primocaña (opcional, solo frambuesa): su sección bajo el estado fenológico.
-        rubus = _crop().id == "frambuesa"
+        rubus = _crop().id == "frambuesa" and not a.db.images_only
         self.ids.flori_label.text = "FLORICAÑA · caña lignificada de la temporada pasada" if rubus else ""
         if not rubus:
             if getattr(self, "_primo", None) is not None:
@@ -137,6 +138,27 @@ class ObservationScreen(MDScreen):
             self._primo = PrimoSection(self)
             self.ids.primo_box.add_widget(self._primo)
         self._primo.load()
+
+    def _images_mode(self, on: bool):
+        """Ensayo «Solo imágenes»: solo fotos generales y una nota (sin detalle, BBCH ni IA)."""
+        ids = self.ids
+        if getattr(self, "_img_on", None) == on:
+            return
+        self._img_on = on
+        if not hasattr(self, "_img_parts"):
+            # Referencias fuertes (los ids de kv son débiles: al sacarlos se borrarían).
+            parts = [w.__self__ for w in (ids.detail, ids.ai_card, ids.bbch, ids.scale_btn)]
+            self._img_parts = [(w, w.parent, w.parent.children.index(w)) for w in parts]
+        for w, parent, idx in self._img_parts:
+            if on and w.parent is not None:
+                parent.remove_widget(w)
+            elif not on and w.parent is None:
+                parent.add_widget(w, index=min(idx, len(parent.children)))
+        ids.slots.cols = 1 if on else 2
+        fl = ids.flori_label
+        fl.size_hint_y, fl.height = (None, 0) if on else (fl.size_hint_y, fl.height)
+        ids.canopy.caption = "FOTOS GENERALES" if on else "FOTO 1 · CANOPIA"
+        ids.pheno_title.text = "OBSERVACIONES" if on else "ESTADO FENOLÓGICO Y OBSERVACIONES"
 
     # ------------------------------------------------ ubicación (opcional)
     GPS_SOURCES = {"gps": "GPS del teléfono", "foto": "desde la foto", "mapa": "marcada en el mapa"}

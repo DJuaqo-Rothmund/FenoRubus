@@ -300,8 +300,17 @@ class WorkspacesScreen(MDScreen):
                               font_size="14sp")
             b_trt = SegButton(text="Tratamientos\n× repeticiones", height=dp(54), shorten=False,
                               font_size="14sp", line_height=1.05)
+            b_img = SegButton(text="Solo\nimágenes", height=dp(54), shorten=False,
+                              font_size="14sp", line_height=1.05)
             seg.add_widget(b_var)
             seg.add_widget(b_trt)
+            seg.add_widget(b_img)
+            # Solo imágenes: tratamientos (opcionales, por nombre) y repeticiones.
+            img = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(8))
+            img_t = Factory.Field(hint_text="Tratamientos (opcional): Trébol, Avena, Testigo…")
+            img_r = Factory.Field(hint_text="Repeticiones", input_filter="int", text="1")
+            img.add_widget(img_t)
+            img.add_widget(img_r)
             trt = MDBoxLayout(adaptive_height=True, spacing=dp(8))
             n_t = Factory.Field(hint_text="N.º tratamientos", input_filter="int", text="4")
             n_r = Factory.Field(hint_text="N.º repeticiones", input_filter="int", text="4")
@@ -317,6 +326,8 @@ class WorkspacesScreen(MDScreen):
                                     theme_text_color="Custom", text_color=c(theme.MUTED)))
             form.add_widget(seg)
             form.add_widget(trt)
+            img_holder = MDBoxLayout(orientation="vertical", adaptive_height=True)
+            form.add_widget(img_holder)
             form.add_widget(t0_row)
             form.add_widget(info)
             # Qué es cada tratamiento (T1 = Testigo…): opcional, también en Ajustes › Registros.
@@ -355,12 +366,34 @@ class WorkspacesScreen(MDScreen):
             def set_kind(kind):
                 state["kind"] = kind
                 b_var.selected, b_trt.selected = kind == "variedades", kind == "tratamientos"
+                b_img.selected = kind == "imagenes"
+                on = kind == "imagenes"
+                if on and img.parent is None:
+                    img_holder.add_widget(img)
+                elif not on and img.parent is not None:
+                    img_holder.remove_widget(img)
+                for w in (trt, t0_row):               # tratamientos × repeticiones: no aplica
+                    if on and w.parent is not None:
+                        w._slot = (w.parent, w.parent.children.index(w))
+                        w.parent.remove_widget(w)
+                    elif not on and w.parent is None and getattr(w, "_slot", None):
+                        w._slot[0].add_widget(w, index=w._slot[1])
                 trt.disabled = t0_row.disabled = kind != "tratamientos"
                 trt.opacity = t0_row.opacity = 1 if kind == "tratamientos" else .35
                 update_info()
                 build_meanings()
 
             def update_info(*_):
+                if state["kind"] == "imagenes":
+                    ts = [t for t in img_t.text.split(",") if t.strip()]
+                    try:
+                        r = max(1, int(img_r.text or 1))
+                    except ValueError:
+                        r = 1
+                    n = max(1, len(ts)) * r
+                    info.text = ("Registro fotográfico: sin estados BBCH ni datos. Cada semana, fotos "
+                                 f"generales de cada parcela. Se crearán {n} parcela(s).")
+                    return
                 if state["kind"] == "variedades":
                     info.text = ("Ensayo de variedades: cada variedad se registra por separado y los "
                                  "informes comparan variedades.")
@@ -376,6 +409,9 @@ class WorkspacesScreen(MDScreen):
 
             b_var.bind(on_release=lambda *_: set_kind("variedades"))
             b_trt.bind(on_release=lambda *_: set_kind("tratamientos"))
+            b_img.bind(on_release=lambda *_: set_kind("imagenes"))
+            img_t.bind(text=update_info)
+            img_r.bind(text=update_info)
             n_t.bind(text=update_info)
             n_t.bind(text=build_meanings)
             n_r.bind(text=update_info)
@@ -399,6 +435,15 @@ class WorkspacesScreen(MDScreen):
                 a.toast(str(exc))
                 return False
             named = 0
+            if kind == "imagenes":
+                try:
+                    reps = max(1, min(12, int(img_r.text or 1)))
+                except ValueError:
+                    reps = 1
+                n = a.open_db(ws).setup_images_trial(img_t.text.split(","), reps)
+                a.open_workspace(ws["id"], target="home")
+                a.toast(f"«{ws['name']}» creado con {n} parcela(s): solo fotos generales")
+                return
             if size:
                 db = a.open_db(ws)
                 db.setup_trial(*size, t0=t0_cb.active)

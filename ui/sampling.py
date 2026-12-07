@@ -187,6 +187,12 @@ class SamplingTab(MDBoxLayout):
                 box.add_widget(row)
             self._rows = cache
         complete = 0
+        only_img = a.db.images_only          # ensayo «Solo imágenes»: basta una foto general
+        self.ids.rows_caption.text = ("PARCELAS · toque para agregar fotos" if only_img else
+                                      "VARIEDADES · toque para registrar")
+        counts = {r["variety_id"]: r["n"] for r in a.db.query(
+            "SELECT o.variety_id, COUNT(*) AS n FROM photos p JOIN observations o ON o.id = p.observation_id "
+            "WHERE o.week_id=? GROUP BY o.variety_id", (week["id"],))} if only_img else {}
         names = a.db.bbch_names()
         trt_names = a.db.treatment_names() if a.db.is_trial else {}
         from ui.common import _crop
@@ -195,7 +201,7 @@ class SamplingTab(MDBoxLayout):
             obs, photos, v = r["observation"], r["photos"], r["variety"]
             code = obs["bbch_code"] if obs else None
             n = len(photos)
-            complete += code is not None and n >= 1   # basta una foto (canopia o detalle)
+            complete += (n >= 1) if only_img else (code is not None and n >= 1)   # basta una foto
             bg, fg = bbch_tag_colors(code)
             row = cache[v["id"]]
             row.title, row.kicker = a.db.parcel_labels(v, trt_names)
@@ -206,6 +212,14 @@ class SamplingTab(MDBoxLayout):
             row.photos, row.photo_tag = n, ("SIN FOTOS" if not n else f"{n} FOTO" + ("S" if n > 1 else ""))
             row.code_tag = f"BBCH {ph.code_str(code)}" if code is not None else "BBCH —"
             row.code_bg, row.code_fg, row.done = bg, fg, code is not None
+            if only_img:
+                n = counts.get(v["id"], n)
+                row.photos, row.photo_tag = n, ("SIN FOTOS" if not n else f"{n} FOTO" + ("S" if n > 1 else ""))
+                row.subtitle = ((obs or {}).get("notes") or "Fotos de esta semana").split("\n")[0] if n \
+                    else "Pendiente: sin fotos esta semana"
+                row.code_tag = "LISTA" if n else "FALTA"
+                row.code_bg, row.code_fg = ((c("#E3F1E7"), c("#2E7D5B")) if n else (c("#F8E5EA"), c("#A8184A")))
+                row.done = bool(n)
             pc = primo.get(v["id"])        # primocaña: no cuenta para «completas» (es opcional)
             row.primo_tag = f"P {ph.code_str(pc)}" if pc is not None else ""
             thumb = photos.get("detail") or photos.get("canopy")

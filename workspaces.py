@@ -30,6 +30,7 @@ LEGACY_DB = "fenorubus.sqlite3"          # base de las versiones anteriores (pas
 PROFILES = {"id": "I+D", "predio": "Predio"}
 KINDS = {"variedades": "Ensayo de variedades",
          "tratamientos": "Tratamientos × repeticiones",
+         "imagenes": "Solo imágenes (registro fotográfico)",
          "predio": "Predio"}
 INITIAL = [  # (perfil, tipo, nombre, código, archivo)
     ("id", "variedades", "Nuevas variedades", "NV", LEGACY_DB),

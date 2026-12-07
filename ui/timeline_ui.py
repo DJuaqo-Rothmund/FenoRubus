@@ -242,6 +242,11 @@ class TimelineHub(PlScreen):
             kp.add_widget(k)
         body.add_widget(kp)
         tiles = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(10))
+        if getattr(a.db, "images_only", False):          # solo fotos: sin curva de estados
+            tiles.add_widget(Tile("Time-lapse", "Cada parcela semana a semana: cómo se desarrolla el ensayo",
+                                  "#4E7A3A", "#8BB65A", kind="play", res=res, height=dp(150), on_tap=open_timelapse))
+            body.add_widget(tiles)
+            return
         tiles.add_widget(Tile("Curva con fotos", "Estado BBCH por días grado · las fotos van sobre la curva",
                               GREEN, "#3E7A5A", kind="curve", res=res, height=dp(150), on_tap=open_curve))
         row = MDBoxLayout(size_hint_y=None, height=dp(128), spacing=dp(10))

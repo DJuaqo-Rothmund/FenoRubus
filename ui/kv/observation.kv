@@ -97,6 +97,7 @@
                     id: flori_label
                     text: "FLORICAÑA · caña lignificada de la temporada pasada"
                 MDGridLayout:
+                    id: slots
                     cols: 2
                     spacing: dp(10)
                     adaptive_height: True
@@ -111,6 +112,7 @@
                         caption: "FOTO 2 · DETALLE"
                         screen: root
                 NeonCard:
+                    id: ai_card
                     orientation: "vertical"
                     padding: dp(16)
                     spacing: dp(9)
@@ -171,7 +173,9 @@
                             text: "Re-analizar"
                             on_release: root.analyze()
                 PaperCard:
+                    id: pheno_card
                     SectionLabel:
+                        id: pheno_title
                         text: "ESTADO FENOLÓGICO Y OBSERVACIONES"
                     Field:
                         id: bbch
@@ -180,6 +184,7 @@
                         helper_text_mode: "on_focus"
                         icon_right: "format-list-bulleted"
                     GhostButton:
+                        id: scale_btn
                         icon: "format-list-numbered"
                         text: "Elegir de la escala BBCH"
                         on_release: root.open_scale(self)

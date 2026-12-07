@@ -34,3 +34,24 @@ def test_timeline_frames(tmp_path):
     sin = TL.build(db, 2026, [])
     assert not sin["has_gdd"] and sin["units"][0]["frames"][0]["gdd"] is None
     assert TL.stage_bands()[0][:3] == (0, 0, 10)
+
+
+def test_images_only_trial(tmp_path):
+    """Ensayo «Solo imágenes»: parcelas por tratamiento y repetición; fotos sin estado BBCH
+    entran igual a la línea de tiempo (time-lapse)."""
+    ws = {"profile": "id", "kind": "imagenes", "name": "Coberturas", "code": "COB"}
+    db = Database(str(tmp_path / "COB.sqlite3"), code="COB", workspace=ws, seed=False)
+    assert db.images_only and not db.is_trial
+    assert db.setup_images_trial(["Trébol", " Avena", "", "Testigo"], 2) == 6
+    assert [v["name"] for v in db.list_varieties()][:3] == ["Trébol R1", "Trébol R2", "Avena R1"]
+    w = db.week_for_date(dt.date(2026, 10, 5))
+    v = db.list_varieties()[0]["id"]
+    o = db.get_or_create_observation(v, w["id"])
+    p = tmp_path / "g.jpg"
+    p.write_bytes(b"jpg")
+    db.add_photo(o["id"], "canopy", str(p))
+    res = TL.build(db, 2026, [])
+    f = res["units"][0]["frames"][0]
+    assert f["code"] is None and f["canopy"].endswith("g.jpg")
+    db2 = Database(str(tmp_path / "X.sqlite3"), code="X", workspace=ws, seed=False)
+    assert db2.setup_images_trial([], 1) == 1 and db2.list_varieties()[0]["name"] == "General"

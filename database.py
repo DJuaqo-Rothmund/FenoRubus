@@ -987,6 +987,25 @@ class Database:
     MAX_TREATMENTS, MAX_REPS = 30, 12
 
     @property
+    def images_only(self) -> bool:
+        """Ensayo «Solo imágenes»: cada semana, fotos generales de cada parcela (sin estado
+        BBCH, sin foto de detalle): para ver cómo se desarrolla el ensayo."""
+        return (self.workspace or {}).get("kind") == "imagenes"
+
+    def setup_images_trial(self, treatments: list[str], reps: int = 1) -> int:
+        """Parcelas de un ensayo «Solo imágenes»: cada tratamiento (y repetición, si hay más de
+        una). Sin tratamientos: una sola parcela «General». Devuelve cuántas creó."""
+        names = [t.strip() for t in treatments if t and t.strip()] or ["General"]
+        reps = max(1, int(reps or 1))
+        n = 0
+        with self.batch():
+            for t in dict.fromkeys(names):
+                for r in range(1, reps + 1):
+                    self.add_variety(f"{t} R{r}" if reps > 1 else t)
+                    n += 1
+        return n
+
+    @property
     def is_trial(self) -> bool:
         """Ensayo de tratamientos × repeticiones (sus «variedades» son parcelas T1R1…)."""
         return (self.workspace or {}).get("kind") == "tratamientos" or bool(
