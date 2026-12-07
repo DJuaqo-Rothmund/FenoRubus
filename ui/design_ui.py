@@ -130,6 +130,11 @@ class DesignsHome(PlScreen):
         head.add_widget(txt)
         body.add_widget(head)
         body.add_widget(buttons([("+  Nuevo ensayo", self.new, "d")], height=52))
+        try:                                           # diseños incluidos (Nuevas variedades 2…)
+            from platform_utils import resource_path
+            store().add_bundled(resource_path("assets", "disenos"))
+        except Exception as exc:  # noqa: BLE001
+            print("diseños incluidos:", exc)
         designs = store().all()
         if designs:
             k = card()
@@ -168,9 +173,10 @@ class DesignsHome(PlScreen):
                                                     f"{sum(s['plants'] for s in st)} plantas") if x))
         row.bind(on_release=lambda *_: open_editor(d["uid"]))
         box.add_widget(row)
-        if d["rows"]:                                # miniatura: las hileras como franjas
-            longest = max(T.row_length(r, d["spacing"]) for r in d["rows"]) or 1
-            for r in d["rows"][:6]:
+        rows = [r for r in d["rows"] if r["items"]]   # miniatura: las hileras con tramos, como franjas
+        if rows:
+            longest = max(T.row_length(r, d["spacing"]) for r in rows) or 1
+            for r in rows[:6]:
                 line_ = MDBoxLayout(size_hint_y=None, height=dp(12), padding=(dp(16), 0, dp(16), 0))
                 frac = T.row_length(r, d["spacing"]) / longest
                 strip = RowStrip(design=d, row=r, size_hint_x=max(.05, frac))
@@ -179,6 +185,11 @@ class DesignsHome(PlScreen):
                 if frac < 1:
                     line_.add_widget(Widget(size_hint_x=1 - frac))
                 box.add_widget(line_)
+            if len(rows) > 6:
+                box.add_widget(lbl(f"   + {len(rows) - 6} hileras más", 11, False, theme.MUTED))
+        empty = len(d["rows"]) - len(rows)
+        if empty:
+            box.add_widget(lbl(f"   {empty} hilera(s) sin tramos todavía", 11, False, theme.MUTED))
         return box
 
     def new(self):

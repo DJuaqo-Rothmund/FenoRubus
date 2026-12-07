@@ -137,3 +137,17 @@ def test_orientation_and_flip():
     code, plants = [p for p in b["prims"] if p[0] == "text" and p[3] in ("A", "100")][:2]
     assert code[2] < plants[2]                                       # el código sigue arriba de las plantas
     assert T.normalize({"head": "X"})["head"] == "" and T.to_pdf(d).startswith(b"%PDF")
+
+
+def test_bundled_nv2_design(tmp_path):
+    """«Nuevas variedades 2» (La Esperanza 2) viene incluido: calza con el plano de referencia
+    y se agrega una sola vez (si se borra, no vuelve)."""
+    st = T.DesignStore(str(tmp_path / "d"))
+    assert st.add_bundled("assets/disenos") == 1 and st.add_bundled("assets/disenos") == 0
+    d = next(x for x in st.all() if x["name"] == "Nuevas variedades 2")
+    assert [T.row_stats(r, d["spacing"])["m"] for r in d["rows"]] == [189.95, 186.8, 182.6, 180.15]
+    assert T.mark_positions(d) == {"chicote": [[82.95], [83.3], [82.95], [86.45]],
+                                   "drain": [[130.9], [131.25], [130.55], [133.7]]}
+    assert [g["code"] for g in T.groups(d["rows"][0])] == ["ED", "CL", "B11", "B12"]
+    st.delete(d["uid"])
+    assert st.add_bundled("assets/disenos") == 0 and all(x["name"] != "Nuevas variedades 2" for x in st.all())

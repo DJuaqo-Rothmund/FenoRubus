@@ -1,0 +1,370 @@
+{
+ "uid": "e2a7b5c0d102",
+ "name": "Nuevas variedades 2",
+ "place": "La Esperanza 2",
+ "spacing": 0.35,
+ "rows": [
+  {
+   "name": "Hilera 1",
+   "items": [
+    {
+     "t": "gap",
+     "kind": "vacio",
+     "holes": 2
+    },
+    {
+     "t": "plot",
+     "code": "ED",
+     "rep": 0,
+     "holes": 36,
+     "plants": 36
+    },
+    {
+     "t": "gap",
+     "kind": "vacio",
+     "holes": 2
+    },
+    {
+     "t": "plot",
+     "code": "CL",
+     "rep": 0,
+     "holes": 149,
+     "plants": 144
+    },
+    {
+     "t": "gap",
+     "kind": "vacio",
+     "holes": 2
+    },
+    {
+     "t": "plot",
+     "code": "B11",
+     "rep": 0,
+     "holes": 46,
+     "plants": 46
+    },
+    {
+     "t": "gap",
+     "kind": "chicote",
+     "holes": 2
+    },
+    {
+     "t": "plot",
+     "code": "B11",
+     "rep": 0,
+     "holes": 99,
+     "plants": 98
+    },
+    {
+     "t": "gap",
+     "kind": "vacio",
+     "holes": 2
+    },
+    {
+     "t": "plot",
+     "code": "B12",
+     "rep": 0,
+     "holes": 34,
+     "plants": 34
+    },
+    {
+     "t": "drain",
+     "m": 2.0,
+     "small": false
+    },
+    {
+     "t": "plot",
+     "code": "B12",
+     "rep": 0,
+     "holes": 110,
+     "plants": 110
+    },
+    {
+     "t": "gap",
+     "kind": "libre",
+     "holes": 53
+    }
+   ]
+  },
+  {
+   "name": "Hilera 2",
+   "items": [
+    {
+     "t": "gap",
+     "kind": "vacio",
+     "holes": 2
+    },
+    {
+     "t": "plot",
+     "code": "VR",
+     "rep": 0,
+     "holes": 189,
+     "plants": 185
+    },
+    {
+     "t": "gap",
+     "kind": "vacio",
+     "holes": 2
+    },
+    {
+     "t": "plot",
+     "code": "CT",
+     "rep": 0,
+     "holes": 45,
+     "plants": 45
+    },
+    {
+     "t": "gap",
+     "kind": "chicote",
+     "holes": 2
+    },
+    {
+     "t": "plot",
+     "code": "CT",
+     "rep": 0,
+     "holes": 99,
+     "plants": 98
+    },
+    {
+     "t": "gap",
+     "kind": "vacio",
+     "holes": 2
+    },
+    {
+     "t": "plot",
+     "code": "MG",
+     "rep": 0,
+     "holes": 34,
+     "plants": 34
+    },
+    {
+     "t": "drain",
+     "m": 2.0,
+     "small": false
+    },
+    {
+     "t": "plot",
+     "code": "MG",
+     "rep": 0,
+     "holes": 83,
+     "plants": 83
+    },
+    {
+     "t": "gap",
+     "kind": "libre",
+     "holes": 70
+    }
+   ]
+  },
+  {
+   "name": "Hilera 3",
+   "items": [
+    {
+     "t": "gap",
+     "kind": "vacio",
+     "holes": 2
+    },
+    {
+     "t": "plot",
+     "code": "B11",
+     "rep": 1,
+     "holes": 148,
+     "plants": 144
+    },
+    {
+     "t": "gap",
+     "kind": "vacio",
+     "holes": 2
+    },
+    {
+     "t": "plot",
+     "code": "B12",
+     "rep": 1,
+     "holes": 85,
+     "plants": 85
+    },
+    {
+     "t": "gap",
+     "kind": "chicote",
+     "holes": 2
+    },
+    {
+     "t": "plot",
+     "code": "B12",
+     "rep": 1,
+     "holes": 60,
+     "plants": 58
+    },
+    {
+     "t": "gap",
+     "kind": "vacio",
+     "holes": 2
+    },
+    {
+     "t": "plot",
+     "code": "ED",
+     "rep": 1,
+     "holes": 34,
+     "plants": 34
+    },
+    {
+     "t": "gap",
+     "kind": "vacio",
+     "holes": 2
+    },
+    {
+     "t": "plot",
+     "code": "CL",
+     "rep": 1,
+     "holes": 36,
+     "plants": 36
+    },
+    {
+     "t": "drain",
+     "m": 2.0,
+     "small": false
+    },
+    {
+     "t": "plot",
+     "code": "CL",
+     "rep": 1,
+     "holes": 106,
+     "plants": 106
+    },
+    {
+     "t": "gap",
+     "kind": "libre",
+     "holes": 37
+    }
+   ]
+  },
+  {
+   "name": "Hilera 4",
+   "items": [
+    {
+     "t": "gap",
+     "kind": "vacio",
+     "holes": 2
+    },
+    {
+     "t": "plot",
+     "code": "MG",
+     "rep": 1,
+     "holes": 136,
+     "plants": 132
+    },
+    {
+     "t": "gap",
+     "kind": "vacio",
+     "holes": 2
+    },
+    {
+     "t": "plot",
+     "code": "VR",
+     "rep": 1,
+     "holes": 107,
+     "plants": 107
+    },
+    {
+     "t": "gap",
+     "kind": "chicote",
+     "holes": 2
+    },
+    {
+     "t": "plot",
+     "code": "VR",
+     "rep": 1,
+     "holes": 91,
+     "plants": 90
+    },
+    {
+     "t": "gap",
+     "kind": "vacio",
+     "holes": 2
+    },
+    {
+     "t": "plot",
+     "code": "CT",
+     "rep": 1,
+     "holes": 40,
+     "plants": 40
+    },
+    {
+     "t": "drain",
+     "m": 2.0,
+     "small": false
+    },
+    {
+     "t": "plot",
+     "code": "CT",
+     "rep": 1,
+     "holes": 104,
+     "plants": 104
+    },
+    {
+     "t": "gap",
+     "kind": "libre",
+     "holes": 23
+    }
+   ]
+  }
+ ],
+ "color_by": "trat",
+ "notes": "",
+ "term": "var",
+ "unit": "plantas",
+ "per_polin": 13,
+ "head": "",
+ "flip": false,
+ "treatments": [
+  {
+   "code": "ED",
+   "name": "Santa Eduvina",
+   "color": "#2E9E7A"
+  },
+  {
+   "code": "CL",
+   "name": "Santa Clara",
+   "color": "#C0563B"
+  },
+  {
+   "code": "B12",
+   "name": "SDNB12",
+   "color": "#D08A2E"
+  },
+  {
+   "code": "MG",
+   "name": "Majestic",
+   "color": "#5B6FB8"
+  },
+  {
+   "code": "CT",
+   "name": "Santa Catalina",
+   "color": "#C0457A"
+  },
+  {
+   "code": "B11",
+   "name": "SDNB11",
+   "color": "#6E9A3A"
+  },
+  {
+   "code": "VR",
+   "name": "VR68",
+   "color": "#4E7894"
+  }
+ ],
+ "reps": [
+  {
+   "name": "Rep. I",
+   "style": "solid",
+   "color": "#2E9E7A"
+  },
+  {
+   "name": "Rep. II",
+   "style": "dashed",
+   "color": "#C0563B"
+  }
+ ],
+ "from": "asset:NV2",
+ "updated": "2026-12-07T00:00:00.000"
+}

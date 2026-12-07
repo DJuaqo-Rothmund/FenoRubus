@@ -49,8 +49,19 @@ DRAIN_FILL, DRAIN_LINE = "#B6D5F2", "#4F86C6"
 
 
 # ------------------------------------------------------------------ modelo
+_last_ts = [""]
+
+
 def now() -> str:
-    return _dt.datetime.now().isoformat(timespec="milliseconds")
+    """Hora de la última edición; siempre avanza (dos guardados en el mismo milisegundo no
+    quedan iguales: si no, la sincronización no sabría cuál es el más reciente)."""
+    t = _dt.datetime.now()
+    ts = t.isoformat(timespec="milliseconds")
+    while ts <= _last_ts[0]:
+        t += _dt.timedelta(milliseconds=1)
+        ts = t.isoformat(timespec="milliseconds")
+    _last_ts[0] = ts
+    return ts
 
 
 def new_design(name: str = "Ensayo nuevo", place: str = "", spacing: float = 0.35, rows: int = 2) -> dict:
@@ -203,12 +214,13 @@ def positions(row: dict, spacing: float) -> list[tuple[float, float]]:
 
 
 def mark_positions(d: dict) -> dict[str, list[list[float]]]:
-    """Metros desde la cabecera (al centro) de chicotes y drenajes, por hilera."""
+    """Metros desde la cabecera hasta donde EMPIEZA cada chicote y drenaje, por hilera (como se
+    mide en terreno)."""
     out = {"chicote": [], "drain": []}
     for row in d["rows"]:
         pos = positions(row, d["spacing"])
-        ch = [round((a + b) / 2, 2) for it, (a, b) in zip(row["items"], pos) if it["t"] == "gap" and it["kind"] == "chicote"]
-        dr = [round((a + b) / 2, 2) for it, (a, b) in zip(row["items"], pos) if it["t"] == "drain"]
+        ch = [round(a, 2) for it, (a, b) in zip(row["items"], pos) if it["t"] == "gap" and it["kind"] == "chicote"]
+        dr = [round(a, 2) for it, (a, b) in zip(row["items"], pos) if it["t"] == "drain"]
         out["chicote"].append(ch)
         out["drain"].append(dr)
     return out
@@ -891,6 +903,28 @@ class DesignStore:
             json.dump(d, f, ensure_ascii=False)
         os.replace(tmp, self._path(d["uid"]))
         return d
+
+    def add_bundled(self, folder: str) -> int:
+        """Diseños incluidos con la app (assets/disenos/*.json): se agregan una vez. Si el
+        usuario lo borró después (queda la marca de borrado), no vuelve."""
+        import os
+        n = 0
+        if not os.path.isdir(folder):
+            return 0
+        for name in sorted(os.listdir(folder)):
+            if not name.endswith(".json"):
+                continue
+            try:
+                with open(os.path.join(folder, name), encoding="utf-8") as f:
+                    d = json.load(f)
+            except (OSError, ValueError):
+                continue
+            if not d.get("uid") or os.path.exists(self._path(d["uid"])):
+                continue
+            d["dirty"] = True                        # sube a Drive (y llega a la web) al sincronizar
+            self.save(normalize(d), touch=False)
+            n += 1
+        return n
 
     def delete(self, uid: str) -> None:
         self.save({"uid": uid, "deleted": True})
