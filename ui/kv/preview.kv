@@ -155,6 +155,48 @@
         bold: True
         color: root.fg
 
+<TimelineBanner@ButtonBehavior+MDBoxLayout>:
+    # Línea de tiempo: curva con fotos y time-lapse (panel aparte).
+    size_hint_y: None
+    height: dp(58)
+    padding: dp(14), dp(8)
+    spacing: dp(12)
+    canvas.before:
+        Color:
+            rgba: c("#1F3B2D", .92 if self.state == "normal" else 1)
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [dp(18)]
+        Color:
+            rgba: c("#F2C14E", .9)
+        Line:
+            points: [self.right - dp(110), self.y + dp(14), self.right - dp(80), self.y + dp(20), self.right - dp(55), self.y + dp(34), self.right - dp(24), self.y + dp(42)]
+            width: dp(1.6)
+    MDIcon:
+        icon: "chart-timeline-variant-shimmer"
+        theme_text_color: "Custom"
+        text_color: 1, 1, 1, 1
+        size_hint_x: None
+        width: dp(28)
+        pos_hint: {"center_y": .5}
+    MDBoxLayout:
+        orientation: "vertical"
+        adaptive_height: True
+        pos_hint: {"center_y": .5}
+        MDLabel:
+            text: "[b]Línea de tiempo[/b]"
+            markup: True
+            adaptive_height: True
+            theme_text_color: "Custom"
+            text_color: 1, 1, 1, 1
+        MDLabel:
+            text: "Curva con fotos · time-lapse con días grado"
+            font_style: "Caption"
+            adaptive_height: True
+            theme_text_color: "Custom"
+            text_color: c("#CFE3D6")
+
 <PreviewTab>:
     md_bg_color: 0, 0, 0, 0
     MDScrollView:
@@ -200,6 +242,8 @@
                         text: "Días grado"
                         selected: root.kind == "gdd"
                         on_release: root.set_kind("gdd")
+                TimelineBanner:
+                    on_release: app.open_season_timeline()
                 MDBoxLayout:
                     id: params
                     orientation: "vertical"

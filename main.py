@@ -714,6 +714,11 @@ class FenoRubusApp(MDApp):
         from ui.heatmap import HeatmapScreen
         return self._screen(HeatmapScreen, "heatmap")
 
+    def open_season_timeline(self):
+        """Panel «Línea de tiempo» (desde «Vista previa»): curva con fotos y time-lapse."""
+        from ui import timeline_ui
+        timeline_ui.open_hub()
+
     def open_heatmap(self):
         """Mapa de calor de dónde se tomaron las fotos (desde «Vista previa»)."""
         self.heatmap
