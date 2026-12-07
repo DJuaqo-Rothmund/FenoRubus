@@ -324,6 +324,12 @@ class DesignEditor(PlScreen):
         items = [(r["name"].replace("Hilera ", "H"), lambda i=i: self.pick_row(i), i == self.row_i, None, GREEN)
                  for i, r in enumerate(d["rows"])]
         items.append(("+ Hilera", self.add_row, False, 92, ACCENT))
+        # cabecera: a la vista, un toque (también en el lápiz)
+        hk = MDBoxLayout(size_hint_y=None, height=dp(36), spacing=dp(6))
+        hk.add_widget(lbl("[b]Cabecera al[/b]", 13, False, GREEN, size_hint_x=None, width=dp(92)))
+        hk.add_widget(pills_row([(n, lambda h=h: self.set_head(h), d["head"] == h, 70, GREEN)
+                                 for h, n in (("N", "Norte"), ("S", "Sur"), ("E", "Este"), ("O", "Oeste"))], 34))
+        body.add_widget(hk)
         body.add_widget(pills_row(items, 38))
         if not d["rows"]:
             body.add_widget(Factory.Muted(text="Agregue la primera hilera."))
@@ -344,6 +350,8 @@ class DesignEditor(PlScreen):
         strip = RowStrip(design=d, row=row, size_hint_y=None, height=dp(34),
                          selected=[self.sel] if self.sel >= 0 else [])
         k.add_widget(strip)
+        k.add_widget(buttons([("‹ Mover", lambda: self.move_row(-1), "g"), ("Mover a…", self.move_row_to, "g"),
+                              ("Mover ›", lambda: self.move_row(1), "g")], height=38))
         k.add_widget(buttons([("Renombrar", self.rename_row, "g"), ("Duplicar", self.dup_row, "g"),
                               ("Eliminar", self.del_row, "g")], height=38))
         body.add_widget(k)
@@ -396,6 +404,37 @@ class DesignEditor(PlScreen):
     def pick_row(self, i):
         self.row_i, self.sel = i, -1
         self.refresh()
+
+    def set_head(self, h):
+        """Hacia dónde queda la cabecera (un toque de nuevo la quita)."""
+        self.d["head"] = "" if self.d["head"] == h else h
+        self.save()
+
+    def move_row(self, step):
+        """La hilera elegida cambia de lugar (izquierda / derecha en el plano)."""
+        rows, i = self.d["rows"], self.row_i
+        j = i + step
+        if not rows or not 0 <= j < len(rows):
+            return
+        rows[i], rows[j] = rows[j], rows[i]
+        self.row_i = j
+        self.save()
+
+    def move_row_to(self):
+        from ui.common import pick_dialog
+        rows, i = self.d["rows"], self.row_i
+        if len(rows) < 2:
+            return
+
+        def go(j):
+            r = rows.pop(i)
+            rows.insert(j, r)
+            self.row_i = j
+            self.save()
+        opts = [(f"{n + 1}.º lugar" + (" (primera)" if n == 0 else " (última)" if n == len(rows) - 1 else ""),
+                 f"Donde está «{rows[n]['name']}»" if n != i else "Donde está ahora", lambda n=n: go(n))
+                for n in range(len(rows)) if n != i]
+        pick_dialog(f"Mover «{rows[i]['name']}» a…", opts)
 
     def add_row(self):
         n = len(self.d["rows"]) + 1

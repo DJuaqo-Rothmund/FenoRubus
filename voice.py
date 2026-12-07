@@ -298,6 +298,66 @@ class Store:
         return [i for i in self.all() if i["measure"] == measure and i["week"] == week]
 
 
+# ------------------------------------------------------------------ dictado en vivo (teléfono)
+class Live:
+    """Reconocimiento de voz del propio teléfono (LiveDictation.java): el texto aparece mientras
+    se habla, sin subir el audio a una IA; sin internet si el teléfono tiene el español
+    descargado. Se consulta con poll() (texto ya fijo, lo que está oyendo, nivel, estado)."""
+
+    def __init__(self, language: str = "es-CL"):
+        self.language = language
+        self._cls = self._act = None
+        if IS_ANDROID:
+            from jnius import autoclass
+            self._cls = autoclass("org.rubus.fenorubus.LiveDictation")
+            self._act = autoclass("org.kivy.android.PythonActivity").mActivity
+
+    @staticmethod
+    def available() -> bool:
+        if not IS_ANDROID:
+            return False
+        try:
+            from jnius import autoclass
+            return bool(autoclass("org.rubus.fenorubus.LiveDictation").available(
+                autoclass("org.kivy.android.PythonActivity").mActivity))
+        except Exception:  # noqa: BLE001 (APK sin la clase Java: queda el modo grabar)
+            return False
+
+    def start(self, reset: bool = True) -> None:
+        self._cls.start(self._act, self.language, reset)
+
+    def pause(self) -> None:
+        self._cls.pause()
+
+    def stop(self) -> str:
+        self._cls.stop()
+        return normalize_live(self._cls.getText())
+
+    def poll(self) -> dict:
+        c = self._cls
+        return {"text": c.getText(), "partial": c.getPartial(), "level": float(c.getLevel()),
+                "state": c.getState(), "error": c.getError(), "offline": bool(c.isOnDevice())}
+
+
+_WORDNUM = {"cero": "0", "uno": "1", "una": "1", "un": "1", "dos": "2", "tres": "3", "cuatro": "4", "cinco": "5",
+            "seis": "6", "siete": "7", "ocho": "8", "nueve": "9", "diez": "10"}
+
+
+def normalize_live(text: str) -> str:
+    """Lo que entrega el reconocedor del teléfono, listo para la planilla: «te 3 erre 2» o
+    «T 3 R 2» -> T3R2; «12.5» -> 12,5 (coma decimal); «coma» entre números -> coma."""
+    t = " ".join((text or "").split())
+    num = r"(\d+|" + "|".join(_WORDNUM) + r")"
+
+    def code(m):
+        a, b = m.group(2).lower(), m.group(4).lower()
+        return f"T{_WORDNUM.get(a, a)}R{_WORDNUM.get(b, b)}"
+    t = re.sub(r"\b(t|te)\s*" + num + r"\s*(r|erre|ere)\s*" + num + r"\b", code, t, flags=re.I)
+    t = re.sub(r"(\d+)\s+coma\s+(\d+)", r"\1,\2", t, flags=re.I)
+    t = re.sub(r"(?<=\d)\.(?=\d)", ",", t)
+    return t
+
+
 # ------------------------------------------------------------------ IA (Gemini)
 TRANSCRIBE_PROMPT = (
     "Transcribe en español este audio: es una persona dictando datos de un ensayo agrícola en terreno "

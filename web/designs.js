@@ -232,7 +232,23 @@ function renderEditor() {
     const b = document.createElement("button");
     b.className = "chip" + (i === rowI ? " on" : "");
     b.textContent = r.name;
+    b.title = "Arrastre para cambiarla de lugar";
     b.onclick = () => { rowI = i; renderEditor(); };
+    // Arrastrar una hilera y soltarla sobre otra: queda en ese lugar.
+    b.draggable = true;
+    b.ondragstart = (e) => { e.dataTransfer.setData("text/plain", String(i)); b.classList.add("drag"); };
+    b.ondragend = () => b.classList.remove("drag");
+    b.ondragover = (e) => { e.preventDefault(); b.classList.add("over"); };
+    b.ondragleave = () => b.classList.remove("over");
+    b.ondrop = (e) => {
+      e.preventDefault();
+      const from = parseInt(e.dataTransfer.getData("text/plain"));
+      if (Number.isNaN(from) || from === i) return;
+      const [r2] = d.rows.splice(from, 1);
+      d.rows.splice(i, 0, r2);
+      rowI = i;
+      changed();
+    };
     tabs.appendChild(b);
   });
   const add = document.createElement("button");
@@ -438,6 +454,14 @@ export function init() {
   };
   $("dsaddrep").onclick = () => { cur.reps.push({}); normalize(cur); changed(); };
   $("dsrowname").onchange = (e) => { cur.rows[rowI].name = e.target.value.trim() || cur.rows[rowI].name; changed(); };
+  const moveRow = (step) => {
+    const j = rowI + step;
+    if (j < 0 || j >= cur.rows.length) return;
+    [cur.rows[rowI], cur.rows[j]] = [cur.rows[j], cur.rows[rowI]];
+    rowI = j; changed();
+  };
+  $("dsrowleft").onclick = () => moveRow(-1);
+  $("dsrowright").onclick = () => moveRow(1);
   $("dsrowdup").onclick = () => {
     const r = JSON.parse(JSON.stringify(cur.rows[rowI])); r.name = `Hilera ${cur.rows.length + 1}`;
     cur.rows.splice(rowI + 1, 0, r); rowI++; changed();

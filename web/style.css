@@ -771,3 +771,4 @@ main#designs { max-width: 1500px; }
 .dslegend .lbody i { width: 22px; height: 14px; border-radius: 4px; flex: none; box-sizing: border-box; }
 .dslegend .lbody em { color: #7D8272; font-style: normal; margin-left: auto; }
 .dsitem .holes { width: 70px; }
+.dschips .chip.drag { opacity: .45; } .dschips .chip.over { outline: 2px dashed #2E7D5B; outline-offset: 2px; }

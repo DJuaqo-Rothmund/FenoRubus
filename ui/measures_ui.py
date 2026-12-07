@@ -871,10 +871,60 @@ class MeasureScreen(MDScreen):
         return self.measure.get("uid") or str(self.measure["id"])
 
     def dictate(self):
+        """Dictar: EN VIVO con la voz del teléfono (el texto aparece al hablar, sin esperar a la
+        IA) o grabar el audio para que lo transcriba la IA. Se recuerda la última elección."""
+        import voice
+        from platform_utils import global_get, global_set
+        a = app()
+        self.commit_cells()
+        if voice.Live.available():
+            def live():
+                global_set("dictation_mode", "live")
+                self.dictate_live()
+
+            def rec():
+                global_set("dictation_mode", "audio")
+                self.dictate_audio()
+            last = global_get("dictation_mode", "live")
+            items = [("En vivo (recomendado)", "Ve el texto mientras habla · al instante, sin esperar a la IA"
+                      " · sin internet si el teléfono tiene el español descargado", live),
+                     ("Grabar audio", "Lo transcribe la IA (Gemini) después · queda el audio para escucharlo", rec)]
+            pick_dialog("Dictar datos", items if last == "live" else items[::-1])
+            return
+        self.dictate_audio()
+
+    def dictate_live(self):
+        import voice
+        a = app()
+
+        def start(ok):
+            if not ok:
+                a.toast("Sin permiso para el micrófono: actívelo en los ajustes del teléfono.")
+                return
+            from ui.dictation_ui import LivePanel
+            try:
+                LivePanel(self.measure["name"], self._live_done).start()
+            except Exception as exc:  # noqa: BLE001
+                a.toast(f"No se pudo iniciar el dictado en vivo: {exc}")
+        Clock.schedule_once(lambda *_: voice.ask_mic(lambda ok: Clock.schedule_once(lambda *_: start(ok))), 0)
+
+    def _live_done(self, text, secs):
+        a = app()
+        if not (text or "").strip():
+            a.toast("No se escuchó nada. Pruebe de nuevo, más cerca del teléfono.")
+            return
+        rec = self.dictations.add(self._mkey(), self.week["start_date"][:10], "", secs)
+        fields = {"status": "done", "text": text, "used": [], "live": True}
+        rec.update(fields)
+        self.dictations.update(rec["id"], **fields)
+        self._dict_rec = rec
+        self.refresh()
+        a.toast("Dictado listo: toque un número y luego su celda, o «Ordenar con IA».")
+
+    def dictate_audio(self):
         """Grabar: barra abajo con pausa, terminar, descartar y «modo bolsillo»."""
         import voice
         a = app()
-        self.commit_cells()
         if not voice.can_record():
             a.toast("Grabar audio funciona en el teléfono (en la web: suba un archivo de audio).")
             return

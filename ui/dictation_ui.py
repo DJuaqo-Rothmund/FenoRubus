@@ -241,6 +241,116 @@ class RecordPanel(ModalView):
         confirm("Descartar grabación", "Se borra lo grabado.", [("Descartar", go)])
 
 
+class LivePanel(ModalView):
+    """Dictado EN VIVO (abajo): el reconocimiento de voz del teléfono escribe mientras se habla;
+    gris = lo que está oyendo, blanco = ya fijo. on_done(texto, segundos) al terminar."""
+
+    def __init__(self, title: str, on_done, live=None, **kw):
+        super().__init__(size_hint=(1, None), height=dp(330), pos_hint={"y": 0}, auto_dismiss=False,
+                         background_color=(0, 0, 0, 0), overlay_color=(0, 0, 0, .25), **kw)
+        self.on_done, self.live = on_done, live or voice.Live()
+        self.t0, self.paused = 0.0, False
+        box = BoxLayout(orientation="vertical", padding=(dp(18), dp(14), dp(18), dp(12)), spacing=dp(6))
+        box.bind(pos=self._bg, size=self._bg)
+        self.box = box
+        top = BoxLayout(size_hint_y=None, height=dp(26), spacing=dp(10))
+        self.state_lb = Label(text="Preparando el micrófono…", bold=True, font_size=sp(14.5), halign="left",
+                              valign="middle", color=(1, 1, 1, 1), markup=True)
+        self.state_lb.bind(size=lambda w, s: setattr(w, "text_size", s))
+        top.add_widget(self.state_lb)
+        top.add_widget(Label(text=title, font_size=sp(11), color=(1, 1, 1, .6), halign="right", valign="middle",
+                             shorten=True, text_size=(dp(140), None), size_hint_x=None, width=dp(140)))
+        box.add_widget(top)
+        from kivy.uix.scrollview import ScrollView
+        self.sv = ScrollView(do_scroll_x=False, bar_width=dp(3))
+        self.txt = Label(text="", markup=True, font_size=sp(17), color=(1, 1, 1, 1), halign="left", valign="top",
+                         size_hint_y=None, padding=(dp(4), dp(4)))
+        self.txt.bind(width=lambda w, v: setattr(w, "text_size", (v, None)),
+                      texture_size=lambda w, t: setattr(w, "height", max(t[1], self.sv.height)))
+        self.sv.add_widget(self.txt)
+        self.sv.bind(height=lambda w, h: setattr(self.txt, "height", max(self.txt.texture_size[1], h)))
+        box.add_widget(self.sv)
+        self.wave = Wave()
+        self.wave.height = dp(34)
+        box.add_widget(self.wave)
+        row = BoxLayout(size_hint_y=None, height=dp(66), spacing=dp(18))
+        row.add_widget(Widget())
+        self.pause_b = RoundBtn("pause", "#333338")
+        self.pause_b.bind(on_release=lambda *_: self.toggle_pause())
+        ok_b = RoundBtn("check", "#2F9E5B", size=64)
+        ok_b.bind(on_release=lambda *_: self.finish())
+        cancel_b = RoundBtn("close", "#333338")
+        cancel_b.bind(on_release=lambda *_: self.discard())
+        for b in (self.pause_b, ok_b, cancel_b):
+            row.add_widget(b)
+        row.add_widget(Widget())
+        box.add_widget(row)
+        tip = Label(text="Hable claro y con pausas: «T cero R uno · largo doce coma cinco · cañas ocho…». "
+                         "Los números quedan como pastillas para ponerlos en la planilla.",
+                    font_size=sp(10.5), color=(1, 1, 1, .55), halign="center", valign="top", size_hint_y=None)
+        tip.bind(width=lambda w, v: setattr(w, "text_size", (v, None)),
+                 texture_size=lambda w, t: setattr(w, "height", t[1]))
+        box.add_widget(tip)
+        self.add_widget(box)
+
+    def _bg(self, *_):
+        b = self.box
+        b.canvas.before.clear()
+        with b.canvas.before:
+            Color(*c("#1B1B1F"))
+            RoundedRectangle(pos=(b.x + dp(10), b.y + dp(8)), size=(b.width - dp(20), b.height - dp(8)),
+                             radius=[dp(26)])
+
+    def start(self):
+        self.live.start(reset=True)
+        self.t0 = time.time()
+        self.open()
+        self._ev = Clock.schedule_interval(self._tick, .15)
+
+    def _tick(self, *_):
+        p = self.live.poll()
+        fixed, part = voice.normalize_live(p["text"]), voice.normalize_live(p["partial"])
+        from kivy.utils import escape_markup
+        self.txt.text = (escape_markup(fixed) + (" " if fixed and part else "")
+                         + (f"[color=#9C9CA6]{escape_markup(part)}[/color]" if part else "")) or \
+            "[color=#77777F]Hable: el texto aparece aquí mientras dicta…[/color]"
+        self.sv.scroll_y = 0
+        self.wave.push(0 if self.paused else p["level"])
+        st = p["state"]
+        if st == "error":
+            self.state_lb.text = f"[color=#FF8A80]No se puede escuchar: {escape_markup(p['error'])}[/color]"
+        elif self.paused:
+            self.state_lb.text = "En pausa"
+        else:
+            where = "sin internet" if p["offline"] else "voz del teléfono"
+            self.state_lb.text = (f"[color=#7CE3A6][font=Icons]{_glyph('circle')}[/font][/color] Escuchando · {fmt_time(time.time() - self.t0)} · {where}"
+                                  if st == "listening" else "Preparando el micrófono…")
+
+    def toggle_pause(self):
+        if self.paused:
+            self.live.start(reset=False)
+            self.pause_b.set_icon("pause")
+        else:
+            self.live.pause()
+            self.pause_b.set_icon("play")
+        self.paused = not self.paused
+
+    def finish(self):
+        self._ev.cancel()
+        text = self.live.stop()
+        self.dismiss()
+        self.on_done(text, time.time() - self.t0)
+
+    def discard(self):
+        from ui.common import confirm
+
+        def go():
+            self._ev.cancel()
+            self.live.stop()
+            self.dismiss()
+        confirm("Descartar dictado", "Se borra lo dictado.", [("Descartar", go)])
+
+
 class NumChip(ButtonBehavior, Label):
     """Número de la transcripción: tocar = elegirlo (luego tocar la celda)."""
 
@@ -315,7 +425,14 @@ class DictationCard(GlassCard):
                      color=(1, 1, 1, .75), halign="right", valign="middle", size_hint_x=None, width=dp(150))
         more.bind(size=lambda w, s: setattr(w, "text_size", s))
         pl.add_widget(more)
-        self.add_widget(pl)
+        if rec.get("path"):
+            self.add_widget(pl)
+        else:                                       # dictado en vivo: sin audio que escuchar
+            hdr = Label(text=("Dictado en vivo" + (f" · {n_total} dictados esta semana" if n_total > 1 else "")),
+                        bold=True, font_size=sp(12.5), color=c("#2F6B4F"), halign="left", size_hint_y=None,
+                        height=dp(22))
+            hdr.bind(width=lambda w, v: setattr(w, "text_size", (v, None)))
+            self.add_widget(hdr)
         self.status = Label(text="", font_size=sp(11.5), color=c(theme.MUTED), halign="left", size_hint_y=None)
         self.status.bind(width=lambda w, v: setattr(w, "text_size", (v, None)),
                          texture_size=lambda w, t: setattr(w, "height", t[1]))
@@ -453,7 +570,8 @@ class DictationCard(GlassCard):
                 self._ai_btn("Ordenar con IA", lambda: self.screen.arrange(rec), "auto-fix", main=True)
         self._btn("Dictar más", self.screen.dictate)
         self._btn("Otros dictados", self.screen.pick_dictation)
-        self._btn("Borrar audio", lambda: self.screen.delete_dictation(self.rec), danger=True)
+        self._btn("Borrar audio" if rec.get("path") else "Borrar dictado",
+                  lambda: self.screen.delete_dictation(self.rec), danger=True)
         self._btn("Cerrar", self.screen.close_dictation)
 
     def mark_used(self, idx: int):
