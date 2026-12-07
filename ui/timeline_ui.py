@@ -228,7 +228,14 @@ class TimelineHub(PlScreen):
         body = self.clear()
         ws = a.workspace or {}
         season = ph.season_title(a.season) if hasattr(ph, "season_title") else f"Temporada {a.season}"
-        body.add_widget(lbl(f"{ws.get('name', '')} · {season}", 12.5, False, theme.MUTED))
+        head = MDBoxLayout(size_hint_y=None, height=dp(84), spacing=dp(12))
+        head.add_widget(Image(source=theme.START_TIMELINE, size_hint=(None, None), size=(dp(80), dp(80)),
+                              pos_hint={"center_y": .5}))
+        txt = MDBoxLayout(orientation="vertical", adaptive_height=True, pos_hint={"center_y": .5})
+        txt.add_widget(lbl("Línea de tiempo", 21, True, GREEN))
+        txt.add_widget(lbl(f"{ws.get('name', '')} · {season}", 12.5, False, theme.MUTED))
+        head.add_widget(txt)
+        body.add_widget(head)
         kp = MDBoxLayout(size_hint_y=None, height=dp(74), spacing=dp(8))
         last = max((f["week"] for u in res["units"] for f in u["frames"]), default=None)
         for big, small in ((fmt_n(res["total"]) if res["has_gdd"] else "–", "°C·día"),

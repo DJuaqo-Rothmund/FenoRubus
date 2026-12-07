@@ -173,13 +173,23 @@
         Line:
             points: [self.right - dp(110), self.y + dp(14), self.right - dp(80), self.y + dp(20), self.right - dp(55), self.y + dp(34), self.right - dp(24), self.y + dp(42)]
             width: dp(1.6)
-    MDIcon:
-        icon: "chart-timeline-variant-shimmer"
-        theme_text_color: "Custom"
-        text_color: 1, 1, 1, 1
-        size_hint_x: None
-        width: dp(28)
+    Widget:
+        # el ícono de la Línea de tiempo sobre un círculo claro (el dibujo es de tinta)
+        size_hint: None, None
+        size: dp(44), dp(44)
         pos_hint: {"center_y": .5}
+        canvas:
+            Color:
+                rgba: 1, 1, 1, .95
+            Ellipse:
+                pos: self.pos
+                size: self.size
+            Color:
+                rgba: 1, 1, 1, 1
+            Rectangle:
+                source: theme.START_TIMELINE
+                pos: self.x + dp(4), self.y + dp(4)
+                size: self.width - dp(8), self.height - dp(8)
     MDBoxLayout:
         orientation: "vertical"
         adaptive_height: True
