@@ -317,12 +317,12 @@ function addItem(kind) {
     if (!d.treatments.length) { alert(`Primero agregue ${d.term === "var" ? "una variedad" : "un tratamiento"} (arriba).`); return; }
     const last = [...row.items].reverse().find((x) => x.t === "plot");
     const h = toHoles(d, prompt(usePol(d) ? `¿Cuántos polines tiene la parcela? (1 polín = ${d.per_polin} plantas)` : "¿Cuántos hoyos tiene la parcela?",
-      last ? fromHoles(d, last.holes) : ""));
+      last ? fromHoles(d, last.holes) : (usePol(d) ? "1" : "")));
     if (!h) return;
     row.items.push({ t: "plot", code: last?.code || d.treatments[0].code, rep: last?.rep || 0, holes: h, plants: h });
   } else if (kind === "drain") row.items.push({ t: "drain", m: 2, small: false });
   else row.items.push({ t: "gap", kind: ["chicote", "borde", "sinplanta"].includes(kind) ? kind : "vacio",
-    holes: usePol(d) && ["borde", "sinplanta"].includes(kind) ? d.per_polin : 2 });
+    holes: usePol(d) ? d.per_polin : 2 });                  // en polines: 1 polín (se cambia después)
   changed();
 }
 

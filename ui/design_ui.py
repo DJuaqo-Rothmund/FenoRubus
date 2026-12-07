@@ -482,12 +482,13 @@ class DesignEditor(PlScreen):
             last = next((x for x in reversed(row["items"]) if x["t"] == "plot"), None)
             if kind == "plot":
                 it = {"t": "plot", "code": (last or {}).get("code") or (d["treatments"][0]["code"] if d["treatments"] else ""),
-                      "rep": (last or {}).get("rep", 0), "holes": "", "plants": ""}
+                      "rep": (last or {}).get("rep", 0),
+                      "holes": d["per_polin"] if d["unit"] == "polines" else "", "plants": ""}   # 1 polín
             elif kind == "drain":
                 it = {"t": "drain", "m": 2.0, "small": False}
             else:
                 it = {"t": "gap", "kind": kind if kind in ("chicote", "borde", "sinplanta") else "vacio",
-                      "holes": d["per_polin"] if d["unit"] == "polines" and kind in ("borde", "sinplanta") else 2}
+                      "holes": d["per_polin"] if d["unit"] == "polines" else 2}      # en polines: 1 polín
         self.sel = idx if idx is not None else -1
         box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(8))
         state = dict(it)
