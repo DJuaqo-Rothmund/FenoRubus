@@ -18,6 +18,10 @@ Tramos de una hilera, desde la cabecera:
         que no son de ningún tratamiento (bordes)
 
 En «polines» (unit) los largos se anotan en polines: holes = polines × per_polin (13).
+
+Orientación: "head" = hacia dónde queda la cabecera (N, S, E, O). Las hileras van de oeste a este
+(o de sur a norte) de izquierda a derecha. "flip" = verlo entrando por el pie: el plano gira 180°
+(la cabecera abajo y las hileras al revés), con los textos derechos.
     {"t": "drain", "m": 2.0, "small": false}                            drenaje (en metros)
 
 Una parcela cortada por un drenaje o un chicote se dibuja como UN solo cuadro con «46 + 98».
@@ -37,6 +41,8 @@ GAP_NAMES = {"vacio": "Vacío", "libre": "Libre", "sinplanta": "Sin planta", "bo
 BORDE, BORDE_LINE = "#E6E9DF", "#8E9A82"     # plantas que no son del estudio
 TERMS = {"trat": ("Tratamiento", "Tratamientos"), "var": ("Variedad", "Variedades")}
 UNITS = ("plantas", "polines")
+HEADS = {"N": "Norte", "S": "Sur", "E": "Este", "O": "Oeste"}
+OPPOSITE = {"N": "S", "S": "N", "E": "O", "O": "E"}
 PER_POLIN = 13          # plantas entre dos polines (aprox.)
 INK, MUTED, GAP_FILL, GAP_LINE = "#2B2E27", "#5C6156", "#F1EEE6", "#B5AFA2"
 DRAIN_FILL, DRAIN_LINE = "#B6D5F2", "#4F86C6"
@@ -64,6 +70,8 @@ def normalize(d: dict) -> dict:
     d["term"] = d.get("term") if d.get("term") in TERMS else "trat"      # variedades o tratamientos
     d["unit"] = d.get("unit") if d.get("unit") in UNITS else "plantas"   # se anota en plantas o polines
     d["per_polin"] = max(1, int(d.get("per_polin") or PER_POLIN))
+    d["head"] = d.get("head") if d.get("head") in HEADS else ""         # hacia dónde está la cabecera
+    d["flip"] = bool(d.get("flip"))                                      # verlo entrando por el pie
     trs = []
     for i, t in enumerate(d.get("treatments") or []):
         t = dict(t)
@@ -273,14 +281,18 @@ def layout(d: dict, max_h: float = 1150, legend: bool = True) -> dict:
     def line(x1, y1, x2, y2, color=INK, lw=1.0, dash=None):
         P.append(("line", x1, y1, x2, y2, color, lw, dash))
 
-    def text(x, y, s, size=16, bold=False, color=INK, align="left"):
+    anchors: dict[int, float] = {}                 # texto -> centro de su rótulo (al girar, el orden de las líneas se mantiene)
+
+    def text(x, y, s, size=16, bold=False, color=INK, align="left", anchor=None):
+        if anchor is not None:
+            anchors[len(P)] = anchor
         P.append(("text", x, y, s, size, bold, color, align))
 
     def circle(cx, cy, r, fill=None, stroke=None, lw=1.0):
         P.append(("circle", cx, cy, r, fill, stroke, lw))
 
-    def poly(pts, color, lw=1.0):
-        P.append(("poly", pts, color, lw))
+    def poly(pts, color, lw=1.0, fill=None):
+        P.append(("polyfill", pts, fill) if fill else ("poly", pts, color, lw))
 
     rect(0, 0, W, 10, PAPER)                     # el fondo se completa al final (alto total)
     # ---------------------------------------------------------- encabezado
@@ -292,8 +304,9 @@ def layout(d: dict, max_h: float = 1150, legend: bool = True) -> dict:
                 used.append(it["code"])
     reps_used = sorted({it["rep"] for row in rows for it in row["items"] if it["t"] == "plot"})
     rect(MARGIN - 12, 18, W - 2 * MARGIN + 24, 104, HEAD_BG, None, 0, None, 22)
-    circle(W - MARGIN - 30, 70, 40, "#2A4D3B")             # adorno en la esquina
-    circle(W - MARGIN - 86, 100, 16, "#28483A")
+    if not d.get("head"):
+        circle(W - MARGIN - 30, 70, 40, "#2A4D3B")         # adorno en la esquina
+        circle(W - MARGIN - 86, 100, 16, "#28483A")
     text(MARGIN + 12, 58, d["name"] or "Ensayo", 28, True, HEAD_INK)
     sub = " · ".join(x for x in (d.get("place"), "Mapeo en metros") if x)
     text(MARGIN + 12, 84, sub, 15, False, "#CFE3D6")
@@ -314,20 +327,36 @@ def layout(d: dict, max_h: float = 1150, legend: bool = True) -> dict:
         text(cx + w / 2, 111.5, ch, 13, True, "#E8F3EC", "center")
         cx += w + 8
 
-    top = 168
+    flip = d["flip"]
+    head = d["head"]
+    top = 186 if head else 168
     y0 = top + 26                                  # cabecera de las hileras (0 m)
     bottom = y0 + longest * k
+    if head:                                       # brújula: dónde queda el norte en el dibujo
+        _compass(circle, line, poly, text, W - MARGIN - 40, 70, head, flip)
     # ---------------------------------------------------------- regla con franjas
     step = 20 if longest <= 260 else 50 if longest <= 700 else 100
     xa = MARGIN + AXIS_W
     xz = xa + ncol * COL_W + (ncol - 1) * COL_GAP
+
+    def ruler_y(m):                                # al dar vuelta, 0 m (la cabecera) queda abajo
+        return y0 + (longest - m) * k if flip else y0 + m * k
     for i, m in enumerate(range(0, int(longest) + 1, step)):
-        yy = y0 + m * k
+        yy = ruler_y(m)
         if i % 2 == 0:
-            rect(xa - 14, yy, xz - xa + 28, min(step, longest - m) * k, ZEBRA, None, 0)
+            hb = min(step, longest - m) * k
+            rect(xa - 14, yy - hb if flip else yy, xz - xa + 28, hb, ZEBRA, None, 0)
         text(xa - 22, yy + 5, f"{m} m", 13, True if m == 0 else False, MUTED, "right")
         line(xa - 18, yy, xa - 12, yy, SOIL_LINE, 1.2)
+    if head:                                       # qué extremo es cada uno
+        cab = f"Cabecera · {HEADS[head]}"
+        pie = f"Pie · {HEADS[OPPOSITE[head]]}"
+        up, down = (pie, cab) if flip else (cab, pie)
+        text((xa + xz) / 2, top - 22, up.upper(), 12, True, "#2E5743", "center")
+        text((xa + xz) / 2, bottom + 62, down.upper(), 12, True, "#2E5743", "center")
 
+    fixed: list[tuple] = []                        # rótulos de las hileras (no giran)
+    i_field = len(P)
     marks: dict[str, list] = {"chicote": [], "drain": []}
     xs = []
     for ci, row in enumerate(rows):
@@ -338,8 +367,9 @@ def layout(d: dict, max_h: float = 1150, legend: bool = True) -> dict:
         # rótulo de la hilera: una píldora encima del camellón
         name = row["name"]
         w = max(_text_w(name, 15, True) + 28, 74)
-        rect(x + COL_W / 2 - w / 2, top - 8, w, 28, "#FFFFFF", SOIL_LINE, 1.2, None, 14)
-        text(x + COL_W / 2, top + 11, name, 15, True, INK, "center")
+        xp = (xa + xz - x - COL_W) if flip else x          # al dar vuelta, las hileras se invierten
+        fixed.append(("rect", xp + COL_W / 2 - w / 2, top - 8, w, 28, "#FFFFFF", SOIL_LINE, 1.2, None, 14))
+        fixed.append(("text", xp + COL_W / 2, top + 11, name, 15, True, INK, "center"))
         # el camellón
         rect(x - 6, y0 - 6, COL_W + 12, total * k + 12, SOIL, SOIL_LINE, 1.2, None, 14)
         cuts = [(a, b) for it, (a, b) in zip(row["items"], pos)
@@ -363,8 +393,8 @@ def layout(d: dict, max_h: float = 1150, legend: bool = True) -> dict:
                 size_t = polines(it["holes"], d) if d["unit"] == "polines" and it["kind"] != "vacio" else \
                     f"{it['holes']} {'plantas' if it['kind'] == 'borde' else 'hoyos'}"
                 if h >= 44:
-                    text(x + COL_W / 2, cy - 3, lab, 14, True, MUTED, "center")
-                    text(x + COL_W / 2, cy + 15, size_t, 13, False, MUTED, "center")
+                    text(x + COL_W / 2, cy - 3, lab, 14, True, MUTED, "center", anchor=cy)
+                    text(x + COL_W / 2, cy + 15, size_t, 13, False, MUTED, "center", anchor=cy)
                 elif h >= 18:
                     text(x + COL_W / 2, cy + 5, f"{lab} · {it['holes']}", 12, True, MUTED, "center")
         # parcelas
@@ -386,15 +416,15 @@ def layout(d: dict, max_h: float = 1150, legend: bool = True) -> dict:
             if len(reps_used) > 1 and H >= 40 and d["color_by"] == "trat":
                 bw = _text_w(_rep_label(rep), 11, True) + 12
                 rect(x + COL_W - 10 - bw, Y + 6, bw, 17, "#FFFFFF", base, 1, None, 8)
-                text(x + COL_W - 10 - bw / 2, Y + 18.5, _rep_label(rep), 11, True, base, "center")
+                text(x + COL_W - 10 - bw / 2, Y + 18.5, _rep_label(rep), 11, True, base, "center", anchor=Y + 14.5)
             if hh >= 76 and d["unit"] == "polines":
-                text(x + COL_W / 2 + 3, cy - 10, g["code"], 22, True, INK, "center")
-                text(x + COL_W / 2 + 3, cy + 12, label2, 15, False, "#4A4F44", "center")
+                text(x + COL_W / 2 + 3, cy - 10, g["code"], 22, True, INK, "center", anchor=cy)
+                text(x + COL_W / 2 + 3, cy + 12, label2, 15, False, "#4A4F44", "center", anchor=cy)
                 text(x + COL_W / 2 + 3, cy + 30, polines(sum(row["items"][i]["holes"] for i in g["parts"]), d),
-                     12, False, MUTED, "center")
+                     12, False, MUTED, "center", anchor=cy)
             elif hh >= 48:
-                text(x + COL_W / 2 + 3, cy - 3, g["code"], 22, True, INK, "center")
-                text(x + COL_W / 2 + 3, cy + 19, label2, 15, False, "#4A4F44", "center")
+                text(x + COL_W / 2 + 3, cy - 3, g["code"], 22, True, INK, "center", anchor=cy)
+                text(x + COL_W / 2 + 3, cy + 19, label2, 15, False, "#4A4F44", "center", anchor=cy)
             elif hh >= 20:
                 text(x + COL_W / 2 + 3, cy + 5, f"{g['code']} · {label2}", 13, True, INK, "center")
         # drenajes y chicotes encima
@@ -430,8 +460,9 @@ def layout(d: dict, max_h: float = 1150, legend: bool = True) -> dict:
         # pie del camellón: el largo
         lt = f"{fmt_m(total)} m"
         w = _text_w(lt, 14, True) + 24
-        rect(x + COL_W / 2 - w / 2, y0 + total * k + 14, w, 26, HEAD_BG, None, 0, None, 13)
-        text(x + COL_W / 2, y0 + total * k + 32, lt, 14, True, HEAD_INK, "center")
+        yl = bottom + 14 if flip else y0 + total * k + 14     # dado vuelta: junto a la cabecera (abajo)
+        fixed.append(("rect", xp + COL_W / 2 - w / 2, yl, w, 26, HEAD_BG, None, 0, None, 13))
+        fixed.append(("text", xp + COL_W / 2, yl + 18, lt, 14, True, HEAD_INK, "center"))
     # líneas entre hileras: el mismo drenaje / chicote (el más cercano, a menos de 15 m)
     for kind, color in (("drain", DRAIN_LINE), ("chicote", "#A08F70")):
         for ci in range(len(rows) - 1):
@@ -439,9 +470,20 @@ def layout(d: dict, max_h: float = 1150, legend: bool = True) -> dict:
                 near = min(marks[kind][ci + 1], key=lambda m: abs(m[0] - c), default=None)
                 if near and abs(near[0] - c) <= 15:
                     line(xs[ci] + COL_W + 6, ya, xs[ci + 1] - 6, near[1], color, 1.3, (4, 3))
+    if flip:                                       # entrar por el pie: el campo gira 180°
+        cx_, cy_ = (xa + xz) / 2, y0 + longest * k / 2
+        for i in range(i_field, len(P)):
+            p = P[i]
+            if p[0] == "text" and i in anchors:        # el rótulo gira entero; sus líneas, en su orden
+                a = anchors[i]
+                P[i] = ("text", 2 * cx_ - p[1], (2 * cy_ - a) + (p[2] - a), *p[3:6], p[6],
+                        {"left": "right", "right": "left"}.get(p[7], p[7]))
+            else:
+                P[i] = _rot180(p, cx_, cy_)
+    P.extend(fixed)
 
     # ---------------------------------------------------------- leyenda y resumen
-    y = bottom + 84
+    y = bottom + (100 if head else 84)
     if not legend:                       # en pantalla la leyenda va aparte (desplegable y movible)
         H = y - 20
         P[0] = ("rect", 0, 0, W, H, PAPER, None, 0, None, 0)
@@ -509,6 +551,9 @@ def layout(d: dict, max_h: float = 1150, legend: bool = True) -> dict:
         if any(mp[kind]):
             notes.append((f"{name} desde la cabecera ({heads})",
                           " | ".join(" · ".join(fmt_m(v) for v in vals) or "–" for vals in mp[kind]) + " m"))
+    if head:
+        notes.append(("Orientación", f"cabecera al {HEADS[head].lower()}; las hileras se ven "
+                      + ("entrando por el pie (el plano está dado vuelta)" if flip else "entrando por la cabecera")))
     notes.append(("Cómo leer", f"hoyos a {fmt_m(sp)} m · el número es de plantas contadas"
                   + (f" · cada marca café al costado es un polín ({d['per_polin']} plantas)" if d["unit"] == "polines" else "")
                   + (" · «46 + 98»: la parcela sigue después del drenaje" if any(mp["drain"]) else "")))
@@ -526,6 +571,44 @@ def layout(d: dict, max_h: float = 1150, legend: bool = True) -> dict:
     H = y + 18
     P[0] = ("rect", 0, 0, W, H, PAPER, None, 0, None, 0)
     return {"w": W, "h": H, "prims": P}
+
+
+def _rot180(p: tuple, cx: float, cy: float) -> tuple:
+    """Gira una primitiva 180° alrededor de (cx, cy); los textos quedan derechos."""
+    if p[0] == "rect":
+        _, x, y, w, h, *rest = p
+        return ("rect", 2 * cx - x - w, 2 * cy - y - h, w, h, *rest)
+    if p[0] == "line":
+        _, x1, y1, x2, y2, *rest = p
+        return ("line", 2 * cx - x1, 2 * cy - y1, 2 * cx - x2, 2 * cy - y2, *rest)
+    if p[0] == "circle":
+        _, x, y, *rest = p
+        return ("circle", 2 * cx - x, 2 * cy - y, *rest)
+    if p[0] in ("poly", "polyfill"):
+        _, pts, *rest = p
+        return (p[0], [(2 * cx - a, 2 * cy - b) for a, b in pts], *rest)
+    _, x, y, t, size, bold, color, align = p
+    return ("text", 2 * cx - x, 2 * cy - y + .7 * size, t, size, bold, color,
+            {"left": "right", "right": "left"}.get(align, align))
+
+
+def _compass(circle, line, poly, text, cx, cy, head, flip):
+    """Brújula del encabezado: la flecha apunta al norte tal como se ve el dibujo (la
+    cabecera arriba, o abajo si se entra por el pie)."""
+    # Ángulo del norte en el dibujo (0 = arriba, sentido horario), con la cabecera arriba.
+    ang = {"N": 0, "S": 180, "E": 270, "O": 90}[head] + (180 if flip else 0)
+    import math
+    a = math.radians(ang)
+    dx, dy = math.sin(a), -math.cos(a)
+    circle(cx, cy, 34, "#2A4D3B", "#4F7A62", 1.5)
+    r = 24
+    tip = (cx + dx * r, cy + dy * r)
+    tail = (cx - dx * r * .7, cy - dy * r * .7)
+    px, py = -dy, dx                                   # perpendicular
+    mid = (cx + dx * 2, cy + dy * 2)
+    poly([(cx - dx * r * .55 + px * 9, cy - dy * r * .55 + py * 9), tip, mid], "", fill="#F2C14E")
+    poly([(cx - dx * r * .55 - px * 9, cy - dy * r * .55 - py * 9), tip, mid], "", fill="#C99A2E")
+    text(tip[0] + dx * 12, tip[1] + dy * 12 + 5, "N", 13, True, "#FFFFFF", "center")
 
 
 def _wrap(s: str, max_w: float, size: float) -> list[str]:
@@ -588,6 +671,9 @@ def to_svg(d: dict, legend: bool = True) -> str:
             _, cx, cy, r, fill, stroke, lw = p
             out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="{fill or "none"}" '
                        f'stroke="{stroke or "none"}" stroke-width="{lw}"/>')
+        elif p[0] == "polyfill":
+            _, pts, fill = p
+            out.append(f'<polygon points="{" ".join(f"{a:.1f},{b:.1f}" for a, b in pts)}" fill="{fill}"/>')
         elif p[0] == "poly":
             _, pts, color, lw = p
             out.append(f'<polyline points="{" ".join(f"{a:.1f},{b:.1f}" for a, b in pts)}" fill="none" '
@@ -649,6 +735,9 @@ def to_pdf(d: dict) -> bytes:
             elif p[0] == "circle":
                 _, cx, cy, r, fill, stroke, lw = p
                 doc.circle(ox + cx * s, oy + cy * s, r * s, fill=fill, stroke=stroke, lw=lw * s)
+            elif p[0] == "polyfill":
+                _, pts, fill = p
+                doc.polygon([(ox + a * s, oy + b * s) for a, b in pts], fill=fill)
             elif p[0] == "poly":
                 _, pts, color, lw = p
                 doc.polyline([(ox + a * s, oy + b * s) for a, b in pts], color=color, lw=lw * s)
@@ -732,6 +821,9 @@ def to_png(d: dict, scale: float = 2.0, legend: bool = True) -> bytes:
             _, cx, cy, r, fill, stroke, lw = p
             g.ellipse([(cx - r) * scale, (cy - r) * scale, (cx + r) * scale, (cy + r) * scale], fill=fill,
                       outline=stroke, width=max(1, round(lw * scale)) if stroke else 0)
+        elif p[0] == "polyfill":
+            _, pts, fill = p
+            g.polygon([(a * scale, b * scale) for a, b in pts], fill=fill)
         elif p[0] == "poly":
             _, pts, color, lw = p
             g.line([(a * scale, b * scale) for a, b in pts], fill=color, width=max(1, round(lw * scale)), joint="curve")

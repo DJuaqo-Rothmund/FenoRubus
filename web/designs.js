@@ -37,6 +37,8 @@ function normalize(d) {
   d.term = d.term === "var" ? "var" : "trat";
   d.unit = d.unit === "polines" ? "polines" : "plantas";
   d.per_polin = Math.max(1, parseInt(d.per_polin) || 13);
+  d.head = ["N", "S", "E", "O"].includes(d.head) ? d.head : "";
+  d.flip = !!d.flip;
   d.treatments ||= []; d.reps = (d.reps && d.reps.length ? d.reps : [{}]);
   d.reps.forEach((r, i) => { r.name ||= REP_NAMES[i] || `Rep. ${i + 1}`; r.style ||= ["solid", "dashed", "dotted"][i % 3]; r.color ||= REP_COLORS[i % REP_COLORS.length]; });
   d.treatments.forEach((t, i) => { t.color ||= PALETTE[i % PALETTE.length]; t.name ??= ""; });
@@ -170,6 +172,10 @@ function renderEditor() {
   $("dsnotes").value = d.notes || "";
   $("dscolor").value = d.color_by;
   $("dsterm").value = d.term; $("dsunit").value = d.unit; $("dsperpol").value = d.per_polin;
+  $("dshead").value = d.head;
+  const H = { N: "norte", S: "sur", E: "este", O: "oeste" }, OPP = { N: "S", S: "N", E: "O", O: "E" };
+  $("dsflip").textContent = d.head ? `⟲ Ver desde ${d.flip ? "la cabecera (" + H[d.head] : "el pie (" + H[OPP[d.head]]})`
+    : "⟲ Dar vuelta";
   $("dsperpolbox").hidden = !usePol(d);
   $("dscolor").options[0].textContent = `por ${term(d).toLowerCase()}`;
   $("dstratlabel").textContent = term(d, true).toUpperCase();
@@ -419,6 +425,8 @@ export function init() {
   $("dsnotes").onchange = (e) => { cur.notes = e.target.value; changed(); };
   $("dscolor").onchange = (e) => { cur.color_by = e.target.value; changed(); };
   $("dsterm").onchange = (e) => { cur.term = e.target.value; changed(); };
+  $("dshead").onchange = (e) => { cur.head = e.target.value; changed(); };
+  $("dsflip").onclick = () => { cur.flip = !cur.flip; changed(); };
   $("dsunit").onchange = (e) => { cur.unit = e.target.value; changed(); };
   $("dsperpol").onchange = (e) => { cur.per_polin = Math.max(1, parseInt(e.target.value) || 13); changed(); };
   $("dsaddtrat").onclick = () => {

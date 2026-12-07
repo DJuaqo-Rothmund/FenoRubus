@@ -58,6 +58,7 @@
     <div id="dsedit" hidden>
       <div class="dsbar"><button id="dsback" class="ghost">‹ Diseños</button><span class="spacer"></span>
         <span id="dsmsg" class="muted small"></span>
+        <button id="dsflip" class="ghost" title="Ver el plano entrando por el otro extremo (gira 180°)">⟲ Dar vuelta</button>
         <button id="dspng" class="ghost">⬇ Imagen</button><button id="dspdf" class="ghost">⬇ PDF</button>
         <button id="dsdel" class="ghost danger">Eliminar</button></div>
       <div class="dscols">
@@ -72,6 +73,9 @@
               <label>Largos en <select id="dsunit"><option value="plantas">plantas / hoyos</option>
               <option value="polines">polines</option></select></label>
               <label id="dsperpolbox">1 polín = <input id="dsperpol" class="short"> plantas</label></div>
+            <div class="dsline"><label>Cabecera al <select id="dshead"><option value="">— sin definir</option>
+              <option value="N">norte</option><option value="S">sur</option><option value="E">este</option>
+              <option value="O">oeste</option></select></label></div>
             <div class="dsline"><label>Colores del plano <select id="dscolor"><option value="trat">por tratamiento</option>
               <option value="rep">por repetición</option></select></label></div>
             <textarea id="dsnotes" rows="2" placeholder="Notas para el plano (opcional)"></textarea>

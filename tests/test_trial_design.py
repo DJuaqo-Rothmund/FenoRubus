@@ -111,3 +111,29 @@ def test_varieties_polines_borde_and_floating_legend():
     svg = T.to_svg(d, legend=False)
     assert "Variedades" not in svg and "polín = 13 plantas" in svg and "Sin planta" in svg
     assert "Variedades" in T.to_svg(d)                      # el plano exportado lleva su leyenda
+
+
+def test_orientation_and_flip():
+    """Cabecera al norte: brújula y rótulos; «entrar por el pie» gira el plano 180° (hileras al
+    revés, 0 m abajo) con los textos derechos y cada rótulo en su orden."""
+    d = T.new_design("Orientado", spacing=.5, rows=2)
+    T.add_treatment(d, "A")
+    d["rows"][0]["items"] = [{"t": "plot", "code": "A", "holes": 100}]
+    d["rows"][1]["items"] = [{"t": "plot", "code": "A", "holes": 60}]
+    d["head"] = "N"
+
+    def pills(L):
+        return [(p[1], p[3]) for p in L["prims"] if p[0] == "text" and str(p[3]).startswith("Hilera")]
+    a = T.layout(d, legend=False)
+    txt = [p[3] for p in a["prims"] if p[0] == "text"]
+    assert "CABECERA · NORTE" in txt and "PIE · SUR" in txt and "N" in txt
+    assert [n for _, n in sorted(pills(a))] == ["Hilera 1", "Hilera 2"]
+    d["flip"] = True
+    b = T.layout(d, legend=False)
+    assert [n for _, n in sorted(pills(b))] == ["Hilera 2", "Hilera 1"]
+    ys = {p[3]: p[2] for p in b["prims"] if p[0] == "text"}
+    assert ys["CABECERA · NORTE"] > ys["PIE · SUR"]                 # la cabecera, abajo
+    assert ys["0 m"] > ys["40 m"]                                    # 0 m abajo
+    code, plants = [p for p in b["prims"] if p[0] == "text" and p[3] in ("A", "100")][:2]
+    assert code[2] < plants[2]                                       # el código sigue arriba de las plantas
+    assert T.normalize({"head": "X"})["head"] == "" and T.to_pdf(d).startswith(b"%PDF")

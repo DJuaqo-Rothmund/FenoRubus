@@ -190,7 +190,7 @@ class DesignsHome(PlScreen):
         f_reps = field("¿Cuántas repeticiones?", "2", "int")
         for w in (f_name, f_place, f_rows, f_sp, f_reps):
             box.add_widget(w)
-        opts = {"term": "var", "unit": "plantas"}
+        opts = {"term": "var", "unit": "plantas", "head": ""}
         box.add_widget(_choice_block(opts))
 
         def ok(_):
@@ -201,7 +201,8 @@ class DesignsHome(PlScreen):
             n = max(1, min(30, _num(f_rows.text, int) or 1))
             d = T.new_design(name, f_place.text.strip(), _num(f_sp.text) or .35, n)
             d["reps"] = [{} for _ in range(max(1, min(6, _num(f_reps.text, int) or 1)))]
-            d.update(term=opts["term"], unit=opts["unit"], per_polin=opts.get("per_polin", T.PER_POLIN))
+            d.update(term=opts["term"], unit=opts["unit"], per_polin=opts.get("per_polin", T.PER_POLIN),
+                     head=opts.get("head", ""))
             d = store().save(T.normalize(d))
             open_editor(d["uid"], tab="trat")
         form_dialog("Nuevo ensayo", box, ok, ok_text="CREAR")
@@ -718,10 +719,25 @@ class DesignEditor(PlScreen):
         k.add_widget(lbl("Toque el plano para verlo en grande (pellizque para acercar).", 12, False, theme.MUTED,
                          "center"))
         body.add_widget(k)
+        d = self.d
+        if d["head"]:
+            cab, pie = T.HEADS[d["head"]], T.HEADS[T.OPPOSITE[d["head"]]]
+            row = MDBoxLayout(size_hint_y=None, height=dp(40), spacing=dp(6))
+            row.add_widget(pill(f"Desde la cabecera · {cab}", lambda: self.set_flip(False), not d["flip"], None, GREEN, 40))
+            row.add_widget(pill(f"Desde el pie · {pie}", lambda: self.set_flip(True), d["flip"], None, GREEN, 40))
+            body.add_widget(row)
+        else:
+            body.add_widget(buttons([("Dar vuelta el plano", lambda: self.set_flip(not d["flip"]), "g"),
+                                     ("Orientar…", self.edit_info, "g")], height=42))
         body.add_widget(buttons([("Compartir imagen", lambda: self.export("png"), "d"),
                                  ("PDF", lambda: self.export("pdf"), "g")], height=48))
         body.add_widget(Factory.Muted(text="El plano se arma solo con los tramos de cada hilera. Las parcelas "
                                            "cortadas por un drenaje o un chicote salen juntas («46 + 98»)."))
+
+    def set_flip(self, on: bool):
+        """Ver el plano entrando por el pie (girado 180°) o por la cabecera."""
+        self.d["flip"] = bool(on)
+        self.save()
 
     def export(self, kind=None):
         if kind is None:
@@ -753,7 +769,7 @@ class DesignEditor(PlScreen):
         f_notes.height = dp(90)
         for w in (f_name, f_place, f_sp, f_notes):
             box.add_widget(w)
-        opts = {"term": d["term"], "unit": d["unit"], "per_polin": d["per_polin"]}
+        opts = {"term": d["term"], "unit": d["unit"], "per_polin": d["per_polin"], "head": d["head"]}
         box.add_widget(_choice_block(opts))
         box.add_widget(buttons([("Eliminar este diseño", self.delete, "g")], height=40))
 
@@ -802,6 +818,10 @@ def _choice_block(opts: dict):
             f = field("Plantas entre dos polines", opts.get("per_polin", T.PER_POLIN), "int")
             f.bind(text=lambda w, t: opts.update(per_polin=max(1, _num(t, int) or T.PER_POLIN)))
             box.add_widget(f)
+        box.add_widget(section("La cabecera de las hileras queda al"))
+        box.add_widget(pills_row([(n, lambda h=h: (opts.update(head=h), draw()), opts.get("head", "") == h, 84, GREEN)
+                                  for h, n in (("N", "Norte"), ("S", "Sur"), ("E", "Este"), ("O", "Oeste"),
+                                               ("", "No sé"))], 38))
     draw()
     return box
 
