@@ -272,7 +272,7 @@ def android_post_notification(title: str, message: str) -> None:
         icon = 0
     builder.setSmallIcon(icon or ctx.getApplicationInfo().icon)
     try:
-        builder.setColor(0xFFA8184A - (1 << 32))  # BERRY de la app
+        builder.setColor(0xFF0AB654 - (1 << 32))  # verde de la huella AeonCrop
     except Exception:
         pass
     builder.setContentTitle(cs(title))
