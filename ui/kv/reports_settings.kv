@@ -307,6 +307,10 @@
                     icon: "repeat"
                     text: "Semanal"
                     on_release: root.pick_freq(self)
+                GhostButton:
+                    icon: "bell-ring-outline"
+                    text: "Probar notificación"
+                    on_release: root.test_notification()
                 Muted:
                     id: next_text
                 MDBoxLayout:

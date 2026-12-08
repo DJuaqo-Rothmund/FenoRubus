@@ -224,6 +224,29 @@ def android_schedule(when: _dt.datetime) -> bool:
     return exact
 
 
+def notifications_allowed() -> bool:
+    """¿El sistema deja mostrar notificaciones de la app? (siempre True fuera de Android)."""
+    if not IS_ANDROID:
+        return True
+    try:
+        from jnius import autoclass  # type: ignore
+        Context = autoclass("android.content.Context")
+        nm = android_context().getSystemService(Context.NOTIFICATION_SERVICE)
+        return bool(nm.areNotificationsEnabled())
+    except Exception:
+        return True
+
+
+def send_test(db=None) -> None:
+    """Notificación de prueba con el texto real del recordatorio."""
+    try:
+        title, message = reminder_text(db) if db is not None else ("", "")
+    except Exception:
+        title, message = "", ""
+    notify("Prueba · " + (title or "Recordatorio de muestreo"),
+           message or "Así se verán los recordatorios de la app.")
+
+
 def android_cancel() -> None:
     from jnius import autoclass  # type: ignore
     Context = autoclass("android.content.Context")

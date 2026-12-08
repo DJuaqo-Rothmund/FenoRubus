@@ -209,6 +209,31 @@ class SettingsTab(MDScreen):
         if not self._loading:
             self._save(enabled=active)
 
+    def test_notification(self):
+        """Muestra una notificación ahora (pide el permiso si falta)."""
+        import notifications as nt
+        a = app()
+
+        def fire(*_):
+            if not nt.notifications_allowed():
+                a.toast("Las notificaciones están desactivadas para la app: "
+                        "actívelas en Ajustes del teléfono > Apps > esta app.")
+                return
+            try:
+                nt.send_test(a.db)
+                a.toast("Notificación enviada: revise la barra de arriba")
+            except Exception as e:  # noqa: BLE001
+                a.toast(f"No se pudo mostrar la notificación: {e}")
+
+        if IS_ANDROID:
+            from platform_utils import android_api_level
+            if android_api_level() >= 33:
+                from android.permissions import request_permissions  # type: ignore
+                request_permissions(["android.permission.POST_NOTIFICATIONS"],
+                                    lambda *_: Clock.schedule_once(fire, .3))
+                return
+        fire()
+
     def pick_day(self, caller):
         pick_dialog("Día del recordatorio", [(d.capitalize(), "", lambda i=i: self._save(weekday=i))
                                              for i, d in enumerate(ph.DIAS)])
