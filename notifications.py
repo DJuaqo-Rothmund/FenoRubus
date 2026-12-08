@@ -263,7 +263,18 @@ def android_post_notification(title: str, message: str) -> None:
     content = PendingIntent.getActivity(ctx, 0, launch,
                                         PendingIntent.FLAG_UPDATE_CURRENT
                                         | PendingIntent.FLAG_IMMUTABLE)
-    builder.setSmallIcon(ctx.getApplicationInfo().icon)
+    # icono de barra de estado: logo a líneas (blanco/transparente)
+    icon = 0
+    try:
+        icon = ctx.getResources().getIdentifier("ic_stat_logo", "drawable",
+                                                ctx.getPackageName())
+    except Exception:
+        icon = 0
+    builder.setSmallIcon(icon or ctx.getApplicationInfo().icon)
+    try:
+        builder.setColor(0xFFA8184A - (1 << 32))  # BERRY de la app
+    except Exception:
+        pass
     builder.setContentTitle(cs(title))
     builder.setContentText(cs(message))
     builder.setStyle(BigText().bigText(cs(message)))
