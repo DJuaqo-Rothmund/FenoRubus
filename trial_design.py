@@ -56,9 +56,10 @@ _last_ts = [""]
 
 
 def now() -> str:
-    """Hora de la última edición; siempre avanza (dos guardados en el mismo milisegundo no
-    quedan iguales: si no, la sincronización no sabría cuál es el más reciente)."""
-    t = _dt.datetime.now()
+    """Hora de la última edición, en UTC como la web (con la hora local de Chile los cambios de la
+    app parecían 3 horas más viejos y la web siempre ganaba); siempre avanza (dos guardados en el
+    mismo milisegundo no quedan iguales: si no, la sincronización no sabría cuál es el más reciente)."""
+    t = _dt.datetime.now(_dt.timezone.utc).replace(tzinfo=None)
     ts = t.isoformat(timespec="milliseconds")
     while ts <= _last_ts[0]:
         t += _dt.timedelta(milliseconds=1)

@@ -103,6 +103,8 @@ class DesignsHome(PlScreen):
         self.title = "Diseño de ensayos"
         self.actions = [["cloud-sync-outline", lambda x: self.sync(), "Sincronizar con Drive"]]
         self.refresh()
+        # al entrar se trae lo hecho en la web (u otro teléfono) sin tener que tocar sincronizar
+        sync_now(lambda *_: self.manager and self.manager.current == self.name and self.refresh())
 
     def refresh(self):
         body = self.clear()

@@ -112,12 +112,12 @@ async function api(method, url, body, ctype, raw = false) {
 }
 const q = (s) => s.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 
-async function list(query, fields = "files(id,name,mimeType)") {
+async function list(query, fields = "files(id,name,mimeType)", orderBy = "name") {
   const out = [];
   let token = "";
   do {
     const p = new URLSearchParams({ q: query, fields: `nextPageToken,${fields}`, pageSize: "1000",
-      orderBy: "name", spaces: "drive" });
+      orderBy, spaces: "drive" });
     if (token) p.set("pageToken", token);
     const r = await api("GET", `${API}?${p}`);
     out.push(...(r.files || []));
@@ -131,7 +131,8 @@ async function folder(name, parent, create = true) {
   if (S.folders.has(key)) return S.folders.get(key);
   let query = `name='${q(name)}' and mimeType='${FOLDER}' and trashed=false`;
   if (parent) query += ` and '${parent}' in parents`;
-  const found = await list(query, "files(id,name)");
+  // si hay carpetas repetidas, la más antigua (la misma que elige la app: drive_backup._find_folder)
+  const found = await list(query, "files(id,name)", "createdTime");
   let id = found[0]?.id || null;
   if (!id && create) {
     const meta = { name, mimeType: FOLDER, ...(parent ? { parents: [parent] } : {}) };

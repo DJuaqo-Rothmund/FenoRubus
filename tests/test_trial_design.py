@@ -238,3 +238,12 @@ def test_bundled_canas_design():
     assert d["spacing"] == 0.7
     tot = T.totals(d)
     assert {k: v["plants"] for k, v in tot.items()} == {"T1": 146, "T2": 146, "T3": 146}
+
+
+def test_now_is_utc_like_the_web():
+    """La web marca las ediciones en UTC («toISOString»); la app debe usar la misma hora o la
+    sincronización da por más nuevo lo de la web aunque sea más viejo."""
+    import datetime as dt
+    t = dt.datetime.fromisoformat(T.now())
+    utc = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
+    assert abs((t - utc).total_seconds()) < 60
