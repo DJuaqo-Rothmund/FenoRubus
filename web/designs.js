@@ -160,6 +160,8 @@ function edit(e) {
   cur = e.d; rowI = 0;
   $("dshome").hidden = true;
   $("dsedit").hidden = false;
+  $("dsplan").innerHTML = "";
+  applyView();
   renderEditor();
   draw();
 }
@@ -336,11 +338,108 @@ async function draw() {
   try {
     const out = await py("design_svg", [JSON.stringify(cur)]);
     if (seq !== drawSeq) return;
+    const sl = box.scrollLeft, st = box.scrollTop;
     box.innerHTML = out.svg;
+    applyView();
+    box.scrollLeft = sl; box.scrollTop = st;
     legend(out.legend);
   } catch (e) {
     box.innerHTML = `<p class="warn small">No se pudo dibujar: ${esc(e.message)}</p>`;
   }
+}
+
+// Tamaño del plano: ajustar a la pantalla, al ancho, al alto o a mano (−/+, rueda con Ctrl).
+// Se guarda por diseño (en este navegador) y se puede arrastrar el plano para recorrerlo.
+const VKEY = "ac_design_view";
+let views = null;                // copia en memoria (sirve aunque el navegador no deje guardar)
+function allViews() {
+  if (!views) {
+    try { views = JSON.parse(localStorage.getItem(VKEY) || "{}") || {}; } catch { views = {}; }
+  }
+  return views;
+}
+function viewOf() {
+  return { mode: "fit", z: 1, wide: false, ...(cur && allViews()[cur.uid]) };
+}
+function saveView(v) {
+  if (!cur) return;
+  allViews()[cur.uid] = v;
+  try { localStorage.setItem(VKEY, JSON.stringify(views)); } catch { /* solo en memoria */ }
+}
+function svgSize() {
+  const svg = $("dsplan").querySelector("svg");
+  if (!svg) return null;
+  const vb = svg.viewBox.baseVal;
+  return { svg, w: vb.width || svg.width.baseVal.value, h: vb.height || svg.height.baseVal.value };
+}
+function fitScale(mode) {
+  const s = svgSize(), box = $("dsplan");
+  if (!s) return 1;
+  const bw = box.clientWidth - 4, bh = Math.max(200, innerHeight - box.getBoundingClientRect().top - 24);
+  if (mode === "width") return bw / s.w;
+  if (mode === "height") return bh / s.h;
+  return Math.min(bw / s.w, bh / s.h);
+}
+function applyView(v = viewOf()) {
+  $("dsedit").querySelector(".dscols").classList.toggle("wide", !!v.wide);
+  const s = svgSize();
+  const k = v.mode === "zoom" ? v.z : fitScale(v.mode);
+  if (s) { s.svg.style.width = `${Math.round(s.w * k)}px`; s.svg.style.height = `${Math.round(s.h * k)}px`; }
+  $("dszr").value = Math.round(k * 100);
+  $("dszl").textContent = `${Math.round(k * 100)} %`;
+  document.querySelectorAll("#dszoom [data-zm]").forEach((b) =>
+    b.classList.toggle("on", b.dataset.zm === v.mode || (b.dataset.zm === "wide" && v.wide)));
+  return k;
+}
+function setView(change) {
+  const v = viewOf();
+  const k = v.mode === "zoom" ? v.z : fitScale(v.mode);
+  const nv = { ...v, ...change(v, k) };
+  saveView(nv);
+  applyView(nv);
+}
+function zoomTo(k, anchor) {
+  const box = $("dsplan"), old = viewOf();
+  const k0 = old.mode === "zoom" ? old.z : fitScale(old.mode);
+  k = Math.max(0.1, Math.min(4, k));
+  // conserva el punto bajo el cursor (o el centro) al cambiar el tamaño
+  const r = box.getBoundingClientRect();
+  const ax = anchor ? anchor.x - r.left : box.clientWidth / 2, ay = anchor ? anchor.y - r.top : box.clientHeight / 2;
+  const px = (box.scrollLeft + ax) / k0, py = (box.scrollTop + ay) / k0;
+  setView(() => ({ mode: "zoom", z: k }));
+  box.scrollLeft = px * k - ax; box.scrollTop = py * k - ay;
+}
+function initZoom() {
+  const box = $("dsplan");
+  document.querySelectorAll("#dszoom [data-zm]").forEach((b) => (b.onclick = () => {
+    const m = b.dataset.zm;
+    if (m === "in" || m === "out") {
+      const v = viewOf(), k = v.mode === "zoom" ? v.z : fitScale(v.mode);
+      zoomTo(k * (m === "in" ? 1.25 : 0.8));
+    } else if (m === "wide") setView((v) => ({ wide: !v.wide }));
+    else setView(() => ({ mode: m }));
+  }));
+  $("dszr").oninput = (e) => zoomTo(e.target.value / 100);
+  box.addEventListener("wheel", (e) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    const v = viewOf(), k = v.mode === "zoom" ? v.z : fitScale(v.mode);
+    zoomTo(k * (e.deltaY < 0 ? 1.12 : 0.89), { x: e.clientX, y: e.clientY });
+  }, { passive: false });
+  let pan = null;
+  box.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.pointerType === "touch") return;
+    pan = { x: e.clientX, y: e.clientY, l: box.scrollLeft, t: box.scrollTop };
+    box.classList.add("pan"); box.setPointerCapture(e.pointerId);
+  });
+  box.addEventListener("pointermove", (e) => {
+    if (!pan) return;
+    box.scrollLeft = pan.l - (e.clientX - pan.x); box.scrollTop = pan.t - (e.clientY - pan.y);
+  });
+  const end = () => { pan = null; box.classList.remove("pan"); };
+  box.addEventListener("pointerup", end); box.addEventListener("pointercancel", end);
+  let rt = null;
+  addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (cur) applyView(); }, 150); });
 }
 
 // Leyenda flotante: se despliega o recoge con un toque en su título y se arrastra donde se quiera.
@@ -474,4 +573,5 @@ export function init() {
   $("dspng").onclick = () => exportPng().catch((e) => { $("dsmsg").textContent = e.message; });
   $("dspdf").onclick = exportPdf;
   $("dsdel").onclick = () => removeDesign().catch((e) => { $("dsmsg").textContent = e.message; });
+  initZoom();
 }

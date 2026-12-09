@@ -108,7 +108,20 @@
             </div>
           </section>
         </div>
-        <section class="card dsplanbox"><div id="dsplan"></div></section>
+        <section class="card dsplanbox">
+          <div class="dszoom" id="dszoom">
+            <button data-zm="fit" title="Todo el plano dentro de la pantalla">⤢ Ajustar</button>
+            <button data-zm="width" title="Ocupar el ancho del recuadro">↔ Ancho</button>
+            <button data-zm="height" title="Ocupar el alto de la pantalla (las hileras se leen mejor)">↕ Alto</button>
+            <span class="sep"></span>
+            <button data-zm="out" title="Alejar">−</button>
+            <input id="dszr" type="range" min="10" max="400" step="5" title="Tamaño del plano">
+            <button data-zm="in" title="Acercar">+</button>
+            <b id="dszl">100 %</b>
+            <span class="sep"></span>
+            <button data-zm="wide" title="Ocultar el editor y dar todo el ancho al plano">▭ Plano grande</button>
+          </div>
+          <div id="dsplan"></div></section>
       </div>
     </div>
   </main>

@@ -755,7 +755,20 @@ input.short { width: 64px; }
 .dsitem button { padding: 2px 7px; }
 .dsadd { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
 .dsplanbox { position: sticky; top: 10px; max-height: calc(100vh - 30px); overflow: auto; background: #FBF8F1; }
-#dsplan svg { width: 100%; height: auto; display: block; }
+#dsplan { overflow: auto; max-height: calc(100vh - 92px); cursor: grab; }
+#dsplan.pan { cursor: grabbing; user-select: none; }
+#dsplan svg { display: block; max-width: none; }
+.dsplanbox { padding-top: 0; }
+.dszoom { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  padding: 8px 0; background: #FBF8F1; border-bottom: 1px solid #EDE3D0; margin-bottom: 6px; }
+.dszoom button { border: 1px solid #E3D8C3; background: #fff; border-radius: 999px; padding: 4px 11px; cursor: pointer;
+  font-size: 13px; color: #1F3B2D; }
+.dszoom button.on { background: #1F3B2D; color: #fff; border-color: #1F3B2D; }
+.dszoom input[type=range] { width: 130px; accent-color: #2E7D5B; }
+.dszoom b { min-width: 52px; font-size: 13px; color: #1F3B2D; }
+.dszoom .sep { width: 1px; height: 20px; background: #E3D8C3; margin: 0 2px; }
+.dscols.wide { grid-template-columns: minmax(0, 1fr); }
+.dscols.wide > .dsform { display: none; }
 main#designs { max-width: 1500px; }
 .dstrat input[type=color] { flex: none; }
 .dscols { grid-template-columns: minmax(380px, 500px) minmax(0, 1fr); }
