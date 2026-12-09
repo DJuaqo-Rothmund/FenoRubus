@@ -1,3 +1,4 @@
+import os
 """Diseño de ensayos: modelo, plano y sincronización de los diseños."""
 import json
 
@@ -143,7 +144,8 @@ def test_bundled_nv2_design(tmp_path):
     """«Nuevas variedades 2» (La Esperanza 2) viene incluido: calza con el plano de referencia
     y se agrega una sola vez (si se borra, no vuelve)."""
     st = T.DesignStore(str(tmp_path / "d"))
-    assert st.add_bundled("assets/disenos") == 1 and st.add_bundled("assets/disenos") == 0
+    n = len([f for f in os.listdir("assets/disenos") if f.endswith(".json")])
+    assert st.add_bundled("assets/disenos") == n and st.add_bundled("assets/disenos") == 0
     d = next(x for x in st.all() if x["name"] == "Nuevas variedades 2")
     assert [T.row_stats(r, d["spacing"])["m"] for r in d["rows"]] == [189.95, 186.8, 182.6, 180.15]
     assert T.mark_positions(d) == {"chicote": [[82.95], [83.3], [82.95], [86.45]],
@@ -220,3 +222,19 @@ def test_designs_by_sector():
     assert [d["name"] for d in by["E2-S4"]] == ["Bloq"]
     assert [d["name"] for d in by["E1-S4"]] == ["Sin predio"]
     assert T.where({"riego": "Equipo 12", "sector": "S3"}) == (12, 3)
+
+
+def test_bundled_canas_design():
+    """«Cañas por metro lineal»: 4 hileras de 19 polines, drenajes de 9 m en los polines 7 y 14,
+    3 tratamientos × 11 repeticiones (cada una una sola vez) y las plantas contadas."""
+    import json
+    d = T.normalize(json.load(open("assets/disenos/CANAS.json", encoding="utf-8")))
+    assert [r["name"] for r in d["rows"]] == ["Hilera 669", "Hilera 670", "Hilera 671", "Hilera 672"]
+    seen = sorted((it["code"], it["rep"]) for r in d["rows"] for it in r["items"] if it["t"] == "plot")
+    assert seen == sorted((f"T{t}", r) for t in (1, 2, 3) for r in range(11))
+    assert all(sum(1 for it in r["items"] if it["t"] == "drain" and it["m"] == 9) == 2 for r in d["rows"])
+    dr = T.mark_positions(d)["drain"]
+    assert all(x == dr[0] for x in dr) and len(dr[0]) == 2          # a la misma altura en las 4 hileras
+    assert d["spacing"] == 0.7
+    tot = T.totals(d)
+    assert {k: v["plants"] for k, v in tot.items()} == {"T1": 146, "T2": 146, "T3": 146}

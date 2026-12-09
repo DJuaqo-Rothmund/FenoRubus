@@ -514,8 +514,9 @@ def layout(d: dict, max_h: float = 1150, legend: bool = True, banner: bool = Tru
             elif hh >= 48:
                 text(x + COL_W / 2 + 3, cy - 3, g["code"], 22, True, INK, "center", anchor=cy)
                 text(x + COL_W / 2 + 3, cy + 19, label2, 15, False, "#4A4F44", "center", anchor=cy)
-            elif hh >= 20:
-                text(x + COL_W / 2 + 3, cy + 5, f"{g['code']} · {label2}", 13, True, INK, "center")
+            elif hh >= 20:                         # chica: la repetición va pegada al código (T2R4)
+                rl = _rep_label(rep) if len(reps_used) > 1 and not (H >= 40 and d["color_by"] == "trat") else ""
+                text(x + COL_W / 2 + 3, cy + 5, f"{g['code']}{rl} · {label2}", 13, True, INK, "center")
         # drenajes y chicotes encima
         mk = {"chicote": [], "drain": []}
         for it, (a, b) in zip(row["items"], pos):
@@ -583,9 +584,13 @@ def layout(d: dict, max_h: float = 1150, legend: bool = True, banner: bool = Tru
     text(MARGIN, y, term(d, True), 17, True, INK)
     y += 16
     tot = totals(d)
-    entries = [(treatment(d, c) or {"code": c, "name": "", "color": "#888888"}) for c in used]
+    order = [t["code"] for t in d["treatments"]]                         # como se definieron (T1, T2, T3…)
+    entries = [(treatment(d, c) or {"code": c, "name": "", "color": "#888888"})
+               for c in sorted(used, key=lambda c: order.index(c) if c in order else len(order))]
     maxp = max([tot.get(t["code"], {}).get("plants", 0) for t in entries] + [1])
-    bar_x, bar_w = MARGIN + 230, min(460, W - 2 * MARGIN - 230 - 56)   # barra corta aunque el plano sea ancho
+    name_w = max([_text_w(t["name"] or "—", 15) for t in entries] + [0])
+    bar_x = MARGIN + max(230, 56 + name_w + 24)                           # la barra no tapa el nombre
+    bar_w = max(120, min(460, W - bar_x - MARGIN - 56))                   # corta aunque el plano sea ancho
     for t in entries:
         col = t["color"] if d["color_by"] == "trat" else "#6F7B5E"
         rect(MARGIN, y, 44, 28, _mix(col, .80), col, 1.4, None, 9)
