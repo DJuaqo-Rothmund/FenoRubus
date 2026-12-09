@@ -473,27 +473,40 @@ async function openCached(code) {
   S.wsFolder = null;
   const names = (await cacheGet(`${S.ws.code}/__index`)) || [];
   const got = await Promise.all(names.map((n) => cacheGet(`${S.ws.code}/${n}`)));
-  names.forEach((n, i) => { if (got[i]) { C.applyBundle(S.state, n, got[i]); S.bundles.push([n, got[i]]); } });
-  for (const p of pending()) { C.applyBundle(S.state, p.name, p.bundle); S.bundles.push([p.name, p.bundle]); }
+  // lo guardado en el navegador: solo los paquetes de este ensayo (limpia mezclas anteriores)
+  names.forEach((n, i) => { if (got[i] && ownBundle(got[i], S.ws.code)) { C.applyBundle(S.state, n, got[i]); S.bundles.push([n, got[i]]); } });
+  for (const p of pending()) {
+    if (ownBundle(p.bundle, S.ws.code)) { C.applyBundle(S.state, p.name, p.bundle); S.bundles.push([p.name, p.bundle]); }
+  }
 }
 
 async function loadWorkspace(code) {
   await openCached(code);
   if (S.bundles.length) render();
   else { $("rows").innerHTML = `<p class="muted">Cargando desde Google Drive…</p>`; $("mlist").innerHTML = ""; }
-  S.wsFolder = await folder(S.ws.code, S.sync);
+  const ws = S.ws;
+  const fid = await folder(ws.code, S.sync);
+  if (S.ws !== ws) return;          // se cambió de ensayo mientras tanto: no mezclar carpetas
+  S.wsFolder = fid;
   await pull();
 }
 
+// Un paquete es de este ensayo si dice serlo (o no dice nada: versiones antiguas). Así, aunque
+// alguno haya quedado en la carpeta equivocada, no se mezclan los datos de otro ensayo o predio.
+const ownBundle = (bundle, code) => !bundle?.workspace || bundle.workspace === code;
+
 async function pull() {
+  const ws = S.ws, fid = S.wsFolder;            // si se cambia de ensayo a mitad, se descarta
+  const same = () => S.ws === ws && S.wsFolder === fid;
   status("Sincronizando…");
-  const files = (await list(`'${S.wsFolder}' in parents and trashed=false`))
+  const files = (await list(`'${fid}' in parents and trashed=false`))
     .filter((f) => f.name.endsWith(".json")).sort((a, b) => a.name.localeCompare(b.name));
+  if (!same()) return 0;
   let n = 0, done = 0;
   const todo = files.filter((f) => !S.state.seen.has(f.name));
   const got = new Array(todo.length);
   await pool(todo, 8, async (f, i) => {      // en paralelo; se aplican después en orden
-    const key = `${S.ws.code}/${f.name}`;
+    const key = `${ws.code}/${f.name}`;
     let bundle = await cacheGet(key);
     if (!bundle) {
       bundle = await (await download(f.id)).json();
@@ -502,11 +515,13 @@ async function pull() {
     got[i] = bundle;
     if (todo.length > 8) status(`Sincronizando ${++done}/${todo.length}…`);
   });
+  if (!same()) return 0;
   todo.forEach((f, i) => {
+    if (!ownBundle(got[i], ws.code)) { S.state.seen.add(f.name); return; }
     n += C.applyBundle(S.state, f.name, got[i]);
     S.bundles.push([f.name, got[i]]);
   });
-  cachePut(`${S.ws.code}/__index`, files.map((f) => f.name));
+  cachePut(`${ws.code}/__index`, files.map((f) => f.name));
   await pushPending();
   status(`Sincronizado ${new Date().toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })}`);
   return n;
@@ -526,15 +541,18 @@ async function send(changes, settings = {}) {
 
 async function pushPending() {
   if (!S.wsFolder) return;                 // aún conectando con Drive: se envía al sincronizar
+  const ws = S.ws, fid = S.wsFolder, code = ws.code;
+  const key = K(`ac_pending_${code}`);
   const left = [];
-  for (const p of pending()) {
+  for (const p of JSON.parse(localStorage.getItem(key) || "[]")) {
+    if (!ownBundle(p.bundle, code)) continue;        // de otro ensayo: nunca a esta carpeta
     try {
-      await upload(S.wsFolder, p.name, new Blob([JSON.stringify(p.bundle)], { type: "application/json" }), "application/json");
-      cachePut(`${S.ws.code}/${p.name}`, p.bundle);
-      C.applyBundle(S.state, p.name, p.bundle);
+      await upload(fid, p.name, new Blob([JSON.stringify(p.bundle)], { type: "application/json" }), "application/json");
+      cachePut(`${code}/${p.name}`, p.bundle);
+      if (S.ws === ws) C.applyBundle(S.state, p.name, p.bundle);
     } catch (e) { left.push(p); status("Sin conexión: se enviará después"); }
   }
-  setPending(left);
+  localStorage.setItem(key, JSON.stringify(left));
 }
 
 // ================================================================== fotos
@@ -3045,9 +3063,9 @@ async function openCrop(mod) {
       store.set(K("ac_wslist"), JSON.stringify(S.workspaces));
       fillWorkspaces();
       if (S.workspaces.some((w) => w.code === S.ws.code)) {
-        S.ws = S.workspaces.find((w) => w.code === S.ws.code);
-        S.wsFolder = await folder(S.ws.code, S.sync);
-        if (await pull()) render();
+        const ws = S.ws = S.workspaces.find((w) => w.code === S.ws.code);
+        const fid = await folder(ws.code, S.sync);
+        if (S.ws === ws) { S.wsFolder = fid; if (await pull()) render(); }
       } else { await loadWorkspace($("ws").value); render(); }
     } catch (e) { status(e.message); }
     return;

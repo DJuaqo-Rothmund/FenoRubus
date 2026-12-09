@@ -4305,3 +4305,25 @@ def test_local_imports_exist():
                     if a.name != "*" and a.name not in defined[node.module] and sub not in defined:
                         bad.append(f"{os.path.relpath(path, root)}:{node.lineno} {node.module}.{a.name}")
     assert not bad, "\n".join(bad)
+
+
+def test_drive_sync_ignores_bundles_of_other_workspace(tmp_path):
+    """Un paquete del predio (AM) que quedó en la carpeta de Nuevas variedades (NV) no mezcla
+    las variedades del predio con las del ensayo."""
+    fake = FakeDrive()
+    cel, cws, copen, cdir = _device(tmp_path, "cel", fake)
+    pc, pws, popen, pdir = _device(tmp_path, "pc", fake)
+    am = copen(cws.by_code("AM"))
+    am.add_variety("Glen Lyon")
+    cel.run()
+    folder_of = {f["name"]: k for k, f in fake.files.items() if f["folder"]}
+    am_bundles = [f for f in fake.files.values() if not f["folder"] and folder_of["AM"] in f["parents"]
+                  and f["name"].endswith(".json")]
+    assert am_bundles
+    for i, f in enumerate(am_bundles):            # copia mal puesta en la carpeta de NV
+        fake.files[f"bad{i}"] = {**f, "name": f"20990101000000000{i}-otro.json", "parents": [folder_of["NV"]]}
+    pc.run()
+    nv = popen(pws.by_code("NV"))
+    assert all(v["name"] != "Glen Lyon" for v in nv.list_varieties())
+    pam = popen(pws.by_code("AM"))
+    assert any(v["name"] == "Glen Lyon" for v in pam.list_varieties())   # en el predio sí llega

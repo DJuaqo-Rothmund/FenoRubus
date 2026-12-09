@@ -237,6 +237,11 @@ class DriveSync:
         for f, raw in zip(new, self._parallel(lambda f: self._get(f["id"]), new)):
             name = f["name"]
             bundle = sync.loads(raw)
+            own = getattr(db, "code", "") or ""
+            if not f["shared"] and own and bundle.get("workspace") and bundle["workspace"] != own:
+                # paquete de otro ensayo o predio que quedó en esta carpeta: no se mezcla
+                db.execute("INSERT OR IGNORE INTO sync_seen(name) VALUES (?)", (name,))
+                continue
             with db.batch():          # todo el paquete en una transacción (y «visto» con él)
                 res = sync.apply_changes(db, bundle, self.data_dir, week_for_date=db.week_for_date,
                                          keep_newer=f["shared"] or bool(bundle.get("full")))
