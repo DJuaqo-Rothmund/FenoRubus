@@ -298,6 +298,16 @@ def android_post_notification(title: str, message: str) -> None:
         builder.setColor(0xFF0AB654 - (1 << 32))  # verde de la huella AeonCrop
     except Exception:
         pass
+    # logo original a color dentro de la notificación (icono grande)
+    try:
+        import os
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            "assets", "ui", "aeon_mark.png")
+        bmp = autoclass("android.graphics.BitmapFactory").decodeFile(path)
+        if bmp is not None:
+            builder.setLargeIcon(bmp)
+    except Exception:
+        pass
     builder.setContentTitle(cs(title))
     builder.setContentText(cs(message))
     builder.setStyle(BigText().bigText(cs(message)))
