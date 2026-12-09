@@ -123,7 +123,11 @@ export async function sectorMap(el, plan, { color, hasData, selected, eq, onSele
   for (const [id, names] of Object.entries(marks)) {
     const it = st.items.get(id);
     if (!it || !names.length) continue;
-    const html = `<span>🧪 ${names.map((n) => String(n).replace(/[&<>]/g, "")).join("<br>🧪 ")}</span>`;
+    // diseños: «🧪 nombre»; cosecha: {text, color} con «🚜» y el color del ensayo
+    const clean = (t) => String(t).replace(/[&<>]/g, "");
+    const lines = names.map((n) => (typeof n === "object" ? `<em style="color:${n.color}">🚜</em> ${clean(n.text)}` : `🧪 ${clean(n)}`));
+    const tone = names.find((n) => typeof n === "object")?.color;
+    const html = `<span${tone ? ` style="border-color:${tone}"` : ""}>${lines.join("<br>")}</span>`;
     const m = L.marker(it.center, { icon: L.divIcon({ className: "dsflag", html, iconSize: null, iconAnchor: [0, 0] }) });
     m.on("click", () => st.onSelect(id));
     m.addTo(st.map);

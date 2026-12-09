@@ -12,6 +12,7 @@ import { weekCompleted } from "./celebrate.js";
 import { photoHeat, pickPoint, sectorMap } from "./maps.js";
 import * as SC from "./scout.js";
 import * as DS from "./designs.js";
+import * as HV from "./cosecha.js";
 import * as YD from "./yield.js";
 import * as SH from "./sheet.js";
 import * as VO from "./voice.js";
@@ -2470,7 +2471,7 @@ async function renderMap(season) {
     try {
       await sectorMap($("map"), plan, { color: (s) => C.sectorColor(s.equipo, s.sector, false)[0], hasData,
         selected: S.mapSel, eq: S.mapEq, onSelect: (id) => { S.mapSel = id; renderMap(season); },
-        marks: Object.fromEntries([...designsBySector(plan)].map(([id, ds]) => [id, ds.map((d) => d.name)])) });
+        marks: mapMarks(plan) });
     } catch {                     // sin conexión al mapa: el plano dibujado de siempre
       $("map")._sector = null;
       drawPlanSvg(plan, hasData, season);
@@ -2483,6 +2484,13 @@ async function renderMap(season) {
 // Diseños de ensayos ubicados en este predio (por su predio, equipo de riego y sector). Se leen
 // de Drive una vez; cuando llegan, el mapa se vuelve a dibujar con sus banderitas.
 function loadMapDesigns(season) {
+  if (S.mapHarvest) S.mapHarvest = HV.cached();
+  else if (!S.mapHarvestLoading) {
+    S.mapHarvestLoading = HV.all({ api, list, folder, download, upload, updateFile, status, moduleRoot })
+      .then((hs) => { S.mapHarvest = hs; renderMap(season); })
+      .catch(() => { S.mapHarvest = []; })
+      .finally(() => { S.mapHarvestLoading = null; });
+  }
   if (S.mapDesigns) { S.mapDesigns = DS.cached(); return; }
   if (S.mapDesignsLoading) return;
   S.mapDesignsLoading = DS.all({ api, list, folder, download, upload, updateFile, status })
@@ -2490,11 +2498,21 @@ function loadMapDesigns(season) {
     .catch(() => { S.mapDesigns = []; })
     .finally(() => { S.mapDesignsLoading = null; });
 }
-function designsBySector(plan) {
+// Banderitas del mapa: recordatorios de cosecha (la máquina llega pronto) y diseños de ensayos.
+function mapMarks(plan) {
+  const out = {};
+  const sitesBy = designsBySector(plan, HV.reminders(S.mapHarvest || []).map(([s]) => s));
+  const st = new Map(HV.reminders(S.mapHarvest || []).map(([s, x]) => [s.uid, x]));
+  for (const [id, ss] of sitesBy) out[id] = ss.map((s) => ({ text: `Cosecha: ${HV.reminderLabel(s, st.get(s.uid))}`, color: s.color }));
+  for (const [id, ds] of designsBySector(plan)) (out[id] ||= []).push(...ds.map((d) => d.name));
+  return out;
+}
+
+function designsBySector(plan, items = S.mapDesigns || []) {
   const out = new Map();
   const norm = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
   const names = [plan.name, S.ws?.name, S.ws?.code].map(norm).filter(Boolean);
-  for (const d of S.mapDesigns || []) {
+  for (const d of items) {
     const w = DS.where(d);
     if (w.equipo == null || w.sector == null) continue;
     const p = norm(w.place);
@@ -3010,6 +3028,18 @@ function showCrops() {
   db.innerHTML = `<img src="diseno.png" alt=""><b>Diseño de ensayos</b><span>Hileras, tratamientos y el plano en metros</span>`;
   db.onclick = () => openDesigns();
   box.appendChild(db);
+  const hb = document.createElement("button");
+  hb.className = "cropcard dscropcard";
+  hb.innerHTML = `<img src="cosecha.png" alt=""><b>Calendario de cosecha</b><span>Cuándo pasa la máquina por cada ensayo</span>`;
+  hb.onclick = () => openCosecha();
+  box.appendChild(hb);
+}
+
+async function openCosecha() {
+  ["sync", "ws", "profiles"].forEach((id) => ($(id).hidden = true));
+  $("cropbtn").textContent = "Calendario de cosecha ▾";
+  $("cropbtn").hidden = false;
+  await HV.open({ api, list, folder, download, upload, updateFile, status, moduleRoot });
 }
 
 async function openDesign(uid) {
@@ -3161,6 +3191,7 @@ async function boot() {
   $("sync").onclick = () => pull().then(render).catch((e) => status(e.message));
   $("cropbtn").onclick = showCrops;
   DS.init();
+  HV.init();
   $("ws").onchange = (e) => openWs(e.target.value);
   document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => {
     S.tab = b.dataset.tab;

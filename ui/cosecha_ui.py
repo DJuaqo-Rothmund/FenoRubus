@@ -1,0 +1,399 @@
+"""
+ui/cosecha_ui.py
+================
+Calendario de cosecha (inicio del cultivo): el día que pasa la máquina por cada ensayo y cuándo
+le toca de nuevo (2 a 3 días). Datos y cálculos en cosecha.py; lo mismo en la web.
+
+* `HarvestHome` — hoy (qué ensayo toca, «Pasó hoy» / «Otro día…»), el calendario del mes con
+  un color por ensayo (pasadas hechas: punto lleno; próxima: franja suave) y «+ Ensayo».
+* `HarvestSite` — la ficha del ensayo: sus pasadas (se pueden borrar), editar y eliminar.
+Los recordatorios también salen en el mapa del predio (ui/sectors_ui.design_flags).
+"""
+from __future__ import annotations
+
+import datetime as _dt
+import threading
+
+from kivy.clock import Clock
+from kivy.graphics import Color, Ellipse, Line, Rectangle, RoundedRectangle
+from kivy.metrics import dp, sp
+from kivy.properties import ListProperty, ObjectProperty
+from kivy.uix.behaviors import ButtonBehavior
+from kivy.uix.gridlayout import GridLayout
+from kivy.uix.label import Label
+from kivy.uix.widget import Widget
+from kivymd.uix.boxlayout import MDBoxLayout
+
+import cosecha as K
+from ui import theme
+from ui.common import confirm, form_dialog
+from ui.plantas_ui import (PlRow, PlScreen, app, buttons, card, field, ic, lbl, pill, pills_row, section,
+                           swatch, _num, _screen)
+from ui.theme import c
+
+GREEN = "#1F3B2D"
+KIND_COL = {"late": "#C0392B", "due": "#B9770E", "soon": "#2E7D5B", "wait": "#6E7E75", "none": "#9AA39A"}
+
+
+def store() -> K.Store:
+    import crops
+    from platform_utils import data_subdir
+    return K.Store(data_subdir("cosecha", crops.current().id))
+
+
+def sync_now(done=None, quiet=True):
+    """Junta el calendario con Drive (en segundo plano)."""
+    a = app()
+
+    def work():
+        msg = None
+        try:
+            import crops
+            from drive_backup import DriveBackup
+            from ui.plantas_ui import db as plant_db
+            drv = DriveBackup(plant_db(), crop=crops.current())
+            if not drv.enabled or not drv.available:
+                msg = "Conecte su cuenta de Google en Ajustes para compartir el calendario con la web."
+            else:
+                r = store().sync(drv)
+                msg = f"Calendario al día · {r['subidos']} subido(s), {r['bajados']} bajado(s)"
+        except Exception as exc:  # noqa: BLE001
+            msg = f"No se pudo sincronizar: {exc}"
+        Clock.schedule_once(lambda *_: (None if quiet else a.toast(msg), done and done()))
+    threading.Thread(target=work, daemon=True).start()
+
+
+def pick_day(title, on_pick, day=None):
+    from kivymd.uix.pickers import MDDatePicker
+    d = day or _dt.date.today()
+    picker = MDDatePicker(year=d.year, month=d.month, day=d.day, title=title.upper(),
+                          primary_color=c(GREEN), accent_color=c("#FFFFFF"), selector_color=c("#2E7D5B"),
+                          text_toolbar_color=c("#FFFFFF"), text_button_color=c(GREEN))
+    picker.bind(on_save=lambda _w, value, _r: on_pick(value))
+    picker.open()
+
+
+def _long(d: _dt.date) -> str:
+    return f"{K.DAYS[d.weekday()]} {d.day} de {K.MONTHS[d.month - 1]}"
+
+
+def record_pass(s: dict, day, done=None):
+    s = store().get(s["uid"]) or s
+    K.add_pass(s, day)
+    store().save(s)
+    app().toast(f"Pasada anotada: {s['name']} · {_long(day)}")
+    if done:
+        done()
+    sync_now()
+
+
+# ============================================================================ calendario del mes
+class DayCell(ButtonBehavior, Widget):
+    """Un día del calendario: número, puntos llenos (pasó la máquina) y franjas suaves (le toca)."""
+    day = ObjectProperty(None, allownone=True)
+    marks = ListProperty([])          # [(color, "pass" | "next")]
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.bind(pos=self._draw, size=self._draw, marks=self._draw, day=self._draw)
+        self._lbl = Label(font_size=sp(12.5), color=c(theme.INK))
+        self.add_widget(self._lbl)
+
+    def _draw(self, *_):
+        self.canvas.before.clear()
+        lb = self._lbl
+        lb.text = str(self.day.day) if self.day else ""
+        lb.size = (self.width, dp(18))
+        lb.pos = (self.x, self.top - dp(20))
+        if not self.day:
+            return
+        today = self.day == _dt.date.today()
+        nexts = [col for col, k in self.marks if k == "next"]
+        done = [col for col, k in self.marks if k == "pass"]
+        lb.bold = today
+        with self.canvas.before:
+            Color(*c("#FFFFFF", .55))
+            RoundedRectangle(pos=(self.x + dp(1.5), self.y + dp(1.5)), size=(self.width - dp(3), self.height - dp(3)),
+                             radius=[dp(8)])
+            # le toca: franjas suaves al fondo, una por ensayo
+            if nexts:
+                h = (self.height - dp(26)) / len(nexts)
+                for i, col in enumerate(nexts):
+                    Color(*c(col, .26))
+                    Rectangle(pos=(self.x + dp(3), self.y + dp(4) + i * h), size=(self.width - dp(6), h - dp(1)))
+            # pasó la máquina: puntos llenos
+            r = dp(7)
+            n = len(done)
+            for i, col in enumerate(done):
+                cx = self.center_x - (n - 1) * (r + dp(2)) / 2 + i * (r + dp(2))
+                Color(*c(col))
+                Ellipse(pos=(cx - r / 2, self.y + dp(8)), size=(r, r))
+            if today:
+                Color(*c(GREEN))
+                Line(rounded_rectangle=(self.x + dp(1.5), self.y + dp(1.5), self.width - dp(3), self.height - dp(3), dp(8)),
+                     width=dp(1.6))
+
+
+def month_widget(sites, year, month, on_day):
+    colors = {s["uid"]: s["color"] for s in sites}
+    marks = K.month_marks(sites, year, month)
+    box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(2))
+    head = GridLayout(cols=7, size_hint_y=None, height=dp(20))
+    for dname in K.DAYS:
+        head.add_widget(Label(text=dname, font_size=sp(11), bold=True, color=c(theme.MUTED)))
+    box.add_widget(head)
+    weeks = K.month_grid(year, month)
+    grid = GridLayout(cols=7, size_hint_y=None, height=dp(54) * len(weeks), spacing=dp(2))
+    for wk in weeks:
+        for d in wk:
+            cell = DayCell(day=d, marks=[(colors.get(u, "#888888"), k) for u, k in marks.get(d, [])])
+            if d:
+                cell.bind(on_release=lambda w, d=d: on_day(d))
+            grid.add_widget(cell)
+    box.add_widget(grid)
+    return box
+
+
+# ============================================================================ inicio
+class HarvestHome(PlScreen):
+    month = None
+
+    def on_pre_enter(self, *_):
+        self.title = "Calendario de cosecha"
+        self.actions = [["cloud-sync-outline", lambda x: sync_now(self.refresh, quiet=False), "Sincronizar"],
+                        ["plus", lambda x: edit_site(None, self.refresh), "Nuevo ensayo"]]
+        if self.month is None:
+            t = _dt.date.today()
+            self.month = (t.year, t.month)
+        self.refresh()
+        sync_now(lambda *_: self.manager and self.manager.current == self.name and self.refresh())
+
+    def refresh(self, *_):
+        body = self.clear()
+        sites = store().all()
+        today = _dt.date.today()
+        k = card()
+        k.add_widget(lbl("Calendario de cosecha", 21, True, GREEN))
+        k.add_widget(lbl("Anote el día que pasa la máquina por cada ensayo: la app calcula la próxima pasada "
+                         "(cada 2 a 3 días) y avisa en el mapa del predio.", 12.5, False, theme.MUTED))
+        body.add_widget(k)
+        if not sites:
+            e = card()
+            e.add_widget(lbl("Todavía no hay ensayos en el calendario.", 14, True))
+            e.add_widget(buttons([("+  Agregar ensayo", lambda: edit_site(None, self.refresh), "d")], height=48))
+            body.add_widget(e)
+            return
+        # ---------------------------------------------------------- hoy
+        h = card()
+        h.add_widget(section(f"Hoy · {_long(today)}"))
+        order = {"late": 0, "due": 1, "soon": 2, "wait": 3, "none": 4}
+        for s in sorted(sites, key=lambda s: (order[K.status(s, today)["kind"]], s["name"].lower())):
+            st = K.status(s, today)
+            row = PlRow(title=s["name"] + (f"  ·  hileras {s['rows']}" if s["rows"] else ""),
+                        subtitle=f"[color={KIND_COL[st['kind']]}]{st['text']}[/color]",
+                        value="Ver ›", swatch=swatch(s["color"]))
+            row.bind(on_release=lambda *_, u=s["uid"]: open_site(u))
+            h.add_widget(row)
+            h.add_widget(pills_row([("Pasó hoy", lambda s=s: record_pass(s, today, self.refresh), st["kind"] in ("due", "late"),
+                                     120, s["color"]),
+                                    ("Otro día…", lambda s=s: pick_day(f"¿Qué día pasó por {s['name']}?",
+                                                                       lambda d, s=s: record_pass(s, d, self.refresh)),
+                                     False, 110, s["color"])], 34))
+        body.add_widget(h)
+        # ---------------------------------------------------------- mes
+        y, m = self.month
+        cal = card()
+        nav = MDBoxLayout(size_hint_y=None, height=dp(40), spacing=dp(6))
+        nav.add_widget(pill("‹", lambda: self.shift(-1), False, 44, GREEN, 38))
+        nav.add_widget(lbl(f"{K.MONTHS[m - 1].capitalize()} {y}", 17, True, GREEN, "center"))
+        nav.add_widget(pill("›", lambda: self.shift(1), False, 44, GREEN, 38))
+        cal.add_widget(nav)
+        cal.add_widget(month_widget(sites, y, m, self.day_dialog))
+        leg = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(2), padding=(0, dp(6), 0, 0))
+        leg.add_widget(lbl(f"{ic('circle', '#6E7E75', 11)} pasó la máquina    {ic('square-rounded', '#C9CFC8', 11)}"
+                           " le toca (2 a 3 días después)", 11.5, False, theme.MUTED))
+        for s in sites:
+            leg.add_widget(lbl(f"{ic('square-rounded', s['color'], 14)}  {s['name']}", 13, True))
+        cal.add_widget(leg)
+        body.add_widget(cal)
+        body.add_widget(buttons([("+  Agregar ensayo", lambda: edit_site(None, self.refresh), "g")], height=46))
+
+    def shift(self, step):
+        y, m = self.month
+        m += step
+        if m < 1:
+            y, m = y - 1, 12
+        elif m > 12:
+            y, m = y + 1, 1
+        self.month = (y, m)
+        self.refresh()
+
+    def day_dialog(self, day):
+        """Un día del calendario: qué pasó y qué tocaba; anotar una pasada ese día."""
+        sites = store().all()
+        box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(6))
+        any_ = False
+        for s in sites:
+            did = day in K.pass_dates(s)
+            w = K.next_window(s)
+            due = bool(w and w[0] <= day <= w[1])
+            if did or due:
+                any_ = True
+                box.add_widget(lbl(f"{ic('square-rounded', s['color'], 14)}  [b]{s['name']}[/b]: "
+                                   + ("pasó la máquina" if did else "le toca pasar"), 13.5))
+        if not any_:
+            box.add_widget(lbl("Sin pasadas ni pendientes este día.", 13, False, theme.MUTED))
+        box.add_widget(section("Anotar que pasó la máquina este día"))
+        dlg = {}
+
+        def mark(s):
+            record_pass(s, day, self.refresh)
+            if dlg.get("d"):
+                dlg["d"].dismiss()
+        box.add_widget(pills_row([(s["name"], lambda s=s: mark(s), False, None, s["color"]) for s in sites], 38))
+        dlg["d"] = form_dialog(_long(day).capitalize(), box, lambda _: True, ok_text="CERRAR")
+
+
+# ============================================================================ ficha del ensayo
+class HarvestSite(PlScreen):
+    uid = ""
+
+    def on_pre_enter(self, *_):
+        self.refresh()
+
+    def refresh(self, *_):
+        s = store().get(self.uid)
+        if s is None:
+            app().back()
+            return
+        self.title = s["name"]
+        self.actions = [["pencil-outline", lambda x: edit_site(s, self.refresh), "Editar"]]
+        body = self.clear()
+        today = _dt.date.today()
+        st = K.status(s, today)
+        k = card()
+        k.add_widget(lbl(f"{ic('square-rounded', s['color'], 20)}  {s['name']}", 20, True, GREEN))
+        info = " · ".join(x for x in (s["rows"] and f"hileras {s['rows']}", s["place"],
+                                     s["sector"] and f"sector {s['sector']}", s["riego"] and f"equipo {s['riego']}") if x)
+        if info:
+            k.add_widget(lbl(info, 13, False, theme.MUTED))
+        k.add_widget(lbl(f"[color={KIND_COL[st['kind']]}]{st['text']}[/color]", 14.5, True))
+        k.add_widget(lbl(f"La máquina vuelve cada {s['every_min']} a {s['every_max']} días.", 12, False, theme.MUTED))
+        k.add_widget(buttons([("Pasó hoy", lambda: record_pass(s, today, self.refresh), "p"),
+                              ("Otro día…", lambda: pick_day(f"¿Qué día pasó por {s['name']}?",
+                                                             lambda d: record_pass(s, d, self.refresh)), "g")], 46))
+        body.add_widget(k)
+        p = card()
+        p.add_widget(section("Pasadas de la máquina"))
+        ps = [x for x in s["passes"] if not x["deleted"]]
+        if not ps:
+            p.add_widget(lbl("Aún no hay pasadas anotadas.", 13, False, theme.MUTED))
+        prev = None
+        for x in ps:
+            d = _dt.date.fromisoformat(x["date"])
+            gap = f" · {(d - prev).days} días después" if prev else ""
+            prev = d
+            row = PlRow(title=_long(d).capitalize(), subtitle=f"pasó la máquina{gap}", value="Quitar",
+                        swatch=swatch(s["color"]))
+            row.bind(on_release=lambda *_, x=x: self.remove(x))
+            p.add_widget(row)
+        body.add_widget(p)
+        body.add_widget(buttons([("Eliminar del calendario", self.delete, "g")], height=44))
+
+    def remove(self, x):
+        def go():
+            s = store().get(self.uid)
+            K.remove_pass(s, x["uid"])
+            store().save(s)
+            self.refresh()
+            sync_now()
+        confirm("Quitar pasada", f"¿Quitar la pasada del {_long(_dt.date.fromisoformat(x['date']))}?", [("Quitar", go)])
+
+    def delete(self):
+        s = store().get(self.uid)
+
+        def go():
+            store().delete(self.uid)
+            sync_now()
+            app().back()
+        confirm("Eliminar del calendario", f"¿Eliminar «{s['name']}» y sus pasadas? Se borra también de Drive.",
+                [("Eliminar", go)])
+
+
+# ============================================================================ nuevo / editar
+def edit_site(s: dict | None, done=None):
+    """Datos del ensayo: nombre, color, hileras, ubicación (para el mapa) y cada cuántos días."""
+    new = s is None
+    n_sites = len(store().all())
+    s = dict(s or K.new_site("", K.COLORS[n_sites % len(K.COLORS)]))
+    box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(6))
+    f_name = field("Nombre del ensayo", s["name"])
+    f_rows = field("Hileras (p. ej. 669-672)", s["rows"])
+    f_place = field("Predio", s["place"])
+    f_sector = field("Sector", s["sector"])
+    f_riego = field("Equipo de riego", s["riego"])
+    f_min = field("Vuelve desde (días)", s["every_min"], "int")
+    f_max = field("Vuelve hasta (días)", s["every_max"], "int")
+    try:                                     # tomar los datos de un diseño de ensayo
+        from ui.design_ui import store as dstore
+        designs = dstore().all()
+    except Exception:  # noqa: BLE001
+        designs = []
+    if designs:
+        box.add_widget(section("Tomar los datos de un diseño"))
+
+        def use(d):
+            nums = [r["name"].replace("Hilera ", "") for r in d["rows"]]
+            f_name.text = d["name"]
+            f_rows.text = f"{nums[0]}-{nums[-1]}" if len(nums) > 1 else (nums[0] if nums else "")
+            f_place.text, f_sector.text, f_riego.text = d.get("place", ""), d.get("sector", ""), d.get("riego", "")
+            s["design"] = d["uid"]
+        box.add_widget(pills_row([(d["name"], lambda d=d: use(d), False, None, GREEN) for d in designs], 36))
+    for w in (f_name, f_rows, f_place, f_sector, f_riego):
+        box.add_widget(w)
+    two = MDBoxLayout(size_hint_y=None, height=dp(56), spacing=dp(8))
+    two.add_widget(f_min)
+    two.add_widget(f_max)
+    box.add_widget(two)
+    box.add_widget(section("Color en el calendario"))
+    col_box = MDBoxLayout(adaptive_height=True)
+
+    def colors():
+        col_box.clear_widgets()
+        row = MDBoxLayout(size_hint_y=None, height=dp(36), spacing=dp(6))
+        for col in K.COLORS:
+            b = pill("", lambda col=col: (s.update(color=col), colors()), s["color"] == col, 25, col, 36)
+            b.bg_off = c(col, .35)                    # se ve el color aunque no esté elegido
+            row.add_widget(b)
+        col_box.add_widget(row)
+    colors()
+    box.add_widget(col_box)
+
+    def ok(_):
+        name = f_name.text.strip()
+        if not name:
+            app().toast("Póngale un nombre al ensayo")
+            return False
+        cur = store().get(s["uid"]) or s
+        cur.update(name=name, rows=f_rows.text.strip(), place=f_place.text.strip(), sector=f_sector.text.strip(),
+                   riego=f_riego.text.strip(), color=s["color"], design=s.get("design", ""),
+                   every_min=_num(f_min.text, int) or K.EVERY_MIN, every_max=_num(f_max.text, int) or K.EVERY_MAX)
+        store().save(K.normalize(cur))
+        sync_now()
+        if done:
+            done()
+    form_dialog("Nuevo ensayo" if new else "Ensayo", box, ok)
+
+
+# ============================================================================ abrir
+def open_home():
+    _screen(HarvestHome, "cosecha")
+    app().go("cosecha")
+
+
+def open_site(uid):
+    s = _screen(HarvestSite, "cosecha_sitio")
+    s.uid = uid
+    if app().sm.current == "cosecha_sitio":
+        s.refresh()
+    app().go("cosecha_sitio")

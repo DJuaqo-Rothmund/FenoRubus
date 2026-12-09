@@ -788,3 +788,50 @@ main#designs { max-width: 1500px; }
 .dslegend .lbody em { color: #7D8272; font-style: normal; margin-left: auto; }
 .dsitem .holes { width: 70px; }
 .dschips .chip.drag { opacity: .45; } .dschips .chip.over { outline: 2px dashed #2E7D5B; outline-offset: 2px; }
+/* Calendario de cosecha */
+main#cosecha { max-width: 1300px; }
+.cocols { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(320px, 1.1fr); gap: 16px; align-items: start; }
+@media (max-width: 860px) { .cocols { grid-template-columns: 1fr; } }
+.corow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid #EFE7D8; }
+.corow .coname { all: unset; cursor: pointer; display: flex; gap: 10px; align-items: stretch; flex: 1 1 260px; min-width: 0; }
+.corow .coname i { width: 6px; border-radius: 3px; background: var(--c); flex: none; }
+.corow .coname span { display: grid; gap: 2px; min-width: 0; }
+.corow .coname b { color: #1F3B2D; font-size: 15px; }
+.corow .coname small { color: var(--muted); font-size: 12px; }
+.corow .coname em { font-style: normal; font-weight: 600; font-size: 13px; }
+.corow .coact { display: flex; gap: 6px; align-items: center; }
+.corow .cotoday.primary { background: var(--c); border-color: var(--c); }
+.codate { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+.codate input { width: 140px; padding: 4px 6px; }
+.codetail { background: #FBF8F1; border-radius: 12px; padding: 8px 12px; margin: 4px 0 8px; }
+.copass { display: flex; align-items: center; justify-content: space-between; padding: 4px 0; border-bottom: 1px dashed #EDE3D0; }
+.conav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.conav b { font-size: 18px; color: #1F3B2D; }
+.cocal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.codow { text-align: center; font-size: 11px; font-weight: 700; color: var(--muted); }
+.coday { position: relative; min-height: 62px; border: 1px solid #EFE7D8; border-radius: 10px; background: #fff; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 4px 3px; }
+.coday.out { opacity: .35; }
+.coday.today { outline: 2px solid #1F3B2D; }
+.coday span { font-size: 13px; color: #1F3B2D; }
+.coday .conext { width: 100%; display: grid; gap: 2px; }
+.coday .conext i { display: block; height: 7px; border-radius: 4px; opacity: .35; }
+.coday .codone { display: flex; gap: 3px; flex-wrap: wrap; justify-content: center; }
+.coday .codone b { width: 11px; height: 11px; border-radius: 50%; display: block; }
+.coleg { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 13px; }
+.coleg span { display: inline-flex; align-items: center; gap: 6px; }
+.coleg i { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+.coleg i.band { width: 18px; height: 7px; background: #9AA39A; opacity: .5; }
+.coleg b.dot { width: 10px; height: 10px; border-radius: 50%; background: #6E7E75; display: inline-block; }
+.cochips { display: flex; flex-wrap: wrap; gap: 8px; }
+.cochips .chip { border: 2px solid var(--c); background: #fff; border-radius: 999px; padding: 6px 12px; cursor: pointer; display: flex; gap: 6px; align-items: center; }
+.cochips .chip i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+.cochips .chip.on { background: var(--c); color: #fff; }
+.coform { display: grid; gap: 8px; min-width: min(420px, 80vw); }
+.coform label { display: grid; gap: 3px; font-size: 13px; color: var(--muted); }
+.coform .dsline label { display: flex; align-items: center; gap: 6px; }
+.cocolors { display: flex; gap: 6px; flex-wrap: wrap; }
+.cocolors button { width: 30px; height: 30px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px #ccc; cursor: pointer; }
+.cocolors button.on { box-shadow: 0 0 0 3px #1F3B2D; }
+#coday, #coedit { border: none; border-radius: 18px; padding: 20px 22px; box-shadow: 0 20px 50px rgba(31, 59, 45, .25); max-width: 92vw; }
+#coday h3, #coedit h3 { margin: 0 0 6px; color: #1F3B2D; }

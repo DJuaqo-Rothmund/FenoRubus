@@ -115,6 +115,7 @@ ICO_SAVE = resource_path("assets", "ui", "ico_save.png")     # guardar (disquete
 ICO_EXCEL = resource_path("assets", "ui", "ico_excel.png")   # Excel (hoja verde a línea)   # contador manual (Mediciones)
 CAMERA_ART = resource_path("assets", "ui", "camera_art.png")       # botón «Cámara» (obturador con brote)
 START_DISENO = resource_path("assets", "ui", "start_diseno.png")    # Diseño de ensayos (ilustración de Flow)
+START_COSECHA = resource_path("assets", "ui", "start_cosecha.png")      # calendario de cosecha
 START_TIMELINE = resource_path("assets", "ui", "start_timeline.png")  # Línea de tiempo (ilustración de Flow)
 START_PLANTAS = resource_path("assets", "ui", "start_plantas.png")  # diana sobre una planta (Plantas.svg)
 BLOB_PLANTAS = resource_path("assets", "ui", "blob_plantas.png")

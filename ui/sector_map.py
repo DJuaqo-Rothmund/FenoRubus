@@ -160,7 +160,7 @@ class SectorMap(StencilView):
     marks = ListProperty()
     fill_text = DictProperty()          # {id: "1,9 t/ha"}: se agrega al rótulo al acercar
     fill_k = NumericProperty(1.0)       # opacidad del relleno de los sectores (hileras encima: menos)
-    flags = DictProperty()              # {id: ["Bloqueadores solares", …]}: ensayos diseñados ahí
+    flags = DictProperty()              # {id: ["Bloqueadores solares" | ("Cosecha: … · mañana", "#color"), …]}
 
     MAX_ZOOM = 14.0
 
@@ -486,16 +486,18 @@ class SectorMap(StencilView):
                 if sid not in self._labels or not names:
                     continue
                 x, y = ts(*self._labels[sid])
-                tex = self._flag_tex(tuple(names))
+                texts = tuple(n[0] if isinstance(n, (tuple, list)) else n for n in names)
+                tone = next((n[1] for n in names if isinstance(n, (tuple, list))), "#2E7D5B")
+                tex = self._flag_tex(texts)
                 bw, bh = tex.width + dp(22), tex.height + dp(8)
                 bx, by = x - bw / 2, y + dp(10)
                 Color(0, 0, 0, .28)
                 RoundedRectangle(pos=(bx + dp(1), by - dp(2)), size=(bw, bh), radius=[dp(9)])
-                Color(*c("#2E7D5B"))
+                Color(*c(tone))
                 RoundedRectangle(pos=(bx - dp(2), by - dp(2)), size=(bw + dp(4), bh + dp(4)), radius=[dp(11)])
                 Color(1, 1, 1, 1)
                 RoundedRectangle(pos=(bx, by), size=(bw, bh), radius=[dp(9)])
-                Color(*c("#2E7D5B"))
+                Color(*c(tone))
                 Ellipse(pos=(bx + dp(7), by + bh / 2 - dp(4)), size=(dp(8), dp(8)))
                 Color(*c("#1F3B2D"))
                 Rectangle(texture=tex, size=tex.size, pos=(bx + dp(18), by + dp(4)))

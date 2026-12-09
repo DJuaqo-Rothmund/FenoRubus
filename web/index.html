@@ -44,6 +44,40 @@
     </section>
   </main>
 
+  <main id="cosecha" hidden>
+    <section class="card dshead">
+      <img src="cosecha.png" alt="" width="72" height="72">
+      <div class="grow"><h2>Calendario de cosecha</h2>
+        <div class="muted small">Anote el día que pasa la máquina por cada ensayo: se calcula la próxima pasada (cada 2 a 3
+          días) y avisa en el mapa del predio. Es el mismo calendario de la app (PhenoRubus › Calendario de cosecha).</div></div>
+      <span id="comsg" class="muted small"></span>
+      <button id="cosync" class="ghost">⟳ Actualizar</button>
+      <button id="conew" class="primary">＋ Ensayo</button>
+    </section>
+    <div class="cocols">
+      <section class="card" id="cotoday"></section>
+      <section class="card">
+        <div class="conav"><button id="coprev" class="ghost">‹</button><b id="comonth"></b><button id="conext" class="ghost">›</button></div>
+        <div id="cocal" class="cocal"></div>
+        <div id="coleg" class="coleg"></div>
+      </section>
+    </div>
+    <dialog id="coday"><h3 id="codaytitle"></h3><p class="muted small">Toque un ensayo para anotar que pasó la máquina este día.</p>
+      <div id="codaybody" class="cochips"></div><div class="dsadd"><button id="codayclose" class="ghost">Cerrar</button></div></dialog>
+    <dialog id="coedit"><form id="coform" class="coform">
+      <h3 id="coedittitle">Ensayo</h3>
+      <label>Nombre del ensayo <input id="co_name" required></label>
+      <label>Hileras <input id="co_rows" placeholder="669-672"></label>
+      <label>Predio <input id="co_place" placeholder="El Amanecer"></label>
+      <div class="dsline"><label>Sector <input id="co_sector" class="short"></label>
+        <label>Equipo de riego <input id="co_riego" class="short"></label></div>
+      <div class="dsline"><label>Vuelve cada <input id="co_every_min" type="number" min="1" class="short"></label>
+        <label>a <input id="co_every_max" type="number" min="1" class="short"> días</label></div>
+      <div class="label">COLOR EN EL CALENDARIO</div><div id="co_colors" class="cocolors"></div>
+      <div class="dsadd"><button type="button" id="coeditclose" class="ghost">Cancelar</button><button class="primary">Guardar</button></div>
+    </form></dialog>
+  </main>
+
   <main id="designs" hidden>
     <div id="dshome">
       <section class="card dshead">

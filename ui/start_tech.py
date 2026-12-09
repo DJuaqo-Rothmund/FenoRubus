@@ -408,6 +408,12 @@ KV = """
                 label: "Plantas"
                 accent: "#19C98A"
                 on_release: app.open_plantas()
+            TechTile:
+                id: ic_cosecha
+                source: theme.START_COSECHA
+                label: "Calendario de cosecha"
+                accent: "#FF2D82"
+                on_release: app.open_cosecha()
 """
 
 

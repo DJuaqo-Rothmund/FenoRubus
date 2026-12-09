@@ -525,6 +525,11 @@ class FenoRubusApp(MDApp):
         from ui import yield_ui
         yield_ui.open_home()
 
+    def open_cosecha(self):
+        """Calendario de cosecha: el día que pasa la máquina por cada ensayo y la próxima pasada."""
+        from ui import cosecha_ui
+        cosecha_ui.open_home()
+
     def open_plantas(self):
         """Módulo Plantas: hileras del campo y la ficha de cada planta de los ensayos."""
         from ui import plantas_ui

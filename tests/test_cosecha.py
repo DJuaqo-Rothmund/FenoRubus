@@ -1,0 +1,100 @@
+import datetime as dt
+
+import cosecha as K
+
+
+D = dt.date
+
+
+def test_window_and_status():
+    s = K.new_site("Bloqueadores")
+    assert K.status(s, D(2026, 12, 9))["kind"] == "none"
+    K.add_pass(s, "2026-12-09")
+    assert K.next_window(s) == (D(2026, 12, 11), D(2026, 12, 12))       # 2 a 3 días después
+    assert K.status(s, D(2026, 12, 9))["kind"] == "wait"
+    assert K.status(s, D(2026, 12, 10))["kind"] == "soon"                # mañana
+    st = K.status(s, D(2026, 12, 11))
+    assert st["kind"] == "due" and "hoy o mañana" in st["text"]
+    assert K.status(s, D(2026, 12, 12))["kind"] == "due"
+    assert K.status(s, D(2026, 12, 13))["kind"] == "late"
+    # se confirma la pasada (el 12): la próxima se calcula desde ahí
+    K.add_pass(s, D(2026, 12, 12))
+    assert K.next_window(s) == (D(2026, 12, 14), D(2026, 12, 15))
+    # anotar dos veces el mismo día no la repite; borrar la última vuelve a la anterior
+    K.add_pass(s, "2026-12-12")
+    assert len(K.pass_dates(s)) == 2
+    K.remove_pass(s, s["passes"][-1]["uid"])
+    assert K.last_pass(s) == D(2026, 12, 9)
+
+
+def test_month_marks_and_grid():
+    a = K.new_site("A", "#C0392B")
+    b = K.new_site("B", "#2E86C1", every_min=3, every_max=4)
+    K.add_pass(a, "2026-12-01")
+    K.add_pass(a, "2026-12-04")
+    K.add_pass(b, "2026-12-30")
+    m = K.month_marks([a, b], 2026, 12)
+    assert ("{}".format(a["uid"]), "pass") in m[D(2026, 12, 4)]
+    assert (a["uid"], "next") in m[D(2026, 12, 6)] and (a["uid"], "next") in m[D(2026, 12, 7)]
+    assert D(2027, 1, 2) not in m                                       # fuera del mes
+    weeks = K.month_grid(2026, 12)
+    assert weeks[0][0] is None and weeks[0][1] == D(2026, 12, 1)       # 1 de dic 2026 = martes
+    assert all(len(w) == 7 for w in weeks)
+
+
+def test_merge_keeps_passes_from_both():
+    s = K.new_site("A")
+    K.add_pass(s, "2026-12-01")
+    phone = K.normalize(dict(s, passes=[dict(p) for p in s["passes"]]))
+    web = K.normalize(dict(s, passes=[dict(p) for p in s["passes"]]))
+    K.add_pass(phone, "2026-12-03")
+    K.add_pass(web, "2026-12-04")
+    web["name"] = "A (renombrado)"
+    web["updated"] = K.now()
+    m = K.merge(phone, web)
+    assert [p["date"] for p in m["passes"] if not p["deleted"]] == ["2026-12-01", "2026-12-03", "2026-12-04"]
+    assert m["name"] == "A (renombrado)"
+    # un borrado gana sobre la versión vieja de la misma pasada
+    K.remove_pass(phone, phone["passes"][0]["uid"])
+    m = K.merge(phone, web)
+    assert K.pass_dates(m)[0] == D(2026, 12, 3)
+
+
+def test_map_flags_by_sector():
+    plan = {"name": "El Amanecer", "sectors": [{"id": "E2-S4", "equipo": 2, "sector": 4}]}
+    s = K.new_site("Bloqueadores", "#C0392B", place="El Amanecer", riego="2", sector="4")
+    K.add_pass(s, "2026-12-09")
+    assert K.map_flags([s], plan, today=D(2026, 12, 9)) == {}                  # aún falta
+    assert K.map_flags([s], plan, today=D(2026, 12, 10)) == {"E2-S4": [("Bloqueadores · mañana", "#C0392B")]}
+    assert K.map_flags([s], plan, today=D(2026, 12, 11))["E2-S4"][0][0].endswith("toca hoy")
+
+
+def test_store_sync_with_drive(tmp_path):
+    """Dos teléfonos anotan pasadas distintas del mismo ensayo: tras sincronizar, ambos las tienen."""
+    from test_core import FakeDrive, _device
+    fake = FakeDrive()
+    cel, *_ = _device(tmp_path, "cel", fake)
+    pc, *_ = _device(tmp_path, "pc", fake)
+    a = K.Store(str(tmp_path / "a"))
+    b = K.Store(str(tmp_path / "b"))
+    s = K.new_site("Cañas", place="El Amanecer")
+    K.add_pass(s, "2026-12-01")
+    a.save(s)
+    assert a.sync(cel.drive)["subidos"] == 1
+    assert b.sync(pc.drive)["bajados"] == 1
+    sb = b.get(s["uid"])
+    K.add_pass(sb, "2026-12-03")
+    b.save(sb)
+    sa = a.get(s["uid"])
+    K.add_pass(sa, "2026-12-04")
+    a.save(sa)
+    b.sync(pc.drive)
+    a.sync(cel.drive)
+    b.sync(pc.drive)
+    want = [D(2026, 12, 1), D(2026, 12, 3), D(2026, 12, 4)]
+    assert K.pass_dates(a.get(s["uid"])) == want and K.pass_dates(b.get(s["uid"])) == want
+    # borrar el ensayo en uno lo borra en el otro
+    a.delete(s["uid"])
+    a.sync(cel.drive)
+    b.sync(pc.drive)
+    assert b.get(s["uid"]) is None

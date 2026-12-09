@@ -26,8 +26,9 @@ MODULES = [
     ("nb", "Cuaderno de campo", "START_NOTEBOOK", "app.open_notebook()", "#6B4423"),
     ("yield", "Rendimiento", "START_YIELD", "app.open_yield()", "#2F7F92"),
     ("pl", "Plantas", "START_PLANTAS", "app.open_plantas()", "#2F6B4F"),
+    ("cos", "Calendario de cosecha", "START_COSECHA", "app.open_cosecha()", "#AB1D59"),
 ]
-TILE_BG = {"feno": "#F8D3E0", "nb": "#F1DDBF", "yield": "#CDE6EE", "pl": "#D9EDCF"}
+TILE_BG = {"feno": "#F8D3E0", "nb": "#F1DDBF", "yield": "#CDE6EE", "pl": "#D9EDCF", "cos": "#F4DCE6"}
 
 
 def _header(logo_h: int = 56, wordmark_h: int = 30, center: bool = True) -> str:

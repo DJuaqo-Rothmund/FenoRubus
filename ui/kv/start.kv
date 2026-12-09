@@ -530,6 +530,14 @@
                 color: theme.on_bg("#2F6B4F")
                 diameter: dp(112) * app.ui_k
                 on_release: app.open_plantas()
+        # Calendario de cosecha: cuándo pasa la máquina por cada ensayo (cada 2 a 3 días).
+        ModulePill:
+            source: theme.START_COSECHA
+            text: "Calendario de cosecha"
+            size_hint_x: None
+            width: (dp(150) * 2 + dp(16)) * app.ui_k
+            pos_hint: {"center_x": .5}
+            on_release: app.open_cosecha()
         Widget:
         AnchorLayout:
             size_hint_y: None

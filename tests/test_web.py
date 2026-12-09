@@ -364,3 +364,29 @@ def test_rename_point_in_web_reaches_app(tmp_path):
     sync.apply_changes(db, res["bundle"], str(tmp_path))
     db.sync_pheno_units()                                     # la app lo conserva
     assert [u["name"] for u in db.pheno_units()] == res["units"]
+
+
+@pytest.mark.skipif(NODE is None, reason="sin node")
+def test_cosecha_web_matches_app(tmp_path):
+    """Estado, próxima ventana y junta de versiones: igual en web/cosecha.js y cosecha.py."""
+    import datetime as dt
+    import cosecha as K
+    sites = []
+    for n, (days, lo, hi) in enumerate([([], 2, 3), ([9], 2, 3), ([7, 8], 2, 3), ([1, 4], 2, 3), ([2], 3, 4)]):
+        s = K.new_site(f"S{n}", every_min=lo, every_max=hi)
+        for d in days:
+            K.add_pass(s, dt.date(2026, 12, d))
+        sites.append(s)
+    a = K.new_site("A")
+    K.add_pass(a, "2026-12-01")
+    b = K.normalize(dict(a, passes=[dict(p) for p in a["passes"]]))
+    K.add_pass(a, "2026-12-03")
+    K.add_pass(b, "2026-12-04")
+    src, out = tmp_path / "in.json", tmp_path / "out.json"
+    src.write_text(json.dumps({"sites": sites, "today": "2026-12-10", "a": a, "b": b}))
+    subprocess.run([NODE, os.path.join(ROOT, "tests", "web_cosecha.mjs"), str(src), str(out)], check=True)
+    res = json.loads(out.read_text())
+    today = dt.date(2026, 12, 10)
+    assert res["status"] == [K.status(s, today)["kind"] for s in sites]
+    assert res["next"] == [[d.isoformat() for d in w] if w else None for w in map(K.next_window, sites)]
+    assert res["merged"] == [d.isoformat() for d in K.pass_dates(K.merge(a, b))]

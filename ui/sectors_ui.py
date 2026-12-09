@@ -30,17 +30,28 @@ class SectorRow(GlassButton):
 
 
 def design_flags(plan) -> dict:
-    """{id del sector: [nombres]} de los diseños de ensayos ubicados en este predio."""
+    """{id del sector: [nombres o (texto, color)]}: los diseños de ensayos ubicados en este predio
+    y los recordatorios del calendario de cosecha (la máquina pasa pronto por ahí)."""
+    names: list = []
     try:
         import trial_design as T
         from ui.design_ui import store
         a = app()
         ws = getattr(a, "workspace", None) or {}
         names = [ws.get("name"), ws.get("code")] if isinstance(ws, dict) else []
-        by = T.designs_by_sector(store().all(), plan, [n for n in names if n])
-        return {sid: [d["name"] for d in ds] for sid, ds in by.items()}
+        names = [n for n in names if n]
+        by = T.designs_by_sector(store().all(), plan, names)
+        out = {sid: [d["name"] for d in ds] for sid, ds in by.items()}
     except Exception:  # noqa: BLE001
-        return {}
+        out = {}
+    try:                                     # cosecha: la máquina pasa pronto (o toca, o va atrasada)
+        import cosecha as K
+        from ui.cosecha_ui import store as hstore
+        for sid, items in K.map_flags(hstore().all(), plan, names).items():
+            out.setdefault(sid, [])[:0] = [(f"Cosecha: {t}", col) for t, col in items]
+    except Exception:  # noqa: BLE001
+        pass
+    return out
 
 
 def sector_map_block(box, plan, status, selected, on_select, satellite=None):
