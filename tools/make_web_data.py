@@ -6,6 +6,8 @@ Datos de la versión web, generados desde la app para que nunca difieran:
 * web/bbch.json   escala BBCH, estadios principales y colores (phenology.py)
 * web/report.css  estilo de los informes (templates/base.html)
 * web/maps/*.json planos de sector de los predios (assets/maps)
+* web/disenos/    diseños de ensayos incluidos (assets/disenos) + index.json: la web los sube a
+                  Drive la primera vez, igual que la app
 * web/py.zip      código de informes de la app (PDF idénticos, con Pyodide en el navegador)
 
     python tools/make_web_data.py
@@ -59,6 +61,14 @@ def main():
         if name.endswith(".json"):
             shutil.copy(os.path.join(ROOT, "assets", "maps", name), os.path.join(maps, name))
     print("report.css y", len(os.listdir(maps)), "plano(s)")
+    dis = os.path.join(ROOT, "web", "disenos")
+    os.makedirs(dis, exist_ok=True)
+    names = sorted(n for n in os.listdir(os.path.join(ROOT, "assets", "disenos")) if n.endswith(".json"))
+    for name in names:
+        shutil.copy(os.path.join(ROOT, "assets", "disenos", name), os.path.join(dis, name))
+    with open(os.path.join(dis, "index.json"), "w", encoding="utf-8") as f:
+        json.dump(names, f)
+    print(len(names), "diseño(s) incluido(s)")
     scout_data()
     py_zip()
 

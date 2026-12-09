@@ -68,6 +68,19 @@ async function loadAll() {
       if (!d.deleted) out.push({ d: normalize(d), id: f.id });
     } catch { /* archivo dañado: se ignora */ }
   }));
+  // diseños incluidos con la app (web/disenos): se suben a Drive una vez, como hace la app. Si
+  // ya están en Drive (aunque se hayan borrado: queda la marca), no se tocan.
+  try {
+    const have = new Set(files.map((f) => f.name));
+    const idx = await (await fetch("disenos/index.json", { cache: "no-cache" })).json();
+    for (const name of idx) {
+      const d = await (await fetch(`disenos/${name}`, { cache: "no-cache" })).json();
+      if (!d.uid || have.has(`${d.uid}.json`)) continue;
+      const entry = { d: normalize(d), id: null };
+      await save(entry, true);
+      out.push(entry);
+    }
+  } catch { /* sin incluidos (o sin conexión): no pasa nada */ }
   out.sort((a, b) => String(b.d.updated || "").localeCompare(String(a.d.updated || "")));
   designs = out;
   X.status("");

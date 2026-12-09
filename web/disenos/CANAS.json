@@ -1,0 +1,483 @@
+{
+ "uid": "c4a9e1b7f203",
+ "name": "Cañas por metro lineal",
+ "place": "",
+ "spacing": 0.7,
+ "term": "trat",
+ "unit": "polines",
+ "per_polin": 13,
+ "color_by": "trat",
+ "treatments": [
+  {
+   "code": "T1",
+   "name": "Más de 10 cañas/m lineal",
+   "color": "#3F9B3A"
+  },
+  {
+   "code": "T2",
+   "name": "Entre 8 y 10 cañas/m lineal",
+   "color": "#2E86C1"
+  },
+  {
+   "code": "T3",
+   "name": "Menos de 8 cañas/m lineal",
+   "color": "#E07B2A"
+  }
+ ],
+ "reps": [
+  {
+   "name": "Rep. 1",
+   "style": "solid",
+   "color": "#2E9E7A"
+  },
+  {
+   "name": "Rep. 2",
+   "style": "dashed",
+   "color": "#C0563B"
+  },
+  {
+   "name": "Rep. 3",
+   "style": "dotted",
+   "color": "#5B5FC7"
+  },
+  {
+   "name": "Rep. 4",
+   "style": "solid",
+   "color": "#D08A2E"
+  },
+  {
+   "name": "Rep. 5",
+   "style": "dashed",
+   "color": "#C0457A"
+  },
+  {
+   "name": "Rep. 6",
+   "style": "dotted",
+   "color": "#3A8F9E"
+  },
+  {
+   "name": "Rep. 7",
+   "style": "solid",
+   "color": "#2E9E7A"
+  },
+  {
+   "name": "Rep. 8",
+   "style": "dashed",
+   "color": "#C0563B"
+  },
+  {
+   "name": "Rep. 9",
+   "style": "dotted",
+   "color": "#5B5FC7"
+  },
+  {
+   "name": "Rep. 10",
+   "style": "solid",
+   "color": "#D08A2E"
+  },
+  {
+   "name": "Rep. 11",
+   "style": "dashed",
+   "color": "#C0457A"
+  }
+ ],
+ "notes": "Tratamientos según cañas por metro lineal (T1 > 10 · T2 8 a 10 · T3 < 8). Cada tramo es un espacio entre polines con sus plantas contadas; el polín 1 está en la cabecera. Los polines 7 y 14 son drenajes de 9 m.",
+ "rows": [
+  {
+   "name": "Hilera 669",
+   "items": [
+    {
+     "t": "gap",
+     "kind": "borde",
+     "holes": 13
+    },
+    {
+     "t": "plot",
+     "code": "T2",
+     "rep": 3,
+     "holes": 13,
+     "plants": 13
+    },
+    {
+     "t": "plot",
+     "code": "T1",
+     "rep": 7,
+     "holes": 13,
+     "plants": 13
+    },
+    {
+     "t": "gap",
+     "kind": "borde",
+     "holes": 13
+    },
+    {
+     "t": "plot",
+     "code": "T1",
+     "rep": 1,
+     "holes": 13,
+     "plants": 13
+    },
+    {
+     "t": "plot",
+     "code": "T2",
+     "rep": 8,
+     "holes": 13,
+     "plants": 14
+    },
+    {
+     "t": "drain",
+     "m": 9.0,
+     "small": false
+    },
+    {
+     "t": "plot",
+     "code": "T1",
+     "rep": 10,
+     "holes": 13,
+     "plants": 13
+    },
+    {
+     "t": "plot",
+     "code": "T1",
+     "rep": 4,
+     "holes": 13,
+     "plants": 13
+    },
+    {
+     "t": "gap",
+     "kind": "borde",
+     "holes": 13
+    },
+    {
+     "t": "plot",
+     "code": "T3",
+     "rep": 2,
+     "holes": 13,
+     "plants": 13
+    },
+    {
+     "t": "plot",
+     "code": "T2",
+     "rep": 0,
+     "holes": 13,
+     "plants": 13
+    },
+    {
+     "t": "gap",
+     "kind": "borde",
+     "holes": 13
+    },
+    {
+     "t": "drain",
+     "m": 9.0,
+     "small": false
+    },
+    {
+     "t": "gap",
+     "kind": "borde",
+     "holes": 65
+    }
+   ]
+  },
+  {
+   "name": "Hilera 670",
+   "items": [
+    {
+     "t": "gap",
+     "kind": "borde",
+     "holes": 13
+    },
+    {
+     "t": "plot",
+     "code": "T2",
+     "rep": 10,
+     "holes": 13,
+     "plants": 14
+    },
+    {
+     "t": "gap",
+     "kind": "borde",
+     "holes": 52
+    },
+    {
+     "t": "drain",
+     "m": 9.0,
+     "small": false
+    },
+    {
+     "t": "gap",
+     "kind": "borde",
+     "holes": 26
+    },
+    {
+     "t": "plot",
+     "code": "T2",
+     "rep": 5,
+     "holes": 13,
+     "plants": 13
+    },
+    {
+     "t": "gap",
+     "kind": "borde",
+     "holes": 13
+    },
+    {
+     "t": "plot",
+     "code": "T3",
+     "rep": 9,
+     "holes": 13,
+     "plants": 13
+    },
+    {
+     "t": "plot",
+     "code": "T3",
+     "rep": 4,
+     "holes": 13,
+     "plants": 14
+    },
+    {
+     "t": "drain",
+     "m": 9.0,
+     "small": false
+    },
+    {
+     "t": "plot",
+     "code": "T3",
+     "rep": 6,
+     "holes": 13,
+     "plants": 14
+    },
+    {
+     "t": "plot",
+     "code": "T3",
+     "rep": 1,
+     "holes": 13,
+     "plants": 13
+    },
+    {
+     "t": "gap",
+     "kind": "borde",
+     "holes": 26
+    },
+    {
+     "t": "plot",
+     "code": "T3",
+     "rep": 10,
+     "holes": 13,
+     "plants": 13
+    }
+   ]
+  },
+  {
+   "name": "Hilera 671",
+   "items": [
+    {
+     "t": "gap",
+     "kind": "borde",
+     "holes": 26
+    },
+    {
+     "t": "plot",
+     "code": "T2",
+     "rep": 2,
+     "holes": 13,
+     "plants": 12
+    },
+    {
+     "t": "gap",
+     "kind": "borde",
+     "holes": 13
+    },
+    {
+     "t": "plot",
+     "code": "T1",
+     "rep": 8,
+     "holes": 13,
+     "plants": 13
+    },
+    {
+     "t": "plot",
+     "code": "T1",
+     "rep": 0,
+     "holes": 13,
+     "plants": 13
+    },
+    {
+     "t": "drain",
+     "m": 9.0,
+     "small": false
+    },
+    {
+     "t": "gap",
+     "kind": "borde",
+     "holes": 26
+    },
+    {
+     "t": "plot",
+     "code": "T3",
+     "rep": 3,
+     "holes": 13,
+     "plants": 14
+    },
+    {
+     "t": "gap",
+     "kind": "borde",
+     "holes": 13
+    },
+    {
+     "t": "plot",
+     "code": "T3",
+     "rep": 7,
+     "holes": 13,
+     "plants": 13
+    },
+    {
+     "t": "gap",
+     "kind": "borde",
+     "holes": 13
+    },
+    {
+     "t": "drain",
+     "m": 9.0,
+     "small": false
+    },
+    {
+     "t": "plot",
+     "code": "T1",
+     "rep": 6,
+     "holes": 13,
+     "plants": 14
+    },
+    {
+     "t": "plot",
+     "code": "T2",
+     "rep": 7,
+     "holes": 13,
+     "plants": 13
+    },
+    {
+     "t": "gap",
+     "kind": "borde",
+     "holes": 13
+    },
+    {
+     "t": "plot",
+     "code": "T3",
+     "rep": 0,
+     "holes": 13,
+     "plants": 13
+    },
+    {
+     "t": "plot",
+     "code": "T3",
+     "rep": 8,
+     "holes": 13,
+     "plants": 13
+    }
+   ]
+  },
+  {
+   "name": "Hilera 672",
+   "items": [
+    {
+     "t": "gap",
+     "kind": "borde",
+     "holes": 52
+    },
+    {
+     "t": "plot",
+     "code": "T2",
+     "rep": 1,
+     "holes": 13,
+     "plants": 13
+    },
+    {
+     "t": "plot",
+     "code": "T1",
+     "rep": 3,
+     "holes": 13,
+     "plants": 14
+    },
+    {
+     "t": "drain",
+     "m": 9.0,
+     "small": false
+    },
+    {
+     "t": "plot",
+     "code": "T2",
+     "rep": 9,
+     "holes": 13,
+     "plants": 14
+    },
+    {
+     "t": "plot",
+     "code": "T1",
+     "rep": 9,
+     "holes": 13,
+     "plants": 14
+    },
+    {
+     "t": "plot",
+     "code": "T1",
+     "rep": 5,
+     "holes": 13,
+     "plants": 13
+    },
+    {
+     "t": "plot",
+     "code": "T2",
+     "rep": 6,
+     "holes": 13,
+     "plants": 13
+    },
+    {
+     "t": "gap",
+     "kind": "borde",
+     "holes": 26
+    },
+    {
+     "t": "drain",
+     "m": 9.0,
+     "small": false
+    },
+    {
+     "t": "plot",
+     "code": "T2",
+     "rep": 4,
+     "holes": 13,
+     "plants": 14
+    },
+    {
+     "t": "gap",
+     "kind": "borde",
+     "holes": 13
+    },
+    {
+     "t": "plot",
+     "code": "T1",
+     "rep": 2,
+     "holes": 13,
+     "plants": 13
+    },
+    {
+     "t": "gap",
+     "kind": "borde",
+     "holes": 13
+    },
+    {
+     "t": "plot",
+     "code": "T3",
+     "rep": 5,
+     "holes": 13,
+     "plants": 13
+    }
+   ]
+  }
+ ],
+ "sector": "",
+ "riego": "",
+ "head": "",
+ "flip": false,
+ "updated": "2026-12-09T09:30:00.000"
+}

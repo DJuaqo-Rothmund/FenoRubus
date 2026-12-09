@@ -8,7 +8,7 @@ name: Web (GitHub Pages)
 on:
   push:
     branches: ["claude/lab-1.2"]
-    paths: ["web/**", "*.py", "templates/**", "assets/ui/**", "assets/crops/**", "tools/make_web_data.py",
+    paths: ["web/**", "*.py", "templates/**", "assets/ui/**", "assets/crops/**", "assets/disenos/**", "tools/make_web_data.py",
             "tools/web/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
