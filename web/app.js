@@ -681,7 +681,6 @@ async function addPhotos(v, files, kind) {
     const id = await upload(dir, name, blob, "image/jpeg");
     S.photoIds.set(name, id);
     S.photoUrls.set(name, URL.createObjectURL(blob));
-    added.push({ name, blob });
     cachePut(name, blob, "photos");
     const ch = C.photoChange(S.state, obs.uid, kind, `photos/T${season}/web/${name}`);
     changes.push(ch);
