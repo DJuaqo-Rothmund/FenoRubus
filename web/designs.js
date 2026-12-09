@@ -39,6 +39,7 @@ function normalize(d) {
   d.per_polin = Math.max(1, parseInt(d.per_polin) || 13);
   d.head = ["N", "S", "E", "O"].includes(d.head) ? d.head : "";
   d.flip = !!d.flip;
+  d.sector = String(d.sector ?? "").trim(); d.riego = String(d.riego ?? "").trim();
   d.treatments ||= []; d.reps = (d.reps && d.reps.length ? d.reps : [{}]);
   d.reps.forEach((r, i) => { r.name ||= REP_NAMES[i] || `Rep. ${i + 1}`; r.style ||= ["solid", "dashed", "dotted"][i % 3]; r.color ||= REP_COLORS[i % REP_COLORS.length]; });
   d.treatments.forEach((t, i) => { t.color ||= PALETTE[i % PALETTE.length]; t.name ??= ""; });
@@ -108,7 +109,7 @@ function renderList() {
     const longest = Math.max(1, ...d.rows.map((r) => rowLen(r, sp)));
     const b = document.createElement("button");
     b.className = "dscard";
-    b.innerHTML = `<b>${esc(d.name)}</b><span class="muted small">${esc([d.place, `${d.rows.length} hileras`,
+    b.innerHTML = `<b>${esc(d.name)}</b><span class="muted small">${esc([d.place, d.sector && `Sector ${d.sector}`, d.riego && `Equipo de riego ${d.riego}`, `${d.rows.length} hileras`,
       `${d.rows.reduce((a, r) => a + rowPlants(r), 0)} plantas`].filter(Boolean).join(" · "))}</span><div class="dsmini"></div>`;
     const mini = b.querySelector(".dsmini");
     d.rows.slice(0, 6).forEach((r) => mini.appendChild(strip(d, r, rowLen(r, sp) / longest)));
@@ -170,7 +171,8 @@ function changed() { renderEditor(); saveSoon(); drawSoon(); }
 
 function renderEditor() {
   const d = cur;
-  $("dsname").value = d.name; $("dsplace").value = d.place || ""; $("dssp").value = fmt(d.spacing);
+  $("dsname").value = d.name; $("dsplace").value = d.place || "";
+  $("dssector").value = d.sector || ""; $("dsriego").value = d.riego || ""; $("dssp").value = fmt(d.spacing);
   $("dsnotes").value = d.notes || "";
   $("dscolor").value = d.color_by;
   $("dsterm").value = d.term; $("dsunit").value = d.unit; $("dsperpol").value = d.per_polin;
@@ -536,6 +538,8 @@ export function init() {
   $("dsback").onclick = () => { cur = null; renderList(); };
   $("dsname").onchange = (e) => { cur.name = e.target.value.trim() || cur.name; changed(); };
   $("dsplace").onchange = (e) => { cur.place = e.target.value.trim(); changed(); };
+  $("dssector").onchange = (e) => { cur.sector = e.target.value.trim(); changed(); };
+  $("dsriego").onchange = (e) => { cur.riego = e.target.value.trim(); changed(); };
   $("dssp").onchange = (e) => { cur.spacing = num(e.target.value) || cur.spacing; changed(); };
   $("dsnotes").onchange = (e) => { cur.notes = e.target.value; changed(); };
   $("dscolor").onchange = (e) => { cur.color_by = e.target.value; changed(); };

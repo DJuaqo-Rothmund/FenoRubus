@@ -19,9 +19,12 @@ Tramos de una hilera, desde la cabecera:
 
 En «polines» (unit) los largos se anotan en polines: holes = polines × per_polin (13).
 
-Orientación: "head" = hacia dónde queda la cabecera (N, S, E, O). Las hileras van de oeste a este
-(o de sur a norte) de izquierda a derecha. "flip" = verlo entrando por el pie: el plano gira 180°
-(la cabecera abajo y las hileras al revés), con los textos derechos.
+Orientación: "head" = hacia dónde queda la cabecera (N, S, E, O). Las hileras se numeran de oeste
+a este (o de sur a norte si la cabecera está al este u oeste), en el orden de la lista. En el dibujo
+quedan donde corresponde según la brújula: con el norte arriba la Hilera 1 va a la izquierda; con
+el sur arriba, a la derecha. "flip" = verlo entrando por el pie: el plano gira 180° (la cabecera
+abajo y las hileras al revés), con los textos derechos.
+Ubicación: "place" (predio), "sector" y "riego" (equipo de riego).
     {"t": "drain", "m": 2.0, "small": false}                            drenaje (en metros)
 
 Una parcela cortada por un drenaje o un chicote se dibuja como UN solo cuadro con «46 + 98».
@@ -75,6 +78,8 @@ def normalize(d: dict) -> dict:
     d.setdefault("uid", uuid.uuid4().hex[:12])
     d.setdefault("name", "Ensayo")
     d.setdefault("place", "")
+    d["sector"] = str(d.get("sector") or "").strip()          # sector del predio
+    d["riego"] = str(d.get("riego") or "").strip()            # equipo de riego
     d["spacing"] = float(d.get("spacing") or 0.35)
     d["color_by"] = d.get("color_by") if d.get("color_by") in ("trat", "rep") else "trat"
     d.setdefault("notes", "")
@@ -275,6 +280,32 @@ def _free_span(a: float, b: float, cuts: list[tuple[float, float]]) -> tuple[flo
     return best
 
 
+def top_side(d: dict) -> str:
+    """Punto cardinal que queda arriba en el dibujo ("" si no hay cabecera definida)."""
+    head = d.get("head") or ""
+    if not head:
+        return ""
+    return OPPOSITE[head] if d.get("flip") else head
+
+
+def rows_reversed(d: dict) -> bool:
+    """¿Las hileras se ven de mayor a menor número de izquierda a derecha? Se numeran de oeste a
+    este (o de sur a norte): quedan al revés cuando arriba está el sur (el oeste a la derecha) o el
+    este (el sur a la derecha). Sin cabecera definida, solo al dar vuelta el plano."""
+    top = top_side(d)
+    return top in ("S", "E") if top else bool(d.get("flip"))
+
+
+def location(d: dict) -> str:
+    """«El Amanecer · Sector 3 · Equipo de riego 2» (lo que haya)."""
+    parts = [d.get("place") or ""]
+    if d.get("sector"):
+        parts.append(f"Sector {d['sector']}")
+    if d.get("riego"):
+        parts.append(f"Equipo de riego {d['riego']}")
+    return " · ".join(x for x in parts if x)
+
+
 def layout(d: dict, max_h: float = 1150, legend: bool = True) -> dict:
     """Primitivas de dibujo (px, y hacia abajo): rect, line, text, circle, poly.
     Las usan to_svg (web), to_png (app) y to_pdf."""
@@ -320,7 +351,7 @@ def layout(d: dict, max_h: float = 1150, legend: bool = True) -> dict:
         circle(W - MARGIN - 30, 70, 40, "#2A4D3B")         # adorno en la esquina
         circle(W - MARGIN - 86, 100, 16, "#28483A")
     text(MARGIN + 12, 58, d["name"] or "Ensayo", 28, True, HEAD_INK)
-    sub = " · ".join(x for x in (d.get("place"), "Mapeo en metros") if x)
+    sub = " · ".join(x for x in (location(d), "Mapeo en metros") if x)
     text(MARGIN + 12, 84, sub, 15, False, "#CFE3D6")
     tn = term(d, len(used) != 1).lower()
     chips = [f"{len(rows)} hilera{'s' if len(rows) != 1 else ''}", f"{sum(s['plants'] for s in st)} plantas",
@@ -371,7 +402,9 @@ def layout(d: dict, max_h: float = 1150, legend: bool = True) -> dict:
     i_field = len(P)
     marks: dict[str, list] = {"chicote": [], "drain": []}
     xs = []
-    for ci, row in enumerate(rows):
+    # orden en el dibujo: el giro de 180° (flip) ya invierte una vez
+    cols = rows[::-1] if rows_reversed(d) != flip else rows
+    for ci, row in enumerate(cols):
         x = xa + ci * (COL_W + COL_GAP)
         xs.append(x)
         pos = positions(row, sp)
@@ -477,7 +510,7 @@ def layout(d: dict, max_h: float = 1150, legend: bool = True) -> dict:
         fixed.append(("text", xp + COL_W / 2, yl + 18, lt, 14, True, HEAD_INK, "center"))
     # líneas entre hileras: el mismo drenaje / chicote (el más cercano, a menos de 15 m)
     for kind, color in (("drain", DRAIN_LINE), ("chicote", "#A08F70")):
-        for ci in range(len(rows) - 1):
+        for ci in range(len(cols) - 1):
             for c, ya in marks[kind][ci]:
                 near = min(marks[kind][ci + 1], key=lambda m: abs(m[0] - c), default=None)
                 if near and abs(near[0] - c) <= 15:
@@ -505,7 +538,7 @@ def layout(d: dict, max_h: float = 1150, legend: bool = True) -> dict:
     tot = totals(d)
     entries = [(treatment(d, c) or {"code": c, "name": "", "color": "#888888"}) for c in used]
     maxp = max([tot.get(t["code"], {}).get("plants", 0) for t in entries] + [1])
-    bar_x, bar_w = MARGIN + 230, W - 2 * MARGIN - 230 - 56
+    bar_x, bar_w = MARGIN + 230, min(460, W - 2 * MARGIN - 230 - 56)   # barra corta aunque el plano sea ancho
     for t in entries:
         col = t["color"] if d["color_by"] == "trat" else "#6F7B5E"
         rect(MARGIN, y, 44, 28, _mix(col, .80), col, 1.4, None, 9)
@@ -564,8 +597,12 @@ def layout(d: dict, max_h: float = 1150, legend: bool = True) -> dict:
             notes.append((f"{name} desde la cabecera ({heads})",
                           " | ".join(" · ".join(fmt_m(v) for v in vals) or "–" for vals in mp[kind]) + " m"))
     if head:
+        ew = head in ("N", "S")
+        first = rows[0]["name"] if rows else "Hilera 1"
+        side = "derecha" if rows_reversed(d) else "izquierda"
         notes.append(("Orientación", f"cabecera al {HEADS[head].lower()}; las hileras se ven "
-                      + ("entrando por el pie (el plano está dado vuelta)" if flip else "entrando por la cabecera")))
+                      + ("entrando por el pie (el plano está dado vuelta)" if flip else "entrando por la cabecera")
+                      + f"; se numeran de {'oeste a este' if ew else 'sur a norte'} ({first} a la {side})"))
     notes.append(("Cómo leer", f"hoyos a {fmt_m(sp)} m · el número es de plantas contadas"
                   + (f" · cada marca café al costado es un polín ({d['per_polin']} plantas)" if d["unit"] == "polines" else "")
                   + (" · «46 + 98»: la parcela sigue después del drenaje" if any(mp["drain"]) else "")))
@@ -720,12 +757,12 @@ def to_pdf(d: dict) -> bytes:
     pw, ph = (pdfdoc.PAGE_W, pdfdoc.PAGE_H)
     land = L["w"] > L["h"] * 1.05
     doc = PDFDoc(title=d.get("name") or "Diseño de ensayo", author="AeonCrop")
-    old = pdfdoc.PAGE_H
-    if land:                                   # A4 horizontal: el alto de hoja cambia
+    old = (pdfdoc.PAGE_W, pdfdoc.PAGE_H)
+    if land:                                   # A4 horizontal: ancho y alto de hoja cambian
         pw, ph = ph, pw
     s = min((pw - 40) / L["w"], (ph - 40) / L["h"])
     ox, oy = (pw - L["w"] * s) / 2, 20
-    pdfdoc.PAGE_H = ph
+    pdfdoc.PAGE_W, pdfdoc.PAGE_H = pw, ph     # la hoja (MediaBox) y el eje y usan estas medidas
     try:
         doc.add_page()
         for p in L["prims"]:
@@ -758,9 +795,7 @@ def to_pdf(d: dict) -> bytes:
                 doc.text(ox + x * s, oy + y * s, t, size * s, bold, color, align)
         data = doc.output()
     finally:
-        pdfdoc.PAGE_H = old
-    if land:   # tamaño de hoja horizontal
-        data = data.replace(b"/MediaBox [0 0 595.28 841.89]", b"/MediaBox [0 0 841.89 595.28]")
+        pdfdoc.PAGE_W, pdfdoc.PAGE_H = old
     return data
 
 

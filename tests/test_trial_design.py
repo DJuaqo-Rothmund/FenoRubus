@@ -151,3 +151,33 @@ def test_bundled_nv2_design(tmp_path):
     assert [g["code"] for g in T.groups(d["rows"][0])] == ["ED", "CL", "B11", "B12"]
     st.delete(d["uid"])
     assert st.add_bundled("assets/disenos") == 0 and all(x["name"] != "Nuevas variedades 2" for x in st.all())
+
+
+def test_rows_follow_compass():
+    """Las hileras se numeran de oeste a este: con el sur arriba la Hilera 1 queda a la derecha."""
+    import trial_design as T
+    d = T.new_design("Orden", rows=4)
+    for r in d["rows"]:
+        r["items"] = [{"t": "plot", "code": "A", "rep": 0, "holes": 10, "plants": 10}]
+    d["treatments"] = [{"code": "A"}]
+
+    def order(**kw):
+        P = T.layout(dict(d, **kw))["prims"]
+        return [t for _, t in sorted((p[1], p[3]) for p in P
+                                     if p[0] == "text" and str(p[3]).startswith("Hilera"))]
+    up = ["Hilera 1", "Hilera 2", "Hilera 3", "Hilera 4"]
+    down = up[::-1]
+    assert order(head="N", flip=False) == up
+    assert order(head="N", flip=True) == down
+    assert order(head="S", flip=False) == down
+    assert order(head="S", flip=True) == up
+    assert order(head="E", flip=False) == down
+    assert order(head="O", flip=False) == up
+    assert order(head="", flip=True) == down
+
+
+def test_location_sector_riego():
+    import trial_design as T
+    d = T.normalize({"name": "X", "place": "El Amanecer", "sector": " 3 ", "riego": "2", "rows": []})
+    assert T.location(d) == "El Amanecer · Sector 3 · Equipo de riego 2"
+    assert "Sector 3" in T.to_svg(d) if hasattr(T, "to_svg") else True

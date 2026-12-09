@@ -169,7 +169,7 @@ class DesignsHome(PlScreen):
         box = Factory.PlCard()
         box.padding = (dp(4), dp(6), dp(4), dp(6))
         row = PlRow(title=d["name"], value="Abrir ›", swatch=swatch(GREEN),
-                    subtitle=" · ".join(x for x in (d.get("place"), f"{len(d['rows'])} hileras",
+                    subtitle=" · ".join(x for x in (T.location(d), f"{len(d['rows'])} hileras",
                                                     f"{sum(s['plants'] for s in st)} plantas") if x))
         row.bind(on_release=lambda *_: open_editor(d["uid"]))
         box.add_widget(row)
@@ -196,10 +196,12 @@ class DesignsHome(PlScreen):
         box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(6))
         f_name = field("Nombre del ensayo (p. ej. «La Esperanza LE2»)")
         f_place = field("Lugar o predio (opcional)")
+        f_sector = field("Sector (opcional)")
+        f_riego = field("Equipo de riego (opcional)")
         f_rows = field("¿Cuántas hileras?", "2", "int")
         f_sp = field("Distancia entre hoyos (m)", "0,35")
         f_reps = field("¿Cuántas repeticiones?", "2", "int")
-        for w in (f_name, f_place, f_rows, f_sp, f_reps):
+        for w in (f_name, f_place, f_sector, f_riego, f_rows, f_sp, f_reps):
             box.add_widget(w)
         opts = {"term": "var", "unit": "plantas", "head": ""}
         box.add_widget(_choice_block(opts))
@@ -212,6 +214,7 @@ class DesignsHome(PlScreen):
             n = max(1, min(30, _num(f_rows.text, int) or 1))
             d = T.new_design(name, f_place.text.strip(), _num(f_sp.text) or .35, n)
             d["reps"] = [{} for _ in range(max(1, min(6, _num(f_reps.text, int) or 1)))]
+            d.update(sector=f_sector.text.strip(), riego=f_riego.text.strip())
             d.update(term=opts["term"], unit=opts["unit"], per_polin=opts.get("per_polin", T.PER_POLIN),
                      head=opts.get("head", ""))
             d = store().save(T.normalize(d))
@@ -815,10 +818,12 @@ class DesignEditor(PlScreen):
         box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(6))
         f_name = field("Nombre del ensayo", d["name"])
         f_place = field("Lugar o predio", d.get("place", ""))
+        f_sector = field("Sector", d.get("sector", ""))
+        f_riego = field("Equipo de riego", d.get("riego", ""))
         f_sp = field("Distancia entre hoyos (m)", T.fmt_m(d["spacing"]))
         f_notes = field("Notas para el plano (opcional)", d.get("notes", ""), multiline=True)
         f_notes.height = dp(90)
-        for w in (f_name, f_place, f_sp, f_notes):
+        for w in (f_name, f_place, f_sector, f_riego, f_sp, f_notes):
             box.add_widget(w)
         opts = {"term": d["term"], "unit": d["unit"], "per_polin": d["per_polin"], "head": d["head"]}
         box.add_widget(_choice_block(opts))
@@ -826,6 +831,7 @@ class DesignEditor(PlScreen):
 
         def ok(_):
             d.update(name=f_name.text.strip() or d["name"], place=f_place.text.strip(),
+                     sector=f_sector.text.strip(), riego=f_riego.text.strip(),
                      spacing=_num(f_sp.text) or d["spacing"], notes=f_notes.text.strip(), **opts)
             self.title = d["name"]
             self.save()
