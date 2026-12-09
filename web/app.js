@@ -2451,13 +2451,42 @@ async function renderMap(season) {
     $("map").classList.add("leaf");
     try {
       await sectorMap($("map"), plan, { color: (s) => C.sectorColor(s.equipo, s.sector, false)[0], hasData,
-        selected: S.mapSel, eq: S.mapEq, onSelect: (id) => { S.mapSel = id; renderMap(season); } });
+        selected: S.mapSel, eq: S.mapEq, onSelect: (id) => { S.mapSel = id; renderMap(season); },
+        marks: Object.fromEntries([...designsBySector(plan)].map(([id, ds]) => [id, ds.map((d) => d.name)])) });
     } catch {                     // sin conexión al mapa: el plano dibujado de siempre
       $("map")._sector = null;
       drawPlanSvg(plan, hasData, season);
     }
   } else drawPlanSvg(plan, hasData, season);
   sectorInfo(plan, obs, inSector);
+  loadMapDesigns(season);
+}
+
+// Diseños de ensayos ubicados en este predio (por su predio, equipo de riego y sector). Se leen
+// de Drive una vez; cuando llegan, el mapa se vuelve a dibujar con sus banderitas.
+function loadMapDesigns(season) {
+  if (S.mapDesigns) { S.mapDesigns = DS.cached(); return; }
+  if (S.mapDesignsLoading) return;
+  S.mapDesignsLoading = DS.all({ api, list, folder, download, upload, updateFile, status })
+    .then((ds) => { S.mapDesigns = ds; renderMap(season); })
+    .catch(() => { S.mapDesigns = []; })
+    .finally(() => { S.mapDesignsLoading = null; });
+}
+function designsBySector(plan) {
+  const out = new Map();
+  const norm = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const names = [plan.name, S.ws?.name, S.ws?.code].map(norm).filter(Boolean);
+  for (const d of S.mapDesigns || []) {
+    const w = DS.where(d);
+    if (w.equipo == null || w.sector == null) continue;
+    const p = norm(w.place);
+    if (p && !names.some((n) => n === p || n.includes(p) || p.includes(n))) continue;
+    const s = plan.sectors.find((x) => x.equipo === w.equipo && x.sector === w.sector);
+    if (!s) continue;
+    if (!out.has(s.id)) out.set(s.id, []);
+    out.get(s.id).push(d);
+  }
+  return out;
 }
 
 function drawPlanSvg(plan, hasData, season) {
@@ -2497,6 +2526,14 @@ function sectorInfo(plan, obs, inSector) {
   const head = document.createElement("div");
   head.innerHTML = `<b>${sel.nombre}</b> <span class="muted small">· ${sel.ha ?? "?"} ha · ${sel.hileras ?? "?"} hileras · ${(sel.variedades || []).join(", ")}</span>`;
   info.appendChild(head);
+  for (const d of designsBySector(plan).get(sel.id) || []) {     // ensayos diseñados en este sector
+    const b = document.createElement("div");
+    b.className = "unit dsunit";
+    b.innerHTML = `<span><b></b><br><span class="muted small">Diseño de ensayo · ${d.rows.length} hileras</span></span><span class="badge">Abrir plano ›</span>`;
+    b.querySelector("b").textContent = `🧪 ${d.name}`;
+    b.onclick = () => openDesign(d.uid);
+    info.appendChild(b);
+  }
   const units = inSector(sel);
   if (!units.length) info.insertAdjacentHTML("beforeend", `<p class="muted small">Sin registros creados en este sector (se crean en Ajustes › Nuevo sector).</p>`);
   for (const v of units) {
@@ -2955,6 +2992,13 @@ function showCrops() {
   db.innerHTML = `<img src="diseno.png" alt=""><b>Diseño de ensayos</b><span>Hileras, tratamientos y el plano en metros</span>`;
   db.onclick = () => openDesigns();
   box.appendChild(db);
+}
+
+async function openDesign(uid) {
+  ["sync", "ws", "profiles"].forEach((id) => ($(id).hidden = true));
+  $("cropbtn").textContent = "Diseño de ensayos ▾";
+  $("cropbtn").hidden = false;
+  await DS.openUid({ api, list, folder, download, upload, updateFile, status }, uid);
 }
 
 async function openDesigns() {

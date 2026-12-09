@@ -87,6 +87,26 @@ function saveSoon() {
   saveTimer = setTimeout(() => save(e).catch((er) => { $("dsmsg").textContent = `No se pudo guardar: ${er.message}`; }), 900);
 }
 
+// ------------------------------------------------------------------ para el mapa del predio
+// Los diseños (una vez por sesión) y dónde están: predio, equipo de riego y sector (números).
+let loadedOnce = null;
+export async function all(ctx) {
+  X ||= ctx;
+  loadedOnce ||= loadAll().catch((e) => { loadedOnce = null; throw e; });
+  await loadedOnce;
+  return designs.map((e) => e.d);
+}
+export const cached = () => designs.map((e) => e.d);   // los que hay ahora (con los recién creados)
+export function where(d) {
+  const n = (s) => { const m = String(s ?? "").match(/\d+/); return m ? parseInt(m[0], 10) : null; };
+  return { place: String(d.place || "").trim(), equipo: n(d.riego), sector: n(d.sector) };
+}
+export async function openUid(ctx, uid) {
+  await open(ctx);
+  const e = designs.find((x) => x.d.uid === uid);
+  if (e) edit(e);
+}
+
 // ------------------------------------------------------------------ páginas
 export async function open(ctx) {
   X = ctx;
@@ -94,7 +114,7 @@ export async function open(ctx) {
   $("designs").hidden = false;
   cur = null;
   renderList();
-  try { await loadAll(); } catch (e) { $("dslist").innerHTML = `<p class="warn">${esc(e.message)}</p>`; return; }
+  try { await loadAll(); loadedOnce = Promise.resolve(); } catch (e) { $("dslist").innerHTML = `<p class="warn">${esc(e.message)}</p>`; return; }
   renderList();
 }
 
@@ -338,7 +358,7 @@ async function draw() {
   const box = $("dsplan");
   if (!box.innerHTML) box.innerHTML = `<p class="muted small">Preparando el dibujo (la primera vez tarda un poco)…</p>`;
   try {
-    const out = await py("design_svg", [JSON.stringify(cur)]);
+    const out = await py("design_svg", [JSON.stringify(cur), JSON.stringify({ horizontal: !!viewOf().horiz })]);
     if (seq !== drawSeq) return;
     const sl = box.scrollLeft, st = box.scrollTop;
     box.innerHTML = out.svg;
@@ -361,7 +381,7 @@ function allViews() {
   return views;
 }
 function viewOf() {
-  return { mode: "fit", z: 1, wide: false, ...(cur && allViews()[cur.uid]) };
+  return { mode: "fit", z: 1, wide: false, horiz: false, ...(cur && allViews()[cur.uid]) };
 }
 function saveView(v) {
   if (!cur) return;
@@ -390,7 +410,8 @@ function applyView(v = viewOf()) {
   $("dszr").value = Math.round(k * 100);
   $("dszl").textContent = `${Math.round(k * 100)} %`;
   document.querySelectorAll("#dszoom [data-zm]").forEach((b) =>
-    b.classList.toggle("on", b.dataset.zm === v.mode || (b.dataset.zm === "wide" && v.wide)));
+    b.classList.toggle("on", b.dataset.zm === v.mode || (b.dataset.zm === "wide" && v.wide)
+      || (b.dataset.zm === "horiz" && v.horiz)));
   return k;
 }
 function setView(change) {
@@ -419,6 +440,7 @@ function initZoom() {
       const v = viewOf(), k = v.mode === "zoom" ? v.z : fitScale(v.mode);
       zoomTo(k * (m === "in" ? 1.25 : 0.8));
     } else if (m === "wide") setView((v) => ({ wide: !v.wide }));
+    else if (m === "horiz") { setView((v) => ({ horiz: !v.horiz })); draw(); }
     else setView(() => ({ mode: m }));
   }));
   $("dszr").oninput = (e) => zoomTo(e.target.value / 100);

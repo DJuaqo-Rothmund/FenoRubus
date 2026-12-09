@@ -296,6 +296,39 @@ def rows_reversed(d: dict) -> bool:
     return top in ("S", "E") if top else bool(d.get("flip"))
 
 
+def where(d: dict) -> tuple:
+    """(equipo de riego, sector) como números, o None si no se anotaron («Equipo 2» -> 2)."""
+    import re
+
+    def n(v):
+        m = re.search(r"\d+", str(v or ""))
+        return int(m.group()) if m else None
+    return n(d.get("riego")), n(d.get("sector"))
+
+
+def designs_by_sector(designs: list, plan: dict, names=()) -> dict:
+    """{id del sector: [diseños]} de los ensayos ubicados en este predio (por su predio, equipo
+    de riego y sector). Un diseño sin predio anotado se acepta si su equipo y sector existen."""
+    import unicodedata
+
+    def norm(s):
+        s = unicodedata.normalize("NFD", str(s or "")).encode("ascii", "ignore").decode()
+        return s.lower().strip()
+    own = [norm(x) for x in (plan.get("name"), *names) if x]
+    out: dict = {}
+    for d in designs:
+        eq, se = where(d)
+        if eq is None or se is None:
+            continue
+        p = norm(d.get("place"))
+        if p and not any(o == p or p in o or o in p for o in own):
+            continue
+        s = next((x for x in plan.get("sectors", []) if x.get("equipo") == eq and x.get("sector") == se), None)
+        if s:
+            out.setdefault(s["id"], []).append(d)
+    return out
+
+
 def location(d: dict) -> str:
     """«El Amanecer · Sector 3 · Equipo de riego 2» (lo que haya)."""
     parts = [d.get("place") or ""]
@@ -306,14 +339,20 @@ def location(d: dict) -> str:
     return " · ".join(x for x in parts if x)
 
 
-def layout(d: dict, max_h: float = 1150, legend: bool = True) -> dict:
+def layout(d: dict, max_h: float = 1150, legend: bool = True, banner: bool = True,
+           horizontal: bool = False) -> dict:
     """Primitivas de dibujo (px, y hacia abajo): rect, line, text, circle, poly.
-    Las usan to_svg (web), to_png (app) y to_pdf."""
+    Las usan to_svg (web), to_png (app) y to_pdf. En pantalla (legend=False) se puede omitir la
+    franja del título (banner=False) y ver las hileras acostadas (horizontal=True: el plano gira
+    90° a la izquierda, la cabecera queda a la izquierda y los textos siguen derechos)."""
+    if legend:
+        horizontal = False
     d = normalize(d)
     sp = d["spacing"]
     rows = d["rows"]
     longest = max([row_length(r, sp) for r in rows] + [10])
-    k = min(6.0, max_h / longest)                         # px por metro
+    # px por metro (acostado hay ancho de sobra: las parcelas se alargan para que se lean)
+    k = min(14.0, 2600 / longest) if horizontal else min(6.0, max_h / longest)
     ncol = max(1, len(rows))
     W = max(600, MARGIN + AXIS_W + ncol * COL_W + (ncol - 1) * COL_GAP + MARGIN)
     P: list[tuple] = []
@@ -346,37 +385,41 @@ def layout(d: dict, max_h: float = 1150, legend: bool = True) -> dict:
             if it["t"] == "plot" and it["code"] not in used:
                 used.append(it["code"])
     reps_used = sorted({it["rep"] for row in rows for it in row["items"] if it["t"] == "plot"})
-    rect(MARGIN - 12, 18, W - 2 * MARGIN + 24, 104, HEAD_BG, None, 0, None, 22)
-    if not d.get("head"):
-        circle(W - MARGIN - 30, 70, 40, "#2A4D3B")         # adorno en la esquina
-        circle(W - MARGIN - 86, 100, 16, "#28483A")
-    text(MARGIN + 12, 58, d["name"] or "Ensayo", 28, True, HEAD_INK)
-    sub = " · ".join(x for x in (location(d), "Mapeo en metros") if x)
-    text(MARGIN + 12, 84, sub, 15, False, "#CFE3D6")
-    tn = term(d, len(used) != 1).lower()
-    chips = [f"{len(rows)} hilera{'s' if len(rows) != 1 else ''}", f"{sum(s['plants'] for s in st)} plantas",
-             f"{len(used)} {tn}"]
-    if len(reps_used) > 1:
-        chips.append(f"{len(reps_used)} repeticiones")
-    if d["unit"] == "polines":
-        chips.append(f"polín = {d['per_polin']} plantas")
-    chips.append(f"hoyos a {fmt_m(sp)} m")
-    cx = MARGIN + 12
-    for ch in chips:
-        w = _text_w(ch, 13, True) + 22
-        if cx + w > W - MARGIN - 10:
-            break
-        rect(cx, 96, w, 22, "#2E5743", None, 0, None, 11)
-        text(cx + w / 2, 111.5, ch, 13, True, "#E8F3EC", "center")
-        cx += w + 8
+    if banner:                                     # la franja verde (en pantalla se omite: más lugar)
+        rect(MARGIN - 12, 18, W - 2 * MARGIN + 24, 104, HEAD_BG, None, 0, None, 22)
+        if not d.get("head"):
+            circle(W - MARGIN - 30, 70, 40, "#2A4D3B")         # adorno en la esquina
+            circle(W - MARGIN - 86, 100, 16, "#28483A")
+        text(MARGIN + 12, 58, d["name"] or "Ensayo", 28, True, HEAD_INK)
+        sub = " · ".join(x for x in (location(d), "Mapeo en metros") if x)
+        text(MARGIN + 12, 84, sub, 15, False, "#CFE3D6")
+        tn = term(d, len(used) != 1).lower()
+        chips = [f"{len(rows)} hilera{'s' if len(rows) != 1 else ''}", f"{sum(s['plants'] for s in st)} plantas",
+                 f"{len(used)} {tn}"]
+        if len(reps_used) > 1:
+            chips.append(f"{len(reps_used)} repeticiones")
+        if d["unit"] == "polines":
+            chips.append(f"polín = {d['per_polin']} plantas")
+        chips.append(f"hoyos a {fmt_m(sp)} m")
+        cx = MARGIN + 12
+        for ch in chips:
+            w = _text_w(ch, 13, True) + 22
+            if cx + w > W - MARGIN - 10:
+                break
+            rect(cx, 96, w, 22, "#2E5743", None, 0, None, 11)
+            text(cx + w / 2, 111.5, ch, 13, True, "#E8F3EC", "center")
+            cx += w + 8
 
     flip = d["flip"]
     head = d["head"]
-    top = 186 if head else 168
+    top = (186 if head else 168) if banner else (96 if head else 50)
     y0 = top + 26                                  # cabecera de las hileras (0 m)
     bottom = y0 + longest * k
     if head:                                       # brújula: dónde queda el norte en el dibujo
-        _compass(circle, line, poly, text, W - MARGIN - 40, 70, head, flip)
+        if horizontal:                             # acostado: queda arriba a la derecha, tras los largos
+            _compass(circle, line, poly, text, W - MARGIN - 40, bottom + 150, head, flip)
+        else:
+            _compass(circle, line, poly, text, W - MARGIN - 40, 70 if banner else 44, head, flip)
     # ---------------------------------------------------------- regla con franjas
     step = 20 if longest <= 260 else 50 if longest <= 700 else 100
     xa = MARGIN + AXIS_W
@@ -395,6 +438,7 @@ def layout(d: dict, max_h: float = 1150, legend: bool = True) -> dict:
         cab = f"Cabecera · {HEADS[head]}"
         pie = f"Pie · {HEADS[OPPOSITE[head]]}"
         up, down = (pie, cab) if flip else (cab, pie)
+        ends = (len(P), len(P) + 1)                # (para acomodarlos si el plano se acuesta)
         text((xa + xz) / 2, top - 22, up.upper(), 12, True, "#2E5743", "center")
         text((xa + xz) / 2, bottom + 62, down.upper(), 12, True, "#2E5743", "center")
 
@@ -523,6 +567,7 @@ def layout(d: dict, max_h: float = 1150, legend: bool = True) -> dict:
                 a = anchors[i]
                 P[i] = ("text", 2 * cx_ - p[1], (2 * cy_ - a) + (p[2] - a), *p[3:6], p[6],
                         {"left": "right", "right": "left"}.get(p[7], p[7]))
+                anchors[i] = 2 * cy_ - a                # el centro del rótulo también gira
             else:
                 P[i] = _rot180(p, cx_, cy_)
     P.extend(fixed)
@@ -532,6 +577,8 @@ def layout(d: dict, max_h: float = 1150, legend: bool = True) -> dict:
     if not legend:                       # en pantalla la leyenda va aparte (desplegable y movible)
         H = y - 20
         P[0] = ("rect", 0, 0, W, H, PAPER, None, 0, None, 0)
+        if horizontal:
+            return _lay_down(P, W, H, anchors, ends if head else ())
         return {"w": W, "h": H, "prims": P}
     text(MARGIN, y, term(d, True), 17, True, INK)
     y += 16
@@ -641,6 +688,71 @@ def _rot180(p: tuple, cx: float, cy: float) -> tuple:
             {"left": "right", "right": "left"}.get(align, align))
 
 
+def _lay_down(P: list, W: float, H: float, anchors: dict, ends: tuple) -> dict:
+    """Acuesta el plano: gira 90° a la izquierda (lo de arriba queda a la izquierda). Las formas
+    giran; los textos y las píldoras chicas (nombres de hilera, largos, etiquetas) se mueven pero
+    quedan derechos y del mismo tamaño."""
+    rot = lambda x, y: (y, W - x)                  # noqa: E731
+    out = []
+    for i, p in enumerate(P):
+        if i == 0:
+            continue                               # el fondo se vuelve a poner al final
+        kind = p[0]
+        if kind == "rect":
+            _, x, y, w, h, *rest = p
+            if w < COL_W * .85 and h <= 34:        # píldora: se mueve sin girar
+                cx, cy = rot(x + w / 2, y + h / 2)
+                out.append(("rect", cx - w / 2, cy - h / 2, w, h, *rest))
+            else:
+                out.append(("rect", y, W - x - w, h, w, *rest))
+        elif kind == "line":
+            _, x1, y1, x2, y2, *rest = p
+            out.append(("line", *rot(x1, y1), *rot(x2, y2), *rest))
+        elif kind == "circle":
+            _, cx, cy, *rest = p
+            out.append(("circle", *rot(cx, cy), *rest))
+        elif kind in ("poly", "polyfill"):
+            out.append((kind, [rot(a, b) for a, b in p[1]], *p[2:]))
+        else:
+            _, x, y, t, size, bold, color, align = p
+            a = anchors.get(i, y - .35 * size)     # centro del rótulo (sus líneas siguen en orden)
+            nx, ny = rot(x, a)
+            out.append(("text", nx, ny + (y - a), t, size, bold, color, "center"))
+    # «Cabecera» y «Pie»: arriba, en cada extremo (no encima de los nombres de las hileras)
+    if ends:
+        for j, side in zip(ends, ("left", "right")):
+            q = out[j - 1]
+            out[j - 1] = ("text", q[1], 22, q[3], q[4], q[5], q[6], "center")
+    # encuadre: todo dentro de la hoja, con margen
+    xs, ys = [], []
+    for q in out:
+        if q[0] == "rect":
+            xs += [q[1], q[1] + q[3]]; ys += [q[2], q[2] + q[4]]
+        elif q[0] == "text":
+            w = _text_w(q[3], q[4], q[5])
+            xs += [q[1] - w / 2, q[1] + w / 2]; ys += [q[2] - q[4], q[2] + 4]
+        elif q[0] == "line":
+            xs += [q[1], q[3]]; ys += [q[2], q[4]]
+        elif q[0] == "circle":
+            xs += [q[1] - q[3], q[1] + q[3]]; ys += [q[2] - q[3], q[2] + q[3]]
+        else:
+            xs += [a for a, _ in q[1]]; ys += [b for _, b in q[1]]
+    m = 16
+    dx, dy = m - min(xs), m - min(ys)
+    moved = []
+    for q in out:
+        if q[0] in ("rect", "text"):
+            moved.append((q[0], q[1] + dx, q[2] + dy, *q[3:]))
+        elif q[0] == "line":
+            moved.append(("line", q[1] + dx, q[2] + dy, q[3] + dx, q[4] + dy, *q[5:]))
+        elif q[0] == "circle":
+            moved.append(("circle", q[1] + dx, q[2] + dy, *q[3:]))
+        else:
+            moved.append((q[0], [(a + dx, b + dy) for a, b in q[1]], *q[2:]))
+    W2, H2 = max(xs) + dx + m, max(ys) + dy + m
+    return {"w": W2, "h": H2, "prims": [("rect", 0, 0, W2, H2, PAPER, None, 0, None, 0)] + moved}
+
+
 def _compass(circle, line, poly, text, cx, cy, head, flip):
     """Brújula del encabezado: la flecha apunta al norte tal como se ve el dibujo (la
     cabecera arriba, o abajo si se entra por el pie)."""
@@ -701,8 +813,8 @@ def _esc(s: str) -> str:
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 
-def to_svg(d: dict, legend: bool = True) -> str:
-    L = layout(d, legend=legend)
+def to_svg(d: dict, legend: bool = True, banner: bool = True, horizontal: bool = False) -> str:
+    L = layout(d, legend=legend, banner=banner, horizontal=horizontal)
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {L["w"]:.0f} {L["h"]:.0f}" '
            f'width="{L["w"]:.0f}" height="{L["h"]:.0f}" font-family="Roboto, Helvetica, Arial, sans-serif">',
            f'<rect width="100%" height="100%" fill="#FFFFFF"/>']
@@ -736,10 +848,12 @@ def to_svg(d: dict, legend: bool = True) -> str:
     return "\n".join(out)
 
 
-def svg_json(design_json: str) -> str:
-    """Para la web (Pyodide): el SVG y los totales."""
+def svg_json(design_json: str, opts_json: str = "{}") -> str:
+    """Para la web (Pyodide): el SVG de pantalla (sin la franja del título; acostado si se pide)
+    y los totales."""
     d = normalize(json.loads(design_json))
-    return json.dumps({"svg": to_svg(d, legend=False), "legend": legend_data(d), "rows": [row_stats(r, d["spacing"]) for r in d["rows"]],
+    o = json.loads(opts_json or "{}")
+    return json.dumps({"svg": to_svg(d, legend=False, banner=False, horizontal=bool(o.get("horizontal"))), "legend": legend_data(d), "rows": [row_stats(r, d["spacing"]) for r in d["rows"]],
                        "totals": totals(d)}, ensure_ascii=False)
 
 

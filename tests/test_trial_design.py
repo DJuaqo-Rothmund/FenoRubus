@@ -181,3 +181,42 @@ def test_location_sector_riego():
     d = T.normalize({"name": "X", "place": "El Amanecer", "sector": " 3 ", "riego": "2", "rows": []})
     assert T.location(d) == "El Amanecer · Sector 3 · Equipo de riego 2"
     assert "Sector 3" in T.to_svg(d) if hasattr(T, "to_svg") else True
+
+
+def test_screen_views():
+    """En pantalla: sin la franja del título; acostado, la cabecera a la izquierda y todo dentro."""
+    import json
+    import trial_design as T
+    d = T.new_design("Vista", rows=3)
+    d["treatments"] = [{"code": "A", "name": "Alfa"}]
+    for r in d["rows"]:
+        r["items"] = [{"t": "plot", "code": "A", "rep": 0, "holes": 40, "plants": 40},
+                      {"t": "gap", "kind": "libre", "holes": 20}]
+    d.update(head="N", flip=True)
+    texts = lambda L: [p[3] for p in L["prims"] if p[0] == "text"]          # noqa: E731
+    assert "Vista" in texts(T.layout(d))                                     # exportado: con título
+    assert "Vista" not in texts(T.layout(d, legend=False, banner=False))     # en pantalla: sin él
+    L = T.layout(d, legend=False, banner=False, horizontal=True)
+    assert L["w"] > 0 and L["h"] > 0
+    for p in L["prims"]:
+        if p[0] == "rect":
+            assert p[1] >= -0.5 and p[2] >= -0.5 and p[1] + p[3] <= L["w"] + .5 and p[2] + p[4] <= L["h"] + .5
+    # las hileras quedan una debajo de otra (sus nombres alineados en x)
+    names = [p for p in L["prims"] if p[0] == "text" and str(p[3]).startswith("Hilera")]
+    assert len({round(p[1]) for p in names}) == 1 and len({round(p[2]) for p in names}) == 3
+    out = json.loads(T.svg_json(json.dumps(d), json.dumps({"horizontal": True})))
+    assert out["svg"].startswith("<svg")
+
+
+def test_designs_by_sector():
+    import trial_design as T
+    plan = {"name": "El Amanecer", "sectors": [{"id": "E2-S4", "equipo": 2, "sector": 4},
+                                               {"id": "E1-S4", "equipo": 1, "sector": 4}]}
+    ds = [{"name": "Bloq", "place": "El Amanecer", "riego": "Equipo 2", "sector": "4"},
+          {"name": "Otro predio", "place": "La Esperanza", "riego": "2", "sector": "4"},
+          {"name": "Sin sector", "place": "El Amanecer", "riego": "1", "sector": ""},
+          {"name": "Sin predio", "place": "", "riego": "1", "sector": "Sector 4"}]
+    by = T.designs_by_sector(ds, plan, ["AM"])
+    assert [d["name"] for d in by["E2-S4"]] == ["Bloq"]
+    assert [d["name"] for d in by["E1-S4"]] == ["Sin predio"]
+    assert T.where({"riego": "Equipo 12", "sector": "S3"}) == (12, 3)

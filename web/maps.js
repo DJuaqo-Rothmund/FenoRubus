@@ -92,7 +92,7 @@ export async function pickPoint(el, start) {
 // con el color de su equipo de riego y su número; un clic lo selecciona. El mapa se conserva
 // entre redibujos (no pierde el zoom); solo se reencuadra al cambiar de equipo.
 const NEON = { 1: "#FF3B3B", 2: "#FFC21A", 3: "#2E9BFF", 4: "#36E05A" };   // = ui.sector_map.NEON
-export async function sectorMap(el, plan, { color, hasData, selected, eq, onSelect }) {
+export async function sectorMap(el, plan, { color, hasData, selected, eq, onSelect, marks = {} }) {
   const L = await load();
   let st = el._sector;
   if (!st || st.plan !== plan || !el._map) {
@@ -110,13 +110,25 @@ export async function sectorMap(el, plan, { color, hasData, selected, eq, onSele
       const big = rings.reduce((a, b) => (b.length > a.length ? b : a));
       const c = big.reduce((a, p) => [a[0] + p[0] / big.length, a[1] + p[1] / big.length], [0, 0]);
       const label = L.marker(c, { interactive: false, icon: L.divIcon({ className: "seclabel", html: String(s.sector), iconSize: [22, 16] }) });
-      items.set(s.id, { s, poly, label });
+      items.set(s.id, { s, poly, label, center: c });
     }
     const showLabels = () => { const on = map.getZoom() >= 15; for (const it of items.values()) on ? it.label.addTo(map) : it.label.remove(); };
     map.on("zoomend", showLabels);
     st = el._sector = { plan, map, items, eq: undefined, showLabels };
   }
   st.onSelect = onSelect;
+  // ensayos (diseños) ubicados en cada sector: una banderita con su nombre
+  (st.marks || []).forEach((m) => m.remove());
+  st.marks = [];
+  for (const [id, names] of Object.entries(marks)) {
+    const it = st.items.get(id);
+    if (!it || !names.length) continue;
+    const html = `<span>🧪 ${names.map((n) => String(n).replace(/[&<>]/g, "")).join("<br>🧪 ")}</span>`;
+    const m = L.marker(it.center, { icon: L.divIcon({ className: "dsflag", html, iconSize: null, iconAnchor: [0, 0] }) });
+    m.on("click", () => st.onSelect(id));
+    m.addTo(st.map);
+    st.marks.push(m);
+  }
   for (const { s, poly } of st.items.values()) {
     const sel = s.id === selected;
     poly.setStyle({ fillColor: color(s), fillOpacity: hasData(s) ? .62 : .38,

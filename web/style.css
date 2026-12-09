@@ -237,6 +237,9 @@ table.hm td.c.na { color: #c4c9c0; font-weight: 400; background: #f6f7f3; }
 .hlegend i { flex: 1; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #6FA86A, #F4B400 35%, #FF7043 70%, #C62828); }
 .hpop b { color: var(--leaf-dark); } .hpop button { margin-top: 6px; }
 #map.leaf { height: 460px; border-radius: 16px; overflow: hidden; z-index: 0; }
+.dsflag span { display: inline-block; white-space: nowrap; background: #fff; color: #1F3B2D; font: 700 12px system-ui, sans-serif;
+  padding: 3px 8px; border-radius: 10px; border: 2px solid #2E7D5B; box-shadow: 0 2px 6px rgba(0,0,0,.35); transform: translate(-50%, -130%); cursor: pointer; }
+.dsunit { border-left: 4px solid #2E7D5B; }
 .seclabel { color: #fff; font: 700 12px system-ui, sans-serif; text-align: center; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
 
 /* Cuaderno de campo: café y ocre, como el ícono de la app */

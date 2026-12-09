@@ -19,7 +19,7 @@ from pathlib import Path
 from kivy.clock import Clock
 from kivy.core.text import Label as CoreLabel
 from kivy.graphics import (Color, Ellipse, InstructionGroup, Line, Mesh, PopMatrix, PushMatrix,
-                           Rectangle, Scale, Translate)
+                           Rectangle, RoundedRectangle, Scale, Translate)
 from kivy.graphics.tesselator import TYPE_POLYGONS, WINDING_ODD, Tesselator
 from kivy.metrics import dp, sp
 from kivy.properties import BooleanProperty, DictProperty, ListProperty, NumericProperty, StringProperty
@@ -160,6 +160,7 @@ class SectorMap(StencilView):
     marks = ListProperty()
     fill_text = DictProperty()          # {id: "1,9 t/ha"}: se agrega al rótulo al acercar
     fill_k = NumericProperty(1.0)       # opacidad del relleno de los sectores (hileras encima: menos)
+    flags = DictProperty()              # {id: ["Bloqueadores solares", …]}: ensayos diseñados ahí
 
     MAX_ZOOM = 14.0
 
@@ -207,7 +208,8 @@ class SectorMap(StencilView):
         self.bind(size=self._redraw, selected=self._redraw,
                   status=self._redraw, rotate=self._redraw,
                   satellite=self._redraw, fill=self._redraw, marks=self._redraw,
-                  fill_text=self._redraw, focused=self._redraw, fill_k=self._redraw)
+                  fill_text=self._redraw, focused=self._redraw, fill_k=self._redraw,
+                  flags=self._redraw)
 
     # ----------------------------------------------------------- coordenadas
     def _dims(self):
@@ -479,6 +481,25 @@ class SectorMap(StencilView):
                     Ellipse(pos=(ex - dp(1), ey - dp(1)), size=(r * 2 + dp(2), r * 2 + dp(2)))
                     Color(1, 1, 1, 1)
                     Ellipse(pos=(ex, ey), size=(r * 2, r * 2))
+            # Ensayos diseñados (módulo Diseño de ensayos): una banderita blanca con su nombre.
+            for sid, names in self.flags.items():
+                if sid not in self._labels or not names:
+                    continue
+                x, y = ts(*self._labels[sid])
+                tex = self._flag_tex(tuple(names))
+                bw, bh = tex.width + dp(22), tex.height + dp(8)
+                bx, by = x - bw / 2, y + dp(10)
+                Color(0, 0, 0, .28)
+                RoundedRectangle(pos=(bx + dp(1), by - dp(2)), size=(bw, bh), radius=[dp(9)])
+                Color(*c("#2E7D5B"))
+                RoundedRectangle(pos=(bx - dp(2), by - dp(2)), size=(bw + dp(4), bh + dp(4)), radius=[dp(11)])
+                Color(1, 1, 1, 1)
+                RoundedRectangle(pos=(bx, by), size=(bw, bh), radius=[dp(9)])
+                Color(*c("#2E7D5B"))
+                Ellipse(pos=(bx + dp(7), by + bh / 2 - dp(4)), size=(dp(8), dp(8)))
+                Color(*c("#1F3B2D"))
+                Rectangle(texture=tex, size=tex.size, pos=(bx + dp(18), by + dp(4)))
+                Line(points=[x, by - dp(2), x, y + dp(2)], width=dp(1.4))
             # Puntos de muestreo: círculo (foto) o rombo (foto + conteo real).
             for m in self.marks:
                 x, y = ts(m["x"], m["y"])
@@ -574,6 +595,14 @@ class SectorMap(StencilView):
         for instr, lo, hi in getattr(self, "_neon_layers", []):
             if lo is not None:
                 instr.a = lo + (hi - lo) * k
+
+    def _flag_tex(self, names: tuple):
+        key = ("_flag", names)
+        if key not in self._textures:
+            lb = CoreLabel(text="\n".join(names), font_size=sp(11), bold=True)
+            lb.refresh()
+            self._textures[key] = lb.texture
+        return self._textures[key]
 
     def _north(self):
         if "_N" not in self._textures:

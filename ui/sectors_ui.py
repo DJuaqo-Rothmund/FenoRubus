@@ -29,6 +29,20 @@ class SectorRow(GlassButton):
     screen = ObjectProperty(None, allownone=True)
 
 
+def design_flags(plan) -> dict:
+    """{id del sector: [nombres]} de los diseños de ensayos ubicados en este predio."""
+    try:
+        import trial_design as T
+        from ui.design_ui import store
+        a = app()
+        ws = getattr(a, "workspace", None) or {}
+        names = [ws.get("name"), ws.get("code")] if isinstance(ws, dict) else []
+        by = T.designs_by_sector(store().all(), plan, [n for n in names if n])
+        return {sid: [d["name"] for d in ds] for sid, ds in by.items()}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def sector_map_block(box, plan, status, selected, on_select, satellite=None):
     """Plano del predio con los equipos de riego arriba, centrados: son la leyenda de
     colores y, al tocarlos, acercan el equipo entero en el mismo plano (ahí se toca el
@@ -39,6 +53,7 @@ def sector_map_block(box, plan, status, selected, on_select, satellite=None):
     from ui.mapview import default_layer, remember_layer
     mp = SectorMap(plan, on_select=on_select, size_hint_y=None, height=dp(200), zoomable=True)
     mp.status, mp.selected = status, selected
+    mp.flags = design_flags(plan)
     mp.satellite = bool(plan.get("geo")) and (default_layer() == "sat" if satellite is None else satellite)
     mp.bind(width=lambda w, v: setattr(w, "height", max(dp(200), v * plan["h"] / plan["w"] * 1.1)))
 
@@ -125,6 +140,7 @@ def sector_map_fullscreen(plan, small, on_select):
 
     big = SectorMap(plan, on_select=pick, zoomable=True)
     big.status, big.selected, big.satellite = small.status, small.selected, small.satellite
+    big.flags = small.flags
     root.add_widget(big)
     view.add_widget(root)
     allow_rotation(True)
