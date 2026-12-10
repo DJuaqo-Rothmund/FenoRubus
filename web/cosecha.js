@@ -106,20 +106,43 @@ function kg(v) {
   const x = parseFloat(String(v).replace(",", "."));
   return Number.isFinite(x) && x >= 0 ? Math.round(x * 1000) / 1000 : null;
 }
+// = trial_design._infer_reps: tratamientos sin repeticiones marcadas → la n.ª vez que aparece es la Rep. n
+function repsOf(design) {
+  const out = new Map();
+  const plots = (design.rows || []).flatMap((r) => (r.items || []).filter((it) => it.t === "plot"));
+  const marked = plots.some((it) => parseInt(it.rep) > 0);
+  if ((design.term || "trat") !== "trat" || marked) { for (const it of plots) out.set(it, parseInt(it.rep) || 0); return out; }
+  const seen = {};
+  for (const r of design.rows || []) {
+    let cur = null, between = [];
+    for (const it of r.items || []) {
+      if (it.t === "plot") {
+        if (!(cur && cur.code === it.code && between !== null && (cur.note || "") === (it.note || ""))) {
+          seen[it.code] = (seen[it.code] ?? -1) + 1; cur = { code: it.code, note: it.note || "", rep: seen[it.code] };
+        }
+        out.set(it, cur.rep); between = [];
+      } else if (it.t === "drain" || (it.t === "gap" && it.kind === "chicote")) { if (between !== null) between.push(it); }
+      else { between = null; cur = null; }
+    }
+  }
+  return out;
+}
 export function plantsOf(site, design) {
   if (design) {
-    const trat = {}, parc = {};
+    const trat = {}, parc = {}, reps = repsOf(design);
     for (const r of design.rows || []) for (const it of r.items || []) {
       if (it.t !== "plot") continue;
-      const n = parseInt(it.plants) || 0;
+      const n = parseInt(it.plants !== undefined && it.plants !== "" && it.plants !== null ? it.plants : it.holes) || 0;
+      const rp = reps.get(it) || 0;
       trat[it.code] = (trat[it.code] || 0) + n;
-      parc[`${it.code}|${it.rep || 0}`] = (parc[`${it.code}|${it.rep || 0}`] || 0) + n;
+      parc[`${it.code}|${rp}`] = (parc[`${it.code}|${rp}`] || 0) + n;
     }
     const order = (design.treatments || []).map((t) => t.code).filter((c) => c in trat);
     return { total: Object.values(trat).reduce((a, b) => a + b, 0), trat: Object.fromEntries(order.map((c) => [c, trat[c]])), parcela: parc,
       names: Object.fromEntries((design.treatments || []).map((t) => [t.code, t.name || ""])),
       colors: Object.fromEntries((design.treatments || []).map((t) => [t.code, t.color || ""])),
-      reps: (design.reps || []).map((r) => r.name || "") };
+      reps: Array.from({ length: Math.max((design.reps || []).length, ...[...repsOf(design).values()].map((x) => x + 1)) },
+        (_, i) => (design.reps || [])[i]?.name || ["Rep. I", "Rep. II", "Rep. III", "Rep. IV", "Rep. V", "Rep. VI"][i] || `Rep. ${i + 1}`) };
   }
   if ((site.trats || []).length && site.nreps) {
     const parc = {}, trat = {};

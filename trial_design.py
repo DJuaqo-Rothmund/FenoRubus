@@ -135,7 +135,31 @@ def normalize(d: dict) -> dict:
         row["items"] = items
         rows.append(row)
     d["rows"] = rows
+    _infer_reps(d)
     return d
+
+
+def _infer_reps(d: dict) -> None:
+    """Ensayo de tratamientos sin repeticiones marcadas (todas las parcelas en la 1.ª) pero con
+    cada tratamiento varias veces: la 1.ª vez que aparece es la Rep. I, la 2.ª la Rep. II… (por
+    hilera, de la primera a la última, y dentro de la hilera desde la cabecera)."""
+    if d["term"] != "trat":
+        return
+    plots = [it for row in d["rows"] for it in row["items"] if it["t"] == "plot"]
+    if not plots or any(it["rep"] for it in plots):
+        return
+    seen: dict = {}
+    for row in d["rows"]:
+        for g in groups(row):
+            k = seen[g["code"]] = seen.get(g["code"], -1) + 1
+            for i in g["parts"]:
+                row["items"][i]["rep"] = k
+    n = max(seen.values(), default=0) + 1
+    if n <= 1:
+        return
+    for i in range(len(d["reps"]), n):
+        d["reps"].append({"name": REP_NAMES[i] if i < len(REP_NAMES) else f"Rep. {i + 1}",
+                          "style": REP_STYLES[i % 3], "color": REP_COLORS[i % len(REP_COLORS)]})
 
 
 def treatment(d: dict, code: str) -> dict | None:

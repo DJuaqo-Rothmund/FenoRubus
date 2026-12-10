@@ -73,6 +73,7 @@ class VarietyRow(LongPress, GlassButton):
     variety_id = NumericProperty()
     thumb_src = StringProperty("")
     primo_tag = StringProperty("")    # «P 35» si esa semana se registró primocaña (opcional)
+    accent = ColorProperty((0, 0, 0, 0))   # color del tratamiento en el diseño (barra a la izquierda)
 
     def on_primo_tag(self, *_):
         """La insignia de primocaña existe solo si hay dato (si no, no ocupa lugar)."""
@@ -195,6 +196,8 @@ class SamplingTab(MDBoxLayout):
             "WHERE o.week_id=? GROUP BY o.variety_id", (week["id"],))} if only_img else {}
         names = a.db.bbch_names()
         pick = a.db.pheno_pick()
+        self._link = self._design_link(rows)          # diseño del ensayo: colores y plano
+        colors = self._link["colors"] if self._link else {}
         trt_names = a.db.treatment_names() if a.db.is_trial else {}
         from ui.common import _crop
         primo = a.db.primo_week_codes(a.week["id"]) if _crop().id == "frambuesa" else {}
@@ -208,6 +211,7 @@ class SamplingTab(MDBoxLayout):
             row.title, row.kicker = a.db.parcel_labels(v, trt_names)
             if ph.is_unit(v):   # predio: la variedad (y su año) grande; equipo y sector, chico
                 row.title, row.kicker = ph.unit_main(v), ph.unit_place(v)
+            row.accent = c(colors[v["id"]]) if v["id"] in colors else (0, 0, 0, 0)
             if pick.get(v.get("uid")):          # fenología solo en algunas plantas de la parcela
                 row.kicker = f"{row.kicker} · plantas {pick[v['uid']]}".strip(" ·")
             row.subtitle = (obs["bbch_label"] or ph.bbch_label(code, names)) if code is not None \
@@ -285,7 +289,8 @@ class SamplingTab(MDBoxLayout):
     def _plan_view(self, rows, only_img, counts, box):
         a = app()
         tog, pbox = self.ids.view_toggle, self.ids.plan_box
-        d = self._design() if rows else None
+        link = getattr(self, "_link", None)
+        d = link["design"] if link else None
         fast_clear(pbox)
         if not self.ids.today_box.children:
             from ui.view_toggle import TodayChip
@@ -307,12 +312,9 @@ class SamplingTab(MDBoxLayout):
         self._show_list(box, mode != "plano")     # la lista se esconde sin destruirla
         if mode != "plano":
             return
-        import design_trial as DT
         import trial_design as T
         from ui.plan_sampling import PlanSampling
-        varieties = [r["variety"] for r in rows]
-        mapping = DT.parcel_map(d, (a.workspace or {}).get("code", ""), varieties,
-                                a.db.treatment_names() if a.db.is_trial else {})
+        mapping = link["mapping"]
         done = {}
         for r in rows:
             v, obs = r["variety"], r["observation"]
@@ -340,6 +342,107 @@ class SamplingTab(MDBoxLayout):
             legend.text += ("    Gris: sin fenología (solo mediciones)" if a.db.pheno_pick()
                             else "    Gris: sin parcela en el ensayo")
         pbox.add_widget(legend)
+        pbox.add_widget(self._link_card(link))
+
+    # ---------------------------------------------------------------- enlace con el diseño
+    def _design_link(self, rows):
+        """{design, mapping {(código, rep): id}, tmap {código: n.º de tratamiento}, colors {id: hex}}."""
+        a = app()
+        d = self._design() if rows else None
+        if d is None:
+            return None
+        import design_trial as DT
+        import trial_design as T
+        code = (a.workspace or {}).get("code", "")
+        names = a.db.treatment_names() if a.db.is_trial else {}
+        varieties = [r["variety"] for r in rows]
+        try:
+            mapping = DT.parcel_map(d, code, varieties, names)
+            nums = sorted({v["treatment"] for v in a.db.list_varieties()
+                           if v.get("treatment") is not None and v["treatment"] >= 0})
+            tmap = DT.treatment_map(d, code, nums, names) if a.db.is_trial else {}
+        except Exception as exc:  # noqa: BLE001 - un diseño raro no debe romper el muestreo
+            print("enlace con el diseño:", exc)
+            return None
+        cols = {t["code"]: t["color"] for t in T.normalize(d)["treatments"]}
+        colors = {vid: cols.get(k[0], "#888888") for k, vid in mapping.items()}
+        # el resto de las parcelas de un tratamiento enlazado (p. ej. sin fenología) también
+        by_num = {n: cols.get(cd) for cd, n in tmap.items()}
+        for v in varieties:
+            if v["id"] not in colors and v.get("treatment") in by_num and by_num[v["treatment"]]:
+                colors[v["id"]] = by_num[v["treatment"]]
+        return {"design": d, "mapping": mapping, "tmap": tmap, "colors": colors}
+
+    def _link_card(self, link):
+        """«Enlazado con el diseño…»: qué tratamiento del diseño es cuál del ensayo."""
+        from kivy.factory import Factory
+        from ui.plantas_ui import ic
+        a = app()
+        d, tmap = link["design"], link["tmap"]
+        import trial_design as T
+        nd = T.normalize(d)
+        names = a.db.treatment_names() if a.db.is_trial else {}
+        k = Factory.PaperCard()
+        k.add_widget(Factory.SectionLabel(text="ENLACE CON EL DISEÑO"))
+        lines = []
+        for t in nd["treatments"]:
+            n = tmap.get(t["code"])
+            right = (f"T{n}" + (f" {names[n]}" if names.get(n) else "")) if n is not None else "[color=#A8184A]sin enlazar[/color]"
+            lines.append(f"{ic('square-rounded', t['color'], 13)} [b]{t['code']}[/b] {t.get('name', '')}  {ic('arrow-right', '#5B6B60', 12)}  {right}")
+        k.add_widget(MDLabel(text=f"«{nd['name']}» · mismos colores en la lista, el plano y los datos.\n"
+                                  + "\n".join(lines), markup=True, font_style="Caption", adaptive_height=True,
+                             theme_text_color="Custom", text_color=c(theme.INK)))
+        if a.db.is_trial:
+            b = Factory.GhostButton(icon="link-variant", text="Ajustar enlace")
+            b.bind(on_release=lambda *_: self.link_dialog(link))
+            k.add_widget(b)
+        return k
+
+    def link_dialog(self, link):
+        """Elegir, para cada tratamiento del diseño, su tratamiento del ensayo. Queda guardado en
+        el diseño (viaja a la web y a los otros teléfonos)."""
+        from kivymd.uix.boxlayout import MDBoxLayout as Box
+        from ui.common import form_dialog
+        from ui.plantas_ui import ic
+        import trial_design as T
+        a = app()
+        d = link["design"]
+        nd = T.normalize(d)
+        names = a.db.treatment_names()
+        nums = a.db.trial_nums()
+        sel = dict(link["tmap"])
+        form = Box(orientation="vertical", adaptive_height=True, spacing=dp(6), padding=(0, dp(8), 0, 0))
+
+        def build():
+            fast_clear(form)
+            for t in nd["treatments"]:
+                form.add_widget(MDLabel(text=f"{ic('square-rounded', t['color'], 14)} [b]{t['code']}[/b] {t.get('name', '')}",
+                                        markup=True, adaptive_height=True, font_style="Body2"))
+                from kivy.uix.stacklayout import StackLayout
+                from ui.plantas_ui import pill
+                wrap = StackLayout(size_hint_y=None, spacing=dp(4))
+                wrap.bind(minimum_height=wrap.setter("height"))
+                for n in nums:
+                    lab = f"T{n}" + (f" {names[n][:12]}" if names.get(n) else "")
+                    b = pill(lab, lambda n=n, code=t["code"]: (sel.update({code: n}), build()),
+                             sel.get(t["code"]) == n, max(64, 7 * len(lab) + 24), t["color"], 32, 12)
+                    wrap.add_widget(b)
+                form.add_widget(wrap)
+        build()
+
+        def ok(_):
+            from ui.design_ui import store, sync_now as sync_designs
+            cur = store().get(d["uid"]) or d
+            cur["ws"] = (a.workspace or {}).get("code", "")
+            cur["ws_map"] = {k: int(v) for k, v in sel.items()}
+            store().save(cur)
+            try:
+                sync_designs()
+            except Exception:  # noqa: BLE001
+                pass
+            a.toast("Enlace guardado")
+            self.refresh()
+        form_dialog("Enlace con el diseño", form, ok)
 
     def set_skipped(self, active: bool):
         """Marca/desmarca la semana como «no muestreada»: se excluye de los informes de

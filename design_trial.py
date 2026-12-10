@@ -178,26 +178,57 @@ def parcel_map(d: dict, ws_code: str, varieties: list[dict], trt_names: dict | N
                     break
         return out
     trial = [v for v in varieties if (v.get("treatment") is not None and v["treatment"] >= 0)]
-    nums = sorted({v["treatment"] for v in trial})
-    names = {k: _norm(v) for k, v in (trt_names or {}).items()}
-    tnum = {}
-    linked = (d.get("ws") or "").upper() == (ws_code or "").upper() and ws_code
-    for i, t in enumerate(p["treatments"]):
-        if linked:
-            tnum[t["code"]] = t["num"]
-            continue
-        hit = [k for k, nm in names.items() if nm and nm in (_norm(t["name"]), _norm(t["code"]), _norm(t["label"]))]
-        m = CODE_RE.match(t["code"])
-        if hit:
-            tnum[t["code"]] = hit[0]
-        elif m and int(m.group(1)) in nums:
-            tnum[t["code"]] = int(m.group(1))
-        elif len(nums) == len(p["treatments"]):
-            tnum[t["code"]] = nums[i]
+    tnum = treatment_map(d, ws_code, sorted({v["treatment"] for v in trial}), trt_names)
     by_tr = {(v["treatment"], v["rep"]): v["id"] for v in trial}
     for x in p["parcels"]:
         t = tnum.get(x["code"])
         vid = by_tr.get((t, x["r"])) if t is not None else None
         if vid is not None:
             out[(x["code"], rep_i[x["r"]])] = vid
+    return out
+
+
+TESTIGO = {"t", "tr", "te", "tes", "test", "c", "ct", "ctrl", "control", "testigo", "t0"}
+
+
+def treatment_map(d: dict, ws_code: str, nums: list[int], trt_names: dict | None = None) -> dict:
+    """{código del diseño: número del tratamiento en el ensayo}. Primero el enlace guardado
+    (d["ws_map"]); si el ensayo salió del diseño, sus números; si no, por significado
+    («Testigo» = «Testigo»), por código (T2 = T2), el testigo con T0 y, si quedan tantos
+    tratamientos sin pareja en uno y otro, en orden."""
+    p = plan(d)
+    saved = {str(k): int(v) for k, v in (d.get("ws_map") or {}).items()} \
+        if (d.get("ws") or "").upper() == (ws_code or "").upper() else {}
+    if saved:
+        return {t["code"]: saved[t["code"]] for t in p["treatments"] if t["code"] in saved}
+    if (d.get("ws") or "").upper() == (ws_code or "").upper() and ws_code:
+        return {t["code"]: t["num"] for t in p["treatments"]}
+    names = {k: _norm(v) for k, v in (trt_names or {}).items()}
+    out, used = {}, set()
+    for t in p["treatments"]:                         # mismo significado
+        keys = {_norm(t["name"]), _norm(t["code"]), _norm(t["label"])} - {""}
+        hit = [k for k, nm in names.items() if nm and k not in used and
+               (nm in keys or any(nm and (nm in x or x in nm) for x in keys if len(x) > 3))]
+        if hit:
+            out[t["code"]] = hit[0]
+            used.add(hit[0])
+    for t in p["treatments"]:                         # mismo código (T2 = T2)
+        m = CODE_RE.match(t["code"])
+        if t["code"] not in out and m and int(m.group(1)) in nums and int(m.group(1)) not in used:
+            out[t["code"]] = int(m.group(1))
+            used.add(out[t["code"]])
+    for t in p["treatments"]:                         # el testigo con T0 (o el de nombre «Testigo»)
+        if t["code"] in out:
+            continue
+        if _norm(t["code"]) in TESTIGO or "testigo" in _norm(t["name"]) or "control" in _norm(t["name"]):
+            cand = [k for k, nm in names.items() if "testigo" in nm and k not in used] or \
+                   ([0] if 0 in nums and 0 not in used else [])
+            if cand:
+                out[t["code"]] = cand[0]
+                used.add(cand[0])
+    rest_t = [t for t in p["treatments"] if t["code"] not in out]
+    rest_n = [n for n in nums if n not in used]
+    if rest_t and len(rest_t) == len(rest_n):
+        for t, n in zip(rest_t, rest_n):
+            out[t["code"]] = n
     return out

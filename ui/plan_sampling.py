@@ -84,6 +84,8 @@ class PlanSampling(RelativeLayout):
             return
         sp = d["spacing"]
         cols = rows[::-1] if T.rows_reversed(d) else rows
+        # solo las hileras del ensayo: las de borde (sin parcelas) no se dibujan
+        cols = [r for r in cols if any(it["t"] == "plot" for it in r["items"])] or cols
         flip = bool(d.get("flip"))
         geo = []                     # por hilera: [(a, b, item|grupo)]
         min_len, longest = None, 0.0
@@ -165,7 +167,7 @@ class PlanSampling(RelativeLayout):
                 tr = T.treatment(d, g["code"]) or {}
                 vid = self.mapping.get((g["code"], g["rep"]))
                 state = "none" if vid is None else ("done" if self.done.get(vid) else "todo")
-                label = f"{g['code']}R{g['rep'] + 1}"
+                label = f"{g['code']}\nR{g['rep'] + 1}" if w < dp(46) else f"{g['code']} R{g['rep'] + 1}"
                 if state == "done" and h >= dp(30):
                     label = ic("check-circle", None, 13) + "\n" + label
                 elif state == "done":

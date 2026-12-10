@@ -81,3 +81,28 @@ def test_parcel_map_linked_and_manual():
     vs2 = [{"id": t * 10 + r, "treatment": t, "rep": r, "name": ""} for t in (1, 2) for r in (1, 2)]
     m2 = DT.parcel_map(d2, "BS", vs2, {})
     assert m2 == {("ST", 0): 11, ("ST", 1): 12, ("TE", 0): 21, ("TE", 1): 22}
+
+
+def test_reps_inferred_and_testigo_mapped():
+    """Diseño sin repeticiones marcadas: la n.ª vez de cada tratamiento es la Rep. n; el
+    testigo («T») va con T0 «Testigo» del ensayo armado a mano."""
+    import design_trial as DT
+    trs = [("ST", "Suntec"), ("SS", "SunScreen"), ("T", "Testigo"), ("SP", "Stop Sun"), ("Vp", "VP Filter")]
+    rows = []
+    for k in range(5):
+        items = [{"t": "gap", "kind": "borde", "holes": 3}]
+        for c, _n in trs[k:] + trs[:k]:
+            items += [{"t": "plot", "code": c, "rep": 0, "plants": 6, "holes": 6}, {"t": "gap", "kind": "libre", "holes": 2}]
+        rows += [{"name": f"Hilera {3 * k + 1}", "items": [{"t": "gap", "kind": "borde", "holes": 40}]},
+                 {"name": f"Hilera {3 * k + 2}", "items": items}]
+    d = T.normalize({"name": "Bloqueadores solares", "spacing": 0.7, "rows": rows,
+                     "treatments": [{"code": c, "name": n} for c, n in trs]})
+    assert sorted({it["rep"] for r in d["rows"] for it in r["items"] if it["t"] == "plot"}) == [0, 1, 2, 3, 4]
+    assert len(d["reps"]) == 5
+    names = {0: "Testigo", 1: "Suntec", 2: "SunScreen", 3: "Stop Sun", 4: "VP Filter"}
+    vs = [{"id": t * 10 + r, "treatment": t, "rep": r, "name": ""} for t in range(5) for r in range(1, 6)]
+    m = DT.parcel_map(d, "BS", vs, names)
+    assert len(m) == 25 and m[("T", 0)] == 1 and m[("T", 4)] == 5 and m[("ST", 2)] == 13
+    # sin nombres en el ensayo: el testigo igual va con T0
+    tm = DT.treatment_map(d, "BS", [0, 1, 2, 3, 4], {})
+    assert tm["T"] == 0

@@ -636,7 +636,15 @@
 
 <VarietyRow>:
     orientation: "horizontal"
-    padding: dp(10)
+    padding: dp(14), dp(10), dp(10), dp(10)
+    canvas.after:
+        # el color de su tratamiento en el diseño (si el ensayo tiene diseño)
+        Color:
+            rgba: root.accent
+        RoundedRectangle:
+            pos: self.x + dp(4), self.y + dp(12)
+            size: dp(5), self.height - dp(24)
+            radius: [dp(3)]
     spacing: dp(12)
     radius: [dp(12)]
     elevation: 0
