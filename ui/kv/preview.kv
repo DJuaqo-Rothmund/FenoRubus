@@ -212,10 +212,29 @@
     MDScrollView:
         do_scroll_x: False
         MDBoxLayout:
+            id: body
             orientation: "vertical"
             adaptive_height: True
             padding: dp(16), dp(10), dp(16), dp(24)
             spacing: dp(12)
+            # Fenología | Datos, y el creador de informes
+            MDBoxLayout:
+                id: section_bar
+                adaptive_height: True
+                spacing: dp(6)
+                SegButton:
+                    text: "Fenología"
+                    selected: root.section == "fen"
+                    on_release: root.set_section("fen")
+                SegButton:
+                    text: "Datos"
+                    selected: root.section == "data"
+                    on_release: root.set_section("data")
+                PrimaryButton:
+                    text: "Crear informe"
+                    size_hint_x: None
+                    width: dp(132)
+                    on_release: root.open_reports()
             PaperCard:
                 MDBoxLayout:
                     adaptive_height: True

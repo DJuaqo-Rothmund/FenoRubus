@@ -49,7 +49,8 @@ class SplashScreen(MDScreen):
 
 
 class HomeScreen(MDScreen):
-    TITLES = {"sampling": "Muestreo semanal", "reports": "Informes", "preview": "Vista previa"}
+    TITLES = {"sampling": "Fenología semanal", "data": "Datos del ensayo", "reports": "Informes",
+              "preview": "Vista previa"}
 
     def on_tab(self, name: str):
         self.ids.tabs.current = name

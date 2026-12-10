@@ -423,7 +423,8 @@ class Database:
                          ("gps_accuracy", "REAL"), ("gps_source", "TEXT")],
         "sampling_weeks": [("skipped", "INTEGER NOT NULL DEFAULT 0")],   # semana no muestreada
         "variety_attachments": [("week_id", "INTEGER")],                # foto adjunta semanal
-        "primo_obs": [("lengths", "TEXT DEFAULT ''")],                  # largos de primocañas (cm)
+        "primo_obs": [("lengths", "TEXT DEFAULT ''")],
+        "measure_entries": [("taken_on", "TEXT")],                     # fecha exacta del dato                  # largos de primocañas (cm)
         "ai_references": [("workspace", "TEXT")],                       # ensayo de la foto
         "treatments": [("cultivar", "TEXT")],                           # variedad del tratamiento
         "notebook_entries": [("ink", "TEXT NOT NULL DEFAULT ''"),        # escritura a mano
@@ -1682,13 +1683,19 @@ class Database:
             "GROUP BY e.variety_id", (season,))
         return {r["vid"]: r["n"] for r in rows}
 
+    # Fecha exacta de los datos que se anotan ahora (pestaña Datos: «¿Cuándo se midió?»).
+    # None = hoy.
+    entry_date: str | None = None
+
     def add_entry(self, measure_id: int, week_id: int, variety_id: int | None = None,
-                  path: str | None = None, caption: str = "", data: dict | None = None) -> int:
+                  path: str | None = None, caption: str = "", data: dict | None = None,
+                  taken_on: str | None = None) -> int:
+        taken_on = taken_on or self.entry_date or _dt.date.today().isoformat()
         cur = self.execute(
             "INSERT INTO measure_entries(measure_id, week_id, variety_id, path, caption, data, "
-            "created_at) VALUES (?,?,?,?,?,?,?)",
+            "created_at, taken_on) VALUES (?,?,?,?,?,?,?,?)",
             (measure_id, week_id, variety_id, path, (caption or "").strip(),
-             json.dumps(data or {}, ensure_ascii=False), _now()))
+             json.dumps(data or {}, ensure_ascii=False), _now(), taken_on))
         return cur.lastrowid
 
     # ------------------------------------------------------- nombre de las fotos de mediciones

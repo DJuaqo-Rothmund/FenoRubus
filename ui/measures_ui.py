@@ -1500,6 +1500,7 @@ class MeasureScreen(MDScreen):
     def on_pre_leave(self, *_):
         self._kp_close()
         self.commit_cells()
+        app().db.entry_date = None          # la fecha elegida en Datos vale solo para esta visita
         card = getattr(self, "_dict_card", None)
         if card is not None:
             card.stop_audio()

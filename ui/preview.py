@@ -295,6 +295,35 @@ class PreviewTab(MDScreen):
     sel_month = ObjectProperty(None, allownone=True)   # (año, mes) o None = toda la temporada
     variety_label = StringProperty("Por variedad")    # «Por sector» en predios con plano
     sel_sector = StringProperty("")
+    section = StringProperty("fen")                  # «fen»: fenología · «data»: mediciones y rendimiento
+
+    def open_reports(self):
+        """El creador de informes (antes, pestaña propia de la barra de abajo)."""
+        home = app().sm.get_screen("home")
+        home.on_tab("reports")
+
+    def set_section(self, sec: str):
+        self.section = sec
+        self.refresh()
+
+    def _apply_section(self):
+        """Fenología: las tarjetas de siempre. Datos: el resumen de mediciones y rendimiento."""
+        body = self.ids.body
+        if not hasattr(self, "_fen_widgets"):
+            self._fen_widgets = [w for w in reversed(body.children) if w is not self.ids.section_bar]
+            from kivymd.uix.boxlayout import MDBoxLayout
+            self._data_box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(12))
+        want = [self.ids.section_bar] + (self._fen_widgets if self.section == "fen" else [self._data_box])
+        if list(reversed(body.children)) != want:
+            for w in list(body.children):
+                body.remove_widget(w)
+            for w in want:
+                if w.parent is not None:
+                    w.parent.remove_widget(w)
+                body.add_widget(w)
+        if self.section == "data":
+            from ui.data_preview import fill
+            fill(self._data_box)
 
     def _plan(self):
         """Plano de sectores del predio activo (None en I+D o si no hay plano)."""
@@ -309,6 +338,9 @@ class PreviewTab(MDScreen):
         season_dialog(self.refresh)
 
     def refresh(self):
+        self._apply_section()
+        if self.section == "data":
+            return
         a = app()
         if getattr(self, "_season", None) != a.season:
             self._season = a.season

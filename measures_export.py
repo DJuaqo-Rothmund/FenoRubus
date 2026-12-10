@@ -194,6 +194,7 @@ def measure_rows(db, measure: dict, season: int | None = None, labels: dict | No
         stages = [k for k, _n, _c in tl.CLASSES if k in seen] + sorted(seen - set(tl.NAMES))
         if any(v is not None for v in counted.values()):
             head += [tl.NAMES.get(k, k) for k in stages] + ["Total estructuras"]
+    head.append("Fecha del dato")
     head.append("Registrado")
     rows = [head]
     paints = db.cell_colors(measure) if measure["kind"] == "table" and hasattr(db, "cell_colors") else {}
@@ -202,7 +203,7 @@ def measure_rows(db, measure: dict, season: int | None = None, labels: dict | No
         start = _dt.date.fromisoformat(e["start_date"][:10])
         row = [week, year, f"{start:%d-%m-%Y}", db.sheet_label(vmap.get(e["variety_id"]), names, cfg)]
         if measure["kind"] == "table":
-            row += [_paint(e["data"].get(c, ""), paints.get((e.get("uid"), c))) for c in head[4:-1]]
+            row += [_paint(e["data"].get(c, ""), paints.get((e.get("uid"), c))) for c in head[4:-2]]
         else:
             name = os.path.basename(e["path"] or "")
             row += [e["caption"] or "", name]
@@ -210,6 +211,8 @@ def measure_rows(db, measure: dict, season: int | None = None, labels: dict | No
                 got = counted.get(name)
                 row += ([got.get(k, 0) for k in stages] + [sum(got.values())] if got is not None
                         else [""] * (len(stages) + 1))
+        tk = e.get("taken_on") or ""
+        row.append(f"{_dt.date.fromisoformat(tk[:10]):%d-%m-%Y}" if tk[:10].count("-") == 2 else "")
         row.append(e["created_at"].replace("T", " ")[:16])
         rows.append(row)
     return rows

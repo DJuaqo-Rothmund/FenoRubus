@@ -283,21 +283,27 @@ class SamplingTab(MDBoxLayout):
         self.refresh()
 
     def _plan_view(self, rows, only_img, counts, box):
-        from ui.plantas_ui import pill
         a = app()
         tog, pbox = self.ids.view_toggle, self.ids.plan_box
         d = self._design() if rows else None
-        fast_clear(tog)
         fast_clear(pbox)
+        if not self.ids.today_box.children:
+            from ui.view_toggle import TodayChip
+            chip = TodayChip()
+            chip.bind(on_release=lambda *_: self.go_current())
+            self.ids.today_box.add_widget(chip)
         if d is None:
-            tog.width, tog.opacity = 0, 0
+            fast_clear(tog)
+            tog.width, tog.opacity, tog.disabled = 0, 0, True
             self._show_list(box, True)
             return
         mode = getattr(self, "_mode", "lista")
-        tog.opacity = 1
-        tog.width = dp(170)
-        tog.add_widget(pill("Lista", lambda *_: self.set_view("lista"), mode == "lista", width=80, height=32))
-        tog.add_widget(pill("Plano", lambda *_: self.set_view("plano"), mode == "plano", width=80, height=32))
+        tog.opacity, tog.disabled = 1, False
+        tog.width = dp(92)
+        if not tog.children:
+            from ui.view_toggle import ViewToggle
+            tog.add_widget(ViewToggle(on_mode=self.set_view))
+        tog.children[0].mode = mode
         self._show_list(box, mode != "plano")     # la lista se esconde sin destruirla
         if mode != "plano":
             return

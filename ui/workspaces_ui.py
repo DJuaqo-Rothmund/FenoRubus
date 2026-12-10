@@ -19,6 +19,7 @@ from ui.common import GlassButton, SegButton, app, confirm, fast_clear, form_dia
 
 
 from ui.measures_fab import MeasuresFab  # noqa: E402,F401  (regla en sampling.kv)
+from ui.data_tab import DataTab  # noqa: E402,F401  (pestaña Datos, en start.kv)
 
 
 class WorkspaceBanner(GlassButton):
