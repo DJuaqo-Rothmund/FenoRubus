@@ -871,3 +871,13 @@ main#cosecha { max-width: 1300px; }
 .coacc { font-size: 15px; color: #1F3B2D; margin: 4px 0; }
 .cochart { width: 100%; height: auto; display: block; margin-top: 6px; background: #fff; border-radius: 10px; }
 .drops.single { grid-template-columns: 1fr; }
+
+.cogrid { display: grid; gap: 4px; align-items: center; font-size: 12px; max-height: 260px; overflow: auto; }
+.cogrid b { text-align: center; color: var(--muted); font-weight: 600; }
+.cogrid span { font-weight: 700; padding-right: 6px; }
+.cogrid em { font-style: normal; color: var(--muted); text-align: right; padding-left: 6px; }
+.cogrid input { width: 100%; min-width: 0; padding: 4px; text-align: center; }
+.coform textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--line, #d8d4ca); border-radius: 8px; resize: vertical; }
+.cokgrid span { display: grid; line-height: 1.1; }
+.cokgrid span small, .cokgrid label small { font-weight: 400; color: var(--muted); font-size: 10.5px; }
+.cokgrid label { display: grid; gap: 1px; text-align: center; }

@@ -391,7 +391,15 @@ def test_cosecha_web_matches_app(tmp_path):
         p = K.add_pass(ys, day)
         K.set_pass_kg(ys, p["uid"], lvl, **kw)
     ys = K.normalize(ys)
-    src.write_text(json.dumps({"sites": sites, "today": "2026-12-10", "a": a, "b": b, "ysite": ys, "design": d}))
+    ms = K.new_site("Urea", trats=K.parse_trats("T0 Testigo\nT1 Urea 2%"), nreps=3,
+                    pparc={"T0|0": 10, "T0|1": 11, "T0|2": 12, "T1|0": 10, "T1|1": 9, "T1|2": 10})
+    for day, lvl, kw in (("2026-12-02", "parcela", {"kg_by": {"T0|0": 2.5, "T1|2": 3.1}}),
+                         ("2026-12-05", "trat", {"kg_by": {"T0": 6, "T1": 7.25}})):
+        p = K.add_pass(ms, day)
+        K.set_pass_kg(ms, p["uid"], lvl, **kw)
+    ms = K.normalize(ms)
+    src.write_text(json.dumps({"sites": sites, "today": "2026-12-10", "a": a, "b": b, "ysite": ys, "design": d,
+                               "msite": ms}))
     subprocess.run([NODE, os.path.join(ROOT, "tests", "web_cosecha.mjs"), str(src), str(out)], check=True)
     res = json.loads(out.read_text())
     today = dt.date(2026, 12, 10)
@@ -399,3 +407,12 @@ def test_cosecha_web_matches_app(tmp_path):
     assert res["next"] == [[d.isoformat() for d in w] if w else None for w in map(K.next_window, sites)]
     assert res["merged"] == [d.isoformat() for d in K.pass_dates(K.merge(a, b))]
     assert res["series"] == K.harvest_series(ys, d)          # kilos y kg/ha: iguales en web y app
+    assert res["csv"].replace("\r\n", "\n") == K.harvest_csv(ys, d).replace("\r\n", "\n")
+    assert res["parcels"].replace("\r\n", "\n") == K.parcels_csv(ys, d).replace("\r\n", "\n")
+    assert res["mseries"] == K.harvest_series(ms, None)
+    assert res["mparcels"].replace("\r\n", "\n") == K.parcels_csv(ms, None).replace("\r\n", "\n")
+    assert res["trats"] == K.parse_trats("T0 Testigo\nT1 - Urea 2%; T2: Urea 4%\nT1 repetido") == [
+        {"code": "T0", "name": "Testigo"}, {"code": "T1", "name": "Urea 2%"}, {"code": "T2", "name": "Urea 4%"}]
+    pl = K.plants_of(ms, None)
+    assert pl["total"] == 62 and pl["trat"] == {"T0": 33, "T1": 29} and pl["parcela"]["T1|1"] == 9
+    assert "Urea;T0;Testigo;Rep. 1;10;2,5;1166,5" in K.parcels_csv(ms, None)

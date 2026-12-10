@@ -79,6 +79,16 @@
         <label>a <input id="co_every_max" type="number" min="1" class="short"> días</label></div>
       <div class="dsline"><label>Plantas por hectárea <input id="co_plants_ha" class="short" value="4666"></label>
         <label>Plantas del ensayo (sin diseño) <input id="co_plants" type="number" min="0" class="short"></label></div>
+      <label>Diseño del ensayo <select id="co_design"></select></label>
+      <div id="co_struct">
+        <div class="label">TRATAMIENTOS Y REPETICIONES (SIN DISEÑO)</div>
+        <p class="muted small">Para pesar por tratamiento y por parcela. Un tratamiento por línea: código y significado (p. ej. «T0 Testigo»).</p>
+        <label>Tratamientos <textarea id="co_trats" rows="3" placeholder="T0 Testigo&#10;T1 Urea 2%&#10;T2 Urea 4%"></textarea></label>
+        <div class="dsline"><label>Repeticiones <input id="co_nreps" type="number" min="0" class="short"></label>
+          <label>Plantas por parcela <input id="co_pp" type="number" min="0" class="short" placeholder="todas"></label>
+          <button type="button" id="co_ppall" class="ghost">Aplicar a todas</button></div>
+        <div id="co_grid" class="cogrid"></div>
+      </div>
       <div class="label">COLOR EN EL CALENDARIO</div><div id="co_colors" class="cocolors"></div>
       <div class="dsadd"><button type="button" id="coeditclose" class="ghost">Cancelar</button><button class="primary">Guardar</button></div>
     </form></dialog>

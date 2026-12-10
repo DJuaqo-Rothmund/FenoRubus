@@ -157,7 +157,7 @@ def test_harvest_weight_and_yield():
     assert ser[2]["acc_kg"] == round(43.8 + 24.82 + 3.6, 3)
     assert ser[2]["trat"]["T1"]["acc_kg"] == 17.2                                  # 14,6 + 2,6
     csv = K.harvest_csv(s, d)
-    assert "Kg/ha" in csv and "tratamiento;T1" in csv and "parcela;T1 · Rep. 1" in csv
+    assert "Kg/ha" in csv and "tratamiento;T1" in csv and "parcela;T1;Más de 10 cañas/m lineal;Rep. 1" in csv
     # sin diseño: con las plantas anotadas a mano
     s2 = K.new_site("Sin diseño", plants=100)
     q = K.add_pass(s2, "2026-12-02")

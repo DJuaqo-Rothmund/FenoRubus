@@ -89,6 +89,11 @@ def normalize(s: dict, i: int = 0) -> dict:
     s["every_min"], s["every_max"] = max(1, min(lo, hi)), max(1, lo, hi)
     s["plants_ha"] = float(s.get("plants_ha") or PLANTS_HA)
     s["plants"] = int(s.get("plants") or 0)                  # sin diseño: plantas del ensayo a mano
+    # sin diseño: tratamientos y repeticiones anotados a mano, con las plantas de cada parcela
+    s["trats"] = [{"code": str(t.get("code") or "").strip(), "name": str(t.get("name") or "").strip()}
+                  for t in (s.get("trats") or []) if str(t.get("code") or "").strip()]
+    s["nreps"] = max(0, int(s.get("nreps") or 0))
+    s["pparc"] = {str(k): int(v) for k, v in (s.get("pparc") or {}).items() if str(v).strip().isdigit()}
     out = []
     for p in s.get("passes") or []:
         p = dict(p)
@@ -485,7 +490,36 @@ def plants_of(site: dict, design: dict | None) -> dict:
                 "names": {t["code"]: t.get("name", "") for t in design.get("treatments", [])},
                 "colors": {t["code"]: t.get("color", "") for t in design.get("treatments", [])},
                 "reps": [r.get("name", "") for r in design.get("reps", [])]}
+    if site.get("trats") and site.get("nreps"):
+        parc = {f"{t['code']}|{r}": int((site.get("pparc") or {}).get(f"{t['code']}|{r}", 0))
+                for t in site["trats"] for r in range(site["nreps"])}
+        trat = {t["code"]: sum(parc[f"{t['code']}|{r}"] for r in range(site["nreps"])) for t in site["trats"]}
+        total = sum(trat.values())
+        return {"total": total or int(site.get("plants") or 0), "trat": trat, "parcela": parc,
+                "names": {t["code"]: t["name"] for t in site["trats"]},
+                "colors": {t["code"]: COLORS[i % len(COLORS)] for i, t in enumerate(site["trats"])},
+                "reps": [f"Rep. {r + 1}" for r in range(site["nreps"])]}
     return {"total": int(site.get("plants") or 0), "trat": {}, "parcela": {}, "names": {}, "colors": {}, "reps": []}
+
+
+def parse_trats(text: str) -> list[dict]:
+    """«T0 Testigo» por línea (o separados por «;») → [{code, name}]."""
+    import re as _re
+    out, seen = [], set()
+    for line in _re.split(r"[;\n]+", str(text or "")):
+        line = line.strip()
+        if not line:
+            continue
+        m = _re.match(r"^([^\s:=·]+)\s*[-·:=]?\s*(.*)$", line)
+        code, name = m.group(1).strip(), m.group(2).strip()
+        if code.upper() not in seen:
+            seen.add(code.upper())
+            out.append({"code": code, "name": name})
+    return out
+
+
+def trats_text(trats: list[dict]) -> str:
+    return "\n".join(f"{t['code']} {t['name']}".strip() for t in trats or [])
 
 
 def unit_label(key: str, plants: dict) -> str:
@@ -549,6 +583,7 @@ def harvest_series(site: dict, design: dict | None) -> list[dict]:
                                  "acc_kg": round(acc_trat[c], 3), "acc_kg_ha": kg_ha(acc_trat[c], pl["trat"].get(c, 0), pha)}
                              for c, v in trat.items()},
                     "parcela": {k: {"kg": v, "kg_ha": kg_ha(v, pl["parcela"].get(k, 0), pha),
+                                    "acc_kg": round(acc_parc[k], 3),
                                     "acc_kg_ha": kg_ha(acc_parc[k], pl["parcela"].get(k, 0), pha)}
                                 for k, v in parc.items()}})
     return out
@@ -562,17 +597,69 @@ def harvest_csv(site: dict, design: dict | None) -> str:
     pha = site.get("plants_ha") or PLANTS_HA
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";")
-    w.writerow(["Ensayo", "Fecha", "Nivel", "Unidad", "Nombre", "Plantas", "Kg", "Kg/ha", "Kg acumulado", "Kg/ha acumulado"])
-    f = lambda v: "" if v is None else str(v).replace(".", ",")       # noqa: E731
+    w.writerow(HEADER)
+    f = _fnum
     for r in harvest_series(site, design):
-        w.writerow([site["name"], r["date"], "ensayo", "Total", "", pl["total"], f(r["kg"]), f(r["kg_ha"]),
+        w.writerow([site["name"], r["date"], "ensayo", "", "", "", pl["total"], f(r["kg"]), f(r["kg_ha"]),
                     f(r["acc_kg"]), f(r["acc_kg_ha"])])
         for c, v in r["trat"].items():
-            w.writerow([site["name"], r["date"], "tratamiento", c, pl["names"].get(c, ""), pl["trat"].get(c, ""),
+            w.writerow([site["name"], r["date"], "tratamiento", c, pl["names"].get(c, ""), "", pl["trat"].get(c, ""),
                         f(v["kg"]), f(v["kg_ha"]), f(v["acc_kg"]), f(v["acc_kg_ha"])])
         for k, v in r["parcela"].items():
-            w.writerow([site["name"], r["date"], "parcela", unit_label(k, pl), pl["names"].get(k.split("|")[0], ""),
-                        pl["parcela"].get(k, ""), f(v["kg"]), f(v["kg_ha"]), "", f(v["acc_kg_ha"])])
+            c, ri = k.split("|")
+            w.writerow([site["name"], r["date"], "parcela", c, pl["names"].get(c, ""), rep_name(ri, pl),
+                        pl["parcela"].get(k, ""), f(v["kg"]), f(v["kg_ha"]), f(v["acc_kg"]), f(v["acc_kg_ha"])])
+    return buf.getvalue()
+
+
+def _fnum(v) -> str:
+    """Número para la planilla, igual que en la web: «40», «14,6»."""
+    if v is None:
+        return ""
+    v = round(float(v), 3)
+    return (str(int(v)) if v == int(v) else str(v)).replace(".", ",")
+
+
+HEADER = ["Ensayo", "Fecha", "Nivel", "Tratamiento", "Nombre", "Repetición", "Plantas", "Kg", "Kg/ha",
+          "Kg acumulado", "Kg/ha acumulado"]
+
+
+def rep_name(ri, pl: dict) -> str:
+    reps = pl.get("reps") or []
+    i = int(ri) if str(ri).isdigit() else 0
+    return reps[i] if i < len(reps) and reps[i] else f"Rep. {i + 1}"
+
+
+def parcels_csv(site: dict, design: dict | None) -> str:
+    """El ensayo: una fila por parcela (tratamiento × repetición) con sus plantas y lo cosechado."""
+    import csv
+    import io
+    pl = plants_of(site, design)
+    pha = site.get("plants_ha") or PLANTS_HA
+    kg_p: dict = {}
+    kg_t: dict = {}
+    for p in site.get("passes", []):
+        if p.get("deleted"):
+            continue
+        if p.get("level") == "parcela":
+            for k, v in (p.get("kg_by") or {}).items():
+                kg_p[k] = kg_p.get(k, 0) + v
+        for c, v in pass_trat_kg(p).items():
+            kg_t[c] = kg_t.get(c, 0) + v
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=";")
+    w.writerow(["Ensayo", "Tratamiento", "Nombre", "Repetición", "Plantas", "Kg cosechados (por parcela)",
+                "Kg/ha (por parcela)", "Kg cosechados (tratamiento)", "Kg/ha (tratamiento)", "Plantas por hectárea"])
+    f = _fnum
+    order = list(pl["trat"]) or sorted({k.split("|")[0] for k in pl["parcela"]})
+    for c in order:
+        keys = sorted((k for k in pl["parcela"] if k.split("|")[0] == c), key=lambda k: int(k.split("|")[1]))
+        for k in keys:
+            kp = kg_p.get(k)
+            kt = kg_t.get(c)
+            w.writerow([site["name"], c, pl["names"].get(c, ""), rep_name(k.split("|")[1], pl), pl["parcela"][k],
+                        f(kp), f(kg_ha(kp, pl["parcela"][k], pha)), f(kt), f(kg_ha(kt, pl["trat"].get(c, 0), pha)),
+                        str(round(pha)).replace(".", ",")])
     return buf.getvalue()
 
 

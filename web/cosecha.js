@@ -44,6 +44,9 @@ export function normalize(s, i = 0) {
   s.every_min = Math.max(1, Math.min(lo, hi)); s.every_max = Math.max(1, lo, hi);
   s.plants_ha = +s.plants_ha || PLANTS_HA;
   s.plants = parseInt(s.plants) || 0;
+  s.trats = (s.trats || []).map((t) => ({ code: String(t.code || "").trim(), name: String(t.name || "").trim() })).filter((t) => t.code);
+  s.nreps = Math.max(0, parseInt(s.nreps) || 0);
+  s.pparc = Object.fromEntries(Object.entries(s.pparc || {}).filter(([, v]) => /^\d+$/.test(String(v).trim())).map(([k, v]) => [String(k), parseInt(v)]));
   s.passes = (s.passes || []).filter((p) => p && p.date).map((p) => ({ uid: p.uid || uid(), date: String(p.date).slice(0, 10),
     note: String(p.note || ""), updated: p.updated || "", deleted: !!p.deleted,
     level: LEVELS.includes(p.level) ? p.level : "total", kg: kg(p.kg),
@@ -118,8 +121,29 @@ export function plantsOf(site, design) {
       colors: Object.fromEntries((design.treatments || []).map((t) => [t.code, t.color || ""])),
       reps: (design.reps || []).map((r) => r.name || "") };
   }
+  if ((site.trats || []).length && site.nreps) {
+    const parc = {}, trat = {};
+    for (const t of site.trats) for (let r = 0; r < site.nreps; r++) parc[`${t.code}|${r}`] = parseInt((site.pparc || {})[`${t.code}|${r}`]) || 0;
+    for (const t of site.trats) { trat[t.code] = 0; for (let r = 0; r < site.nreps; r++) trat[t.code] += parc[`${t.code}|${r}`]; }
+    const total = Object.values(trat).reduce((a, b) => a + b, 0);
+    return { total: total || site.plants || 0, trat, parcela: parc, names: Object.fromEntries(site.trats.map((t) => [t.code, t.name])),
+      colors: Object.fromEntries(site.trats.map((t, i) => [t.code, COLORS[i % COLORS.length]])),
+      reps: Array.from({ length: site.nreps }, (_, r) => `Rep. ${r + 1}`) };
+  }
   return { total: site.plants || 0, trat: {}, parcela: {}, names: {}, colors: {}, reps: [] };
 }
+export function parseTrats(text) {
+  const out = [], seen = new Set();
+  for (let line of String(text || "").split(/[;\n]+/)) {
+    line = line.trim();
+    if (!line) continue;
+    const m = line.match(/^([^\s:=·]+)\s*[-·:=]?\s*(.*)$/);
+    if (!seen.has(m[1].toUpperCase())) { seen.add(m[1].toUpperCase()); out.push({ code: m[1].trim(), name: m[2].trim() }); }
+  }
+  return out;
+}
+export const tratsText = (ts) => (ts || []).map((t) => `${t.code} ${t.name}`.trim()).join("\n");
+const repName = (ri, pl) => pl.reps[+ri] || `Rep. ${+ri + 1}`;
 export function unitLabel(key, pl) {
   if (!key.includes("|")) return key;
   const [c, r] = key.split("|");
@@ -149,21 +173,40 @@ export function series(site, design) {
       trat: Object.fromEntries(Object.entries(trat).map(([c, v]) => [c, { kg: v, kg_ha: kgHa(v, pl.trat[c], pha),
         acc_kg: Math.round(accT[c] * 1000) / 1000, acc_kg_ha: kgHa(accT[c], pl.trat[c], pha) }])),
       parcela: Object.fromEntries(Object.entries(parc).map(([c, v]) => [c, { kg: v, kg_ha: kgHa(v, pl.parcela[c], pha),
-        acc_kg_ha: kgHa(accP[c], pl.parcela[c], pha) }])) });
+        acc_kg: Math.round(accP[c] * 1000) / 1000, acc_kg_ha: kgHa(accP[c], pl.parcela[c], pha) }])) });
   }
   return out;
+}
+export function parcelsCsv(site, design) {
+  const pl = plantsOf(site, design), pha = site.plants_ha || PLANTS_HA;
+  const kgP = {}, kgT = {};
+  for (const p of site.passes.filter((x) => !x.deleted)) {
+    if (p.level === "parcela") for (const [k, v] of Object.entries(p.kg_by || {})) kgP[k] = (kgP[k] || 0) + v;
+    for (const [c, v] of Object.entries(passTratKg(p))) kgT[c] = (kgT[c] || 0) + v;
+  }
+  const f = (v) => (v === null || v === undefined ? "" : String(Math.round(v * 1000) / 1000).replace(".", ","));
+  const rows = [["Ensayo", "Tratamiento", "Nombre", "Repetición", "Plantas", "Kg cosechados (por parcela)", "Kg/ha (por parcela)",
+    "Kg cosechados (tratamiento)", "Kg/ha (tratamiento)", "Plantas por hectárea"]];
+  const order = Object.keys(pl.trat).length ? Object.keys(pl.trat) : [...new Set(Object.keys(pl.parcela).map((k) => k.split("|")[0]))].sort();
+  for (const c of order) {
+    const keys = Object.keys(pl.parcela).filter((k) => k.split("|")[0] === c).sort((a, b) => +a.split("|")[1] - +b.split("|")[1]);
+    for (const k of keys) rows.push([site.name, c, pl.names[c] || "", repName(k.split("|")[1], pl), pl.parcela[k], f(kgP[k]),
+      f(kgHa(kgP[k], pl.parcela[k], pha)), f(kgT[c]), f(kgHa(kgT[c], pl.trat[c] || 0, pha)), String(Math.round(pha))]);
+  }
+  return toCsv(rows);
 }
 export function csv(site, design) {
   const pl = plantsOf(site, design);
   const f = (v) => (v === null || v === undefined ? "" : String(v).replace(".", ","));
-  const rows = [["Ensayo", "Fecha", "Nivel", "Unidad", "Nombre", "Plantas", "Kg", "Kg/ha", "Kg acumulado", "Kg/ha acumulado"]];
+  const rows = [["Ensayo", "Fecha", "Nivel", "Tratamiento", "Nombre", "Repetición", "Plantas", "Kg", "Kg/ha", "Kg acumulado", "Kg/ha acumulado"]];
   for (const r of series(site, design)) {
-    rows.push([site.name, r.date, "ensayo", "Total", "", pl.total, f(r.kg), f(r.kg_ha), f(r.acc_kg), f(r.acc_kg_ha)]);
-    for (const [c, v] of Object.entries(r.trat)) rows.push([site.name, r.date, "tratamiento", c, pl.names[c] || "", pl.trat[c] ?? "", f(v.kg), f(v.kg_ha), f(v.acc_kg), f(v.acc_kg_ha)]);
-    for (const [k, v] of Object.entries(r.parcela)) rows.push([site.name, r.date, "parcela", unitLabel(k, pl), pl.names[k.split("|")[0]] || "", pl.parcela[k] ?? "", f(v.kg), f(v.kg_ha), "", f(v.acc_kg_ha)]);
+    rows.push([site.name, r.date, "ensayo", "", "", "", pl.total, f(r.kg), f(r.kg_ha), f(r.acc_kg), f(r.acc_kg_ha)]);
+    for (const [c, v] of Object.entries(r.trat)) rows.push([site.name, r.date, "tratamiento", c, pl.names[c] || "", "", pl.trat[c] ?? "", f(v.kg), f(v.kg_ha), f(v.acc_kg), f(v.acc_kg_ha)]);
+    for (const [k, v] of Object.entries(r.parcela)) { const [c, ri] = k.split("|"); rows.push([site.name, r.date, "parcela", c, pl.names[c] || "", repName(ri, pl), pl.parcela[k] ?? "", f(v.kg), f(v.kg_ha), f(v.acc_kg), f(v.acc_kg_ha)]); }
   }
-  return rows.map((r) => r.map((x) => (/[;"\n]/.test(String(x)) ? `"${String(x).replace(/"/g, '""')}"` : x)).join(";")).join("\r\n") + "\r\n";
+  return toCsv(rows);
 }
+const toCsv = (rows) => rows.map((r) => r.map((x) => (/[;"\n]/.test(String(x)) ? `"${String(x).replace(/"/g, '""')}"` : x)).join(";")).join("\r\n") + "\r\n";
 function designOf(s) {
   const ds = X?.designsCached?.() || [];
   return ds.find((d) => d.uid === s.design) || ds.find((d) => norm(d.name) === norm(s.name)) || null;
@@ -333,6 +376,23 @@ async function mark(e, date) {
 
 // Kilos de una pasada: de todo el ensayo, por tratamiento o por parcela.
 let chartMode = "pass";
+// Kilos por parcela: una tabla tratamientos × repeticiones (las plantas de cada parcela, abajo del casillero).
+function parcelGrid(pl, vals) {
+  const trats = Object.keys(pl.trat).length ? Object.keys(pl.trat) : [...new Set(Object.keys(pl.parcela).map((k) => k.split("|")[0]))];
+  const reps = [...new Set(Object.keys(pl.parcela).map((k) => +k.split("|")[1]))].sort((a, b) => a - b);
+  let h = `<div class="cogrid cokgrid" style="grid-template-columns:auto repeat(${reps.length}, minmax(58px, 1fr))"><b></b>${reps.map((r) => `<b>${esc(pl.reps[r] || `Rep. ${r + 1}`)}</b>`).join("")}`;
+  for (const c of trats) {
+    h += `<span title="${esc(pl.names[c] || "")}">${esc(c)}<small>${esc(pl.names[c] || "")}</small></span>`;
+    for (const r of reps) {
+      const k = `${c}|${r}`;
+      if (!(k in pl.parcela)) { h += "<i></i>"; continue; }
+      const v = vals[k] === null || vals[k] === undefined ? "" : String(vals[k]).replace(".", ",");
+      h += `<label><input data-k="${esc(k)}" inputmode="decimal" placeholder="kg" value="${esc(v)}"><small>${pl.parcela[k]} pl.</small></label>`;
+    }
+  }
+  return h + "</div>";
+}
+
 function weightDialog(e, puid) {
   const s = e.s, p = s.passes.find((x) => x.uid === puid);
   if (!p) return;
@@ -349,9 +409,10 @@ function weightDialog(e, puid) {
     else keys = Object.entries(pl.parcela).sort((a, b) => Object.keys(pl.trat).indexOf(a[0].split("|")[0]) - Object.keys(pl.trat).indexOf(b[0].split("|")[0])
       || +a[0].split("|")[1] - +b[0].split("|")[1]).map(([k, n]) => [k, `${unitLabel(k, pl)} (${n} plantas)`]);
     $("coweightbody").innerHTML = `<div class="muted small">${esc(long(p.date))} · ${esc(s.name)}${pl.total ? "" : " · sin plantas para el kg/ha: enlace el ensayo a su diseño o anote sus plantas"}</div>
+      ${Object.keys(pl.trat).length ? "" : `<p class="muted small">Para pesar por tratamiento y repetición: <b>Editar ensayo</b> › elija su diseño o anote sus tratamientos y repeticiones.</p>`}
       <div class="cochips">${levels.map(([k, n]) => `<button type="button" class="chip${k === level ? " on" : ""}" style="--c:#1F3B2D" data-l="${k}"><span>${n}</span></button>`).join("")}</div>
-      <div class="cokgs">${keys.map(([k, n]) => `<label>${esc(n)}<input data-k="${esc(k)}" inputmode="decimal" placeholder="kg"
-        value="${vals[k] === null || vals[k] === undefined ? "" : esc(String(vals[k]).replace(".", ","))}"></label>`).join("")}</div>`;
+      ${level === "parcela" ? parcelGrid(pl, vals) : `<div class="cokgs">${keys.map(([k, n]) => `<label>${esc(n)}<input data-k="${esc(k)}" inputmode="decimal" placeholder="kg"
+        value="${vals[k] === null || vals[k] === undefined ? "" : esc(String(vals[k]).replace(".", ","))}"></label>`).join("")}</div>`}`;
     dlg.querySelectorAll("[data-l]").forEach((b) => (b.onclick = () => { keep(); level = b.dataset.l; paint(); }));
   };
   paint();
@@ -378,8 +439,26 @@ function yieldBlock(s, des, pl) {
   const box = document.createElement("div");
   box.className = "coyield";
   const ser = series(s, des);
-  box.innerHTML = `<div class="label">RENDIMIENTO</div><div class="muted small">${pl.total} plantas (${des ? `diseño «${esc(des.name)}»` : s.plants ? "anotadas" : "sin plantas"}) · ${fmil(s.plants_ha)} plantas/ha</div>`;
-  if (!ser.length) { box.insertAdjacentHTML("beforeend", `<p class="muted small">Anote los kilos de cada pasada para ver la curva de cosecha.</p>`); return box; }
+  box.innerHTML = `<div class="label">RENDIMIENTO</div><div class="muted small">${pl.total} plantas (${des ? `diseño «${esc(des.name)}»` : Object.keys(pl.trat).length ? `${Object.keys(pl.trat).length} tratamientos × ${pl.reps.length} repeticiones` : s.plants ? "anotadas" : "sin plantas"}) · ${fmil(s.plants_ha)} plantas/ha</div>`;
+  const exp = () => {
+    const bar = document.createElement("div");
+    bar.className = "dsadd";
+    bar.innerHTML = (ser.length ? `<button class="ghost" data-x="c">⬇ Cosecha por fecha (CSV)</button>` : "")
+      + (Object.keys(pl.parcela).length ? `<button class="ghost" data-x="p">⬇ Ensayo: tratamientos, repeticiones y plantas (CSV)</button>` : "");
+    bar.querySelectorAll("button").forEach((b) => (b.onclick = () => {
+      const p = b.dataset.x === "p";
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob(["\ufeff" + (p ? parcelsCsv(s, des) : csv(s, des))], { type: "text/csv" }));
+      a.download = `${s.name} · ${p ? "parcelas" : "cosecha"}.csv`;
+      document.body.appendChild(a); a.click(); a.remove();
+    }));
+    return bar;
+  };
+  if (!ser.length) {
+    box.insertAdjacentHTML("beforeend", `<p class="muted small">Anote los kilos de cada pasada para ver la curva de cosecha.</p>`);
+    box.appendChild(exp());
+    return box;
+  }
   const last = ser[ser.length - 1], acc = {};
   for (const r of ser) Object.assign(acc, r.trat);
   box.insertAdjacentHTML("beforeend", `<div class="coacc">Acumulado: <b>${fkg(last.acc_kg)} kg</b>${last.acc_kg_ha !== null ? ` · <b>${fkg(last.acc_kg_ha)} kg/ha</b>` : ""}</div>`
@@ -387,14 +466,9 @@ function yieldBlock(s, des, pl) {
       <em>${fkg(v.acc_kg)} kg${v.acc_kg_ha !== null ? ` · ${fkg(v.acc_kg_ha)} kg/ha` : ""}</em></div>`).join("")
     + `<div class="cochips" style="margin-top:8px"><button class="chip${chartMode === "pass" ? " on" : ""}" style="--c:#1F3B2D" data-m="pass"><span>Por pasada</span></button>
       <button class="chip${chartMode === "acc" ? " on" : ""}" style="--c:#1F3B2D" data-m="acc"><span>Acumulado</span></button></div>`
-    + chartSvg(ser, pl) + `<div class="dsadd"><button class="ghost" id="cocsv">⬇ Planilla (CSV)</button></div>`);
+    + chartSvg(ser, pl));
   box.querySelectorAll("[data-m]").forEach((b) => (b.onclick = () => { chartMode = b.dataset.m; open_ = s.uid; render(); }));
-  box.querySelector("#cocsv").onclick = () => {
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob(["\ufeff" + csv(s, des)], { type: "text/csv" }));
-    a.download = `${s.name} · cosecha.csv`;
-    document.body.appendChild(a); a.click(); a.remove();
-  };
+  box.appendChild(exp());
   return box;
 }
 
@@ -483,6 +557,41 @@ function editSite(e) {
   const dlg = $("coedit");
   $("coedittitle").textContent = e ? "Ensayo" : "Nuevo ensayo";
   for (const k of ["name", "rows", "place", "sector", "riego", "every_min", "every_max", "plants_ha", "plants"]) $(`co_${k}`).value = s[k] || (k === "plants" ? "" : s[k] ?? "");
+  // diseño enlazado, o tratamientos × repeticiones con las plantas de cada parcela
+  const ds = (X?.designsCached?.() || []).filter((d) => !d.deleted);
+  const auto = ds.find((d) => norm(d.name) === norm(s.name));
+  $("co_design").innerHTML = `<option value="">${auto ? `Automático: «${esc(auto.name)}» (mismo nombre)` : "Sin diseño"}</option>`
+    + ds.map((d) => `<option value="${esc(d.uid)}"${d.uid === s.design ? " selected" : ""}>${esc(d.name)}</option>`).join("");
+  $("co_trats").value = tratsText(s.trats);
+  $("co_nreps").value = s.nreps || "";
+  $("co_pp").value = "";
+  let pp = { ...(s.pparc || {}) };
+  const grid = () => {
+    const box = $("co_grid"), ts = parseTrats($("co_trats").value), n = Math.min(30, parseInt($("co_nreps").value) || 0);
+    for (const inp of box.querySelectorAll("input")) if (inp.value.trim() !== "") pp[inp.dataset.k] = parseInt(inp.value) || 0;
+    if (!ts.length || !n) { box.innerHTML = ""; return; }
+    box.style.gridTemplateColumns = `auto repeat(${n}, minmax(44px, 1fr)) auto`;
+    let h = `<b></b>${Array.from({ length: n }, (_, r) => `<b>R${r + 1}</b>`).join("")}<b>Total</b>`;
+    for (const t of ts) {
+      let tot = 0;
+      h += `<span title="${esc(t.name)}">${esc(t.code)}</span>`;
+      for (let r = 0; r < n; r++) { const k = `${t.code}|${r}`, v = pp[k] ?? ""; tot += parseInt(v) || 0; h += `<input data-k="${esc(k)}" type="number" min="0" value="${v}">`; }
+      h += `<em>${tot}</em>`;
+    }
+    box.innerHTML = h;
+    box.querySelectorAll("input").forEach((i) => (i.oninput = () => { pp[i.dataset.k] = parseInt(i.value) || 0; }));
+    box.querySelectorAll("input").forEach((i) => (i.onchange = grid));
+  };
+  const showStruct = () => { $("co_struct").hidden = !!($("co_design").value || auto); };
+  $("co_design").onchange = showStruct;
+  $("co_trats").onchange = grid; $("co_nreps").onchange = grid;
+  $("co_ppall").onclick = () => {
+    const v = parseInt($("co_pp").value);
+    if (!(v >= 0)) return;
+    for (const t of parseTrats($("co_trats").value)) for (let r = 0; r < (parseInt($("co_nreps").value) || 0); r++) pp[`${t.code}|${r}`] = v;
+    $("co_grid").innerHTML = ""; grid();
+  };
+  grid(); showStruct();
   let color = s.color;
   const sw = $("co_colors");
   const paint = () => {
@@ -503,6 +612,11 @@ function editSite(e) {
     Object.assign(s, { name, rows: v("rows"), place: v("place"), sector: v("sector"), riego: v("riego"),
       every_min: parseInt(v("every_min")) || 2, every_max: parseInt(v("every_max")) || 3, color, updated: now(),
       plants_ha: parseFloat(v("plants_ha").replace(",", ".")) || PLANTS_HA, plants: parseInt(v("plants")) || 0 });
+    grid();
+    const ts = parseTrats($("co_trats").value), nr = parseInt(v("nreps")) || 0;
+    const keep = new Set(ts.flatMap((t) => Array.from({ length: nr }, (_, r) => `${t.code}|${r}`)));
+    Object.assign(s, { design: $("co_design").value, trats: ts, nreps: nr,
+      pparc: Object.fromEntries(Object.entries(pp).filter(([k]) => keep.has(k))) });
     const entry = e || { s: normalize(s), id: null };
     entry.s = normalize(s);
     if (!e) sites.push(entry);

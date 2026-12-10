@@ -479,8 +479,12 @@ class HarvestSite(PlScreen):
         pha = f"{round(s['plants_ha']):,}".replace(",", ".")
         k.add_widget(lbl(f"{pl['total']} plantas ({src}) · {pha} plantas/ha · {ic('circle', GREEN, 10)} línea gruesa = todo el ensayo",
                          12, False, theme.MUTED))
+        exp = [("Ensayo: tratamientos, repeticiones y plantas (CSV)", lambda: self.export(s, des, True), "g")] \
+            if pl["parcela"] else []
         if not ser:
             k.add_widget(lbl("Anote los kilos de cada pasada para ver la curva de cosecha.", 13, False, theme.MUTED))
+            if exp:
+                k.add_widget(buttons(exp, 40))
             return k
         last = ser[-1]
         k.add_widget(lbl(f"Acumulado: [b]{T_fmt(last['acc_kg'])} kg[/b]"
@@ -497,21 +501,24 @@ class HarvestSite(PlScreen):
         k.add_widget(pills_row([("Por pasada", lambda: self.set_mode("pass"), mode == "pass", 120, GREEN),
                                 ("Acumulado", lambda: self.set_mode("acc"), mode == "acc", 120, GREEN)], 34))
         k.add_widget(YieldChart(series=ser, plants=pl, mode=mode, color=s["color"], size_hint_y=None, height=dp(220)))
-        k.add_widget(buttons([("Exportar planilla (CSV)", lambda: self.export(s, des), "g")], 40))
+        k.add_widget(buttons([("Cosecha por fecha (CSV)", lambda: self.export(s, des), "g")], 40))
+        if exp:
+            k.add_widget(buttons(exp, 40))
         return k
 
     def set_mode(self, m):
         self.chart_mode = m
         self.refresh()
 
-    def export(self, s, des):
+    def export(self, s, des, parcels: bool = False):
         import os
         from platform_utils import data_subdir
         name = "".join(ch if ch.isalnum() or ch in " ._-" else "-" for ch in s["name"]).strip() or "cosecha"
-        path = os.path.join(data_subdir("exportados"), f"{name} · cosecha.csv")
+        path = os.path.join(data_subdir("exportados"), f"{name} · {'parcelas' if parcels else 'cosecha'}.csv")
         with open(path, "w", encoding="utf-8-sig") as f:
-            f.write(K.harvest_csv(s, des))
-        app().report_actions(path, title="Planilla de cosecha", info=f"{os.path.basename(path)}", viewable=False)
+            f.write(K.parcels_csv(s, des) if parcels else K.harvest_csv(s, des))
+        app().report_actions(path, title="Parcelas del ensayo" if parcels else "Planilla de cosecha",
+                             info=f"{os.path.basename(path)}", viewable=False)
 
     def remove(self, x):
         def go():
@@ -637,6 +644,43 @@ def edit_site(s: dict | None, done=None):
     two2.add_widget(f_pha)
     two2.add_widget(f_pl)
     box.add_widget(two2)
+    # sin diseño: tratamientos × repeticiones (para pesar por tratamiento y por parcela)
+    box.add_widget(section("Tratamientos y repeticiones (si no tiene diseño)"))
+    box.add_widget(lbl("Un tratamiento por línea: código y significado (p. ej. «T0 Testigo»). Las plantas de "
+                       "cada parcela se pueden ajustar una a una en la web.", 12, False, theme.MUTED))
+    f_trats = field("Tratamientos", K.trats_text(s.get("trats")), multiline=True)
+    f_trats.height = dp(96)
+    f_nreps = field("Repeticiones", s.get("nreps") or "", "int")
+    pp_vals = set((s.get("pparc") or {}).values())
+    f_pp = field("Plantas por parcela", (next(iter(pp_vals)) if len(pp_vals) == 1 else ""), "int")
+    box.add_widget(f_trats)
+    two3 = MDBoxLayout(size_hint_y=None, height=dp(56), spacing=dp(8))
+    two3.add_widget(f_nreps)
+    two3.add_widget(f_pp)
+    box.add_widget(two3)
+    ws_code = s.get("ws") or (s["uid"][3:].upper() if str(s.get("uid", "")).startswith("ws-") else "")
+    if ws_code:
+        def from_ws():
+            a = app()
+            try:
+                if (getattr(a, "workspace", None) or {}).get("code") == ws_code:
+                    db = a.db
+                else:
+                    ws = a.workspaces.by_code(ws_code)
+                    db = a.workspaces.open(ws) if ws else None
+            except Exception:  # noqa: BLE001
+                db = None
+            if db is None or not db.is_trial:
+                app().toast("Ese ensayo no tiene tratamientos")
+                return
+            names = db.treatment_names()
+            nums = sorted({r["treatment"] for r in db.query(
+                "SELECT DISTINCT treatment FROM varieties WHERE treatment >= 0 AND pheno_unit=0 AND active=1")})
+            nr = db.query_one("SELECT MAX(rep) AS m FROM varieties WHERE treatment >= 0 AND pheno_unit=0 AND active=1")
+            f_trats.text = "\n".join(f"T{n} {names.get(n, '')}".strip() for n in nums)
+            f_nreps.text = str((nr or {}).get("m") or "")
+            app().toast("Tratamientos y repeticiones tomados del ensayo de muestreo")
+        box.add_widget(buttons([("Tomar del ensayo de muestreo", from_ws, "g")], 38))
     box.add_widget(section("Color en el calendario"))
     col_box = MDBoxLayout(adaptive_height=True)
 
@@ -661,6 +705,13 @@ def edit_site(s: dict | None, done=None):
                    riego=f_riego.text.strip(), color=s["color"], design=s.get("design", ""),
                    every_min=_num(f_min.text, int) or K.EVERY_MIN, every_max=_num(f_max.text, int) or K.EVERY_MAX,
                    plants_ha=_num(f_pha.text) or K.PLANTS_HA, plants=_num(f_pl.text, int) or 0)
+        ts, nr = K.parse_trats(f_trats.text), _num(f_nreps.text, int) or 0
+        pp = dict(cur.get("pparc") or {})
+        ppv = _num(f_pp.text, int)
+        keys = [f"{t['code']}|{r}" for t in ts for r in range(nr)]
+        if ppv is not None and f_pp.text.strip():
+            pp = {k: ppv for k in keys}
+        cur.update(trats=ts, nreps=nr, pparc={k: v for k, v in pp.items() if k in set(keys)})
         store().save(K.normalize(cur))
         sync_now()
         if done:
