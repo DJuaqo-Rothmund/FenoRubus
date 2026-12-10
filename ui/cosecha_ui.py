@@ -124,6 +124,16 @@ def pick_day(title, on_pick, day=None):
     picker.open()
 
 
+def wrap_pills(items, height=36):
+    """Botones que bajan de línea si no caben: [(texto, acción, elegido, color)]."""
+    from kivy.uix.stacklayout import StackLayout
+    box = StackLayout(size_hint_y=None, spacing=dp(5))
+    box.bind(minimum_height=box.setter("height"))
+    for text, fn, sel, col in items:
+        box.add_widget(pill(text, fn, sel, max(70, int(7.2 * len(text)) + 30), col, height, 12.5))
+    return box
+
+
 def maybe_dialog(s: dict, done=None):
     """Posible pasada: elegir uno o varios días (jue o vie…). Se ven con borde punteado y la
     próxima se calcula desde ellos hasta que se confirme el día real."""
@@ -274,11 +284,12 @@ def T_fmt(v) -> str:
 class DayCell(ButtonBehavior, Widget):
     """Un día del calendario: número, puntos llenos (pasó la máquina) y franjas suaves (le toca)."""
     day = ObjectProperty(None, allownone=True)
-    marks = ListProperty([])          # [(color, "pass" | "next")]
+    marks = ListProperty([])          # [(color, "pass" | "next" | "maybe")]
+    off = ObjectProperty(False)       # día sin cosecha (lluvia, orden de jefatura…)
 
     def __init__(self, **kw):
         super().__init__(**kw)
-        self.bind(pos=self._draw, size=self._draw, marks=self._draw, day=self._draw)
+        self.bind(pos=self._draw, size=self._draw, marks=self._draw, day=self._draw, off=self._draw)
         self._lbl = Label(font_size=sp(12.5), color=c(theme.INK))
         self.add_widget(self._lbl)
 
@@ -298,6 +309,12 @@ class DayCell(ButtonBehavior, Widget):
             Color(*c("#FFFFFF", .55))
             RoundedRectangle(pos=(self.x + dp(1.5), self.y + dp(1.5)), size=(self.width - dp(3), self.height - dp(3)),
                              radius=[dp(8)])
+            if self.off:              # sin cosecha: gris (no cuenta para la próxima pasada)
+                Color(*c("#D9D3C6", .9))
+                RoundedRectangle(pos=(self.x + dp(1.5), self.y + dp(1.5)),
+                                 size=(self.width - dp(3), self.height - dp(3)), radius=[dp(8)])
+                Color(*c("#8A8275"))
+                Line(points=[self.x + dp(10), self.y + dp(12), self.right - dp(10), self.top - dp(22)], width=dp(1.2))
             # le toca: franjas suaves al fondo, una por ensayo
             if nexts:
                 h = (self.height - dp(26)) / len(nexts)
@@ -336,7 +353,8 @@ def month_widget(sites, year, month, on_day):
     grid = GridLayout(cols=7, size_hint_y=None, height=dp(54) * len(weeks), spacing=dp(2))
     for wk in weeks:
         for d in wk:
-            cell = DayCell(day=d, marks=[(colors.get(u, "#888888"), k) for u, k in marks.get(d, [])])
+            cell = DayCell(day=d, marks=[(colors.get(u, "#888888"), k) for u, k in marks.get(d, [])],
+                           off=bool(d and K.is_off(d)))
             if d:
                 cell.bind(on_release=lambda w, d=d: on_day(d))
             grid.add_widget(cell)
@@ -412,7 +430,8 @@ class HarvestHome(PlScreen):
         cal.add_widget(month_widget(sites, y, m, self.day_dialog))
         leg = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(2), padding=(0, dp(6), 0, 0))
         leg.add_widget(lbl(f"{ic('circle', '#6E7E75', 11)} pasó la máquina    {ic('circle-outline', '#6E7E75', 11)} posible pasada"
-                           f"    {ic('square-rounded', '#C9CFC8', 11)} le toca (2 a 3 días después)", 11.5, False, theme.MUTED))
+                           f"    {ic('square-rounded', '#C9CFC8', 11)} le toca (2 a 3 días después)"
+                           f"    {ic('weather-pouring', '#8A8275', 11)} sin cosecha (no cuenta)", 11.5, False, theme.MUTED))
         for s in sites:
             leg.add_widget(lbl(f"{ic('square-rounded', s['color'], 14)}  {s['name']}", 13, True))
         cal.add_widget(leg)
@@ -446,15 +465,36 @@ class HarvestHome(PlScreen):
                                    + ("pasó la máquina" if did else "posible pasada" if maybe else "le toca pasar"), 13.5))
         if not any_:
             box.add_widget(lbl("Sin pasadas ni pendientes este día.", 13, False, theme.MUTED))
-        box.add_widget(section("Anotar que pasó la máquina este día"))
+        # día sin cosecha (para todos los ensayos): la próxima pasada se corre
+        box.add_widget(section("¿Trabajan las máquinas este día?"))
         dlg = {}
+
+        def set_off(reason):
+            st_ = store()
+            off = st_.get_off()
+            on = K.toggle_off_day(off, day, reason)
+            st_.save_off(off)
+            sync_now()
+            app().toast(f"{_long(day).capitalize()}: sin cosecha ({reason.lower()}) · se corrió la próxima pasada"
+                        if on else f"{_long(day).capitalize()}: vuelve a contar")
+            self.refresh()
+            if dlg.get("d"):
+                dlg["d"].dismiss()
+        if K.is_off(day):
+            why = K.off_reason(day)
+            box.add_widget(lbl(f"{ic('weather-pouring', '#8A8275', 14)} [b]Sin cosecha[/b]" + (f" · {why}" if why else "")
+                               + " · no cuenta para la próxima pasada", 13))
+            box.add_widget(pills_row([("Quitar: sí trabajan", lambda: set_off(""), False, None, GREEN)], 36))
+        else:
+            box.add_widget(pills_row([(r, lambda r=r: set_off(r), False, None, "#8A8275") for r in K.OFF_REASONS], 36))
+        box.add_widget(section("Anotar que pasó la máquina este día"))
 
         def mark(s):
             record_pass(s, day, self.refresh)
             if dlg.get("d"):
                 dlg["d"].dismiss()
         if day <= _dt.date.today():
-            box.add_widget(pills_row([(s["name"], lambda s=s: mark(s), False, None, s["color"]) for s in sites], 38))
+            box.add_widget(wrap_pills([(s["name"], lambda s=s: mark(s), False, s["color"]) for s in sites]))
         else:
             box.add_widget(lbl("Es un día futuro: puede marcarlo como posible.", 12, False, theme.MUTED))
         box.add_widget(section("Posible pasada este día (borde punteado)"))
@@ -472,8 +512,8 @@ class HarvestHome(PlScreen):
             self.refresh()
             if dlg.get("d"):
                 dlg["d"].dismiss()
-        box.add_widget(pills_row([(s["name"], lambda s=s: maybe(s), day in K.maybe_dates(s), None, s["color"])
-                                  for s in sites], 38))
+        box.add_widget(wrap_pills([(s["name"], lambda s=s: maybe(s), day in K.maybe_dates(s), s["color"])
+                                   for s in sites]))
         dlg["d"] = form_dialog(_long(day).capitalize(), box, lambda _: True, ok_text="CERRAR")
 
 

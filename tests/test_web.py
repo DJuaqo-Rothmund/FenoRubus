@@ -403,14 +403,23 @@ def test_cosecha_web_matches_app(tmp_path):
         p = K.add_pass(ms, day)
         K.set_pass_kg(ms, p["uid"], lvl, **kw)
     ms = K.normalize(ms)
+    off = K.new_off()
+    K.toggle_off_day(off, "2026-12-11", "Lluvia")
+    K.toggle_off_day(off, "2026-12-10", "Orden de jefatura")
     src.write_text(json.dumps({"sites": sites, "today": "2026-12-10", "a": a, "b": b, "ysite": ys, "design": d,
-                               "msite": ms}))
+                               "msite": ms, "off": off}))
     subprocess.run([NODE, os.path.join(ROOT, "tests", "web_cosecha.mjs"), str(src), str(out)], check=True)
     res = json.loads(out.read_text())
     today = dt.date(2026, 12, 10)
     assert res["status"] == [K.status(s, today)["kind"] for s in sites]
     assert res["next"] == [[d.isoformat() for d in w] if w else None for w in map(K.next_window, sites)]
     assert res["merged"] == [d.isoformat() for d in K.pass_dates(K.merge(a, b))]
+    K.set_off(off)                                            # días sin cosecha: misma corrida
+    try:
+        assert res["offnext"] == [[d.isoformat() for d in w] if w else None for w in map(K.next_window, sites)]
+        assert res["offstatus"] == [K.status(s, today)["text"] for s in sites]
+    finally:
+        K.set_off(None)
     assert res["series"] == K.harvest_series(ys, d)          # kilos y kg/ha: iguales en web y app
     assert res["csv"].replace("\r\n", "\n") == K.harvest_csv(ys, d).replace("\r\n", "\n")
     assert res["parcels"].replace("\r\n", "\n") == K.parcels_csv(ys, d).replace("\r\n", "\n")

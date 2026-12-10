@@ -12,6 +12,7 @@ const KIND_COL = { late: "#C0392B", due: "#B9770E", soon: "#2E7D5B", wait: "#6E7
 
 let X = null;                 // Drive (de app.js)
 let sites = [];               // [{ s, id }]
+let offEntry = null;          // { s, id }: los días sin cosecha (lluvia, orden de jefatura…)
 let month = null;             // [año, mes 1-12]
 let open_ = null;             // uid del ensayo desplegado
 let loaded = null;
@@ -56,6 +57,30 @@ export function normalize(s, i = 0) {
   s.deleted = !!s.deleted;
   return s;
 }
+// ------------------------------------------------------------------ días sin cosecha (= cosecha.py)
+export const OFF_UID = "sin-cosecha";
+const OFF = { days: new Map(), weekdays: new Set() };       // days: fecha → motivo
+export const isOffSite = (s) => !!s && (s.uid === OFF_UID || s.kind === "off");
+export function setOff(off) {
+  OFF.days = new Map(off && !off.deleted ? (off.passes || []).filter((p) => !p.deleted).map((p) => [String(p.date).slice(0, 10), p.note || ""]) : []);
+  OFF.weekdays = new Set(off && !off.deleted ? (off.weekdays || []).map(Number) : []);
+}
+export const isOff = (d) => OFF.days.has(d) || OFF.weekdays.has(wday(d));
+export const offReason = (d) => OFF.days.get(d) || "";
+export function addWorkDays(d, n) {
+  if (OFF.weekdays.size >= 7) return addDays(d, n);
+  let k = 0;
+  while (k < n) { d = addDays(d, 1); if (!isOff(d)) k++; }
+  return d;
+}
+export function toggleOffDay(off, d, reason = "") {
+  const had = off.passes.filter((p) => !p.deleted && p.date === d);
+  if (had.length) { for (const p of had) { p.deleted = true; p.updated = now(); } off.updated = now(); return false; }
+  off.passes.push({ uid: uid(), date: d, note: reason, updated: now(), deleted: false, maybe: false, level: "total", kg: null, kg_by: {} });
+  off.passes.sort((a, b) => (a.date + a.updated).localeCompare(b.date + b.updated));
+  off.updated = now();
+  return true;
+}
 export const passDates = (s) => [...new Set(s.passes.filter((p) => !p.deleted && !p.maybe).map((p) => p.date))].sort();
 // = cosecha.maybe_dates: días de la posible pasada vigente (después de la última confirmada)
 export function maybeDates(s) {
@@ -64,13 +89,21 @@ export function maybeDates(s) {
 }
 export function nextWindow(s) {
   const mb = maybeDates(s);
-  if (mb.length) return [addDays(mb[0], s.every_min), addDays(mb[mb.length - 1], s.every_max)];
+  if (mb.length) return [addWorkDays(mb[0], s.every_min), addWorkDays(mb[mb.length - 1], s.every_max)];
   const d = passDates(s);
   if (!d.length) return null;
   const last = d[d.length - 1];
-  return [addDays(last, s.every_min), addDays(last, s.every_max)];
+  return [addWorkDays(last, s.every_min), addWorkDays(last, s.every_max)];
 }
 export function status(s, today = todayIso()) {
+  const st = status0(s, today);
+  if (isOff(today) && ["due", "late", "soon"].includes(st.kind)) {
+    const why = offReason(today);
+    return { ...st, off: true, text: `Hoy sin cosecha${why ? ` (${why.toLowerCase()})` : ""} · ${st.text}` };
+  }
+  return st;
+}
+function status0(s, today) {
   const mb = maybeDates(s);
   if (mb.length && today <= mb[mb.length - 1]) {
     const days = mb.map(short).join(" o ");
@@ -290,11 +323,13 @@ async function loadAll() {
     try {
       const s = JSON.parse(await (await X.download(f.id)).text());
       gone.add(s.uid);
+      if (isOffSite(s)) { offEntry = { s: normalize({ ...s, kind: "off" }), id: f.id }; return; }
       if (!s.deleted) out.push({ s: normalize(s), id: f.id });
     } catch { /* dañado: se ignora */ }
   }));
   out.sort((a, b) => a.s.name.localeCompare(b.s.name));
   sites = out;
+  setOff(offEntry?.s);
   X.status("");
   // los ensayos ya creados (no los predios) entran solos al calendario (= cosecha.preload)
   const wss = (X.workspaces?.() || []).filter((w) => w.profile !== "predio" && w.kind !== "predio");
@@ -600,7 +635,7 @@ function renderMonth() {
     for (const d of passDates(s)) put(d, s, "pass");
     for (const d of maybeDates(s)) put(d, s, "maybe");
     const w = nextWindow(s);
-    if (w) for (let d = w[0]; d <= w[1]; d = addDays(d, 1)) put(d, s, "next");
+    if (w) for (let d = w[0]; d <= w[1]; d = addDays(d, 1)) if (!isOff(d)) put(d, s, "next");
   }
   const cal = $("cocal");
   cal.innerHTML = DAYS.map((d) => `<div class="codow">${d}</div>`).join("");
@@ -608,10 +643,12 @@ function renderMonth() {
     const inMonth = parse(d).getUTCMonth() + 1 === m;
     if (!inMonth && d > first && wday(d) === 0) break;
     const cell = document.createElement("button");
-    cell.className = "coday" + (inMonth ? "" : " out") + (d === today ? " today" : "");
+    cell.className = "coday" + (inMonth ? "" : " out") + (d === today ? " today" : "") + (isOff(d) ? " off" : "");
+    if (isOff(d)) cell.title = `Sin cosecha${offReason(d) ? `: ${offReason(d)}` : ""}`;
     const ms = marks.get(d) || [];
     const nexts = ms.filter(([, k]) => k === "next"), done = ms.filter(([, k]) => k === "pass" || k === "maybe");
     cell.innerHTML = `<span>${parse(d).getUTCDate()}</span>`
+      + (isOff(d) ? `<small class="cooff">${offReason(d) === "Lluvia" ? "🌧" : "⛔"} sin cosecha</small>` : "")
       + (nexts.length ? `<div class="conext">${nexts.map(([s]) => `<i style="background:${s.color}" title="Le toca: ${esc(s.name)}"></i>`).join("")}</div>` : "")
       + (done.length ? `<div class="codone">${done.map(([s, k]) => k === "maybe"
         ? `<b class="maybe" style="background:${s.color}40;border-color:${s.color}" title="Posible pasada: ${esc(s.name)}"></b>`
@@ -619,7 +656,7 @@ function renderMonth() {
     cell.onclick = () => dayDialog(d);
     cal.appendChild(cell);
   }
-  $("coleg").innerHTML = `<span class="muted small"><b class="dot"></b> pasó la máquina · <b class="dot maybe"></b> posible pasada · <i class="band"></i> le toca (2 a 3 días después)</span>`
+  $("coleg").innerHTML = `<span class="muted small"><b class="dot"></b> pasó la máquina · <b class="dot maybe"></b> posible pasada · <i class="band"></i> le toca (2 a 3 días después) · <i class="offsq"></i> sin cosecha (no cuenta)</span>`
     + sites.map(({ s }) => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join("");
 }
 
@@ -629,6 +666,18 @@ function dayDialog(d) {
   $("codayhint").hidden = false;
   const body = $("codaybody");
   body.innerHTML = "";
+  // día sin cosecha: lluvia, orden de jefatura… (vale para todos los ensayos)
+  const offBox = document.createElement("div");
+  offBox.className = "cooffbox";
+  if (isOff(d)) {
+    offBox.innerHTML = `<b>Sin cosecha${offReason(d) ? ` · ${esc(offReason(d))}` : ""}</b> <span class="muted small">no cuenta para la próxima pasada</span> <button class="ghost">Quitar</button>`;
+    offBox.querySelector("button").onclick = () => setOffDay(d, "", dlg);
+  } else {
+    offBox.innerHTML = `<span class="muted small">¿No trabajan las máquinas este día?</span>`
+      + ["Lluvia", "Orden de jefatura", "Otro"].map((r) => `<button class="ghost" data-r="${r}">${r === "Lluvia" ? "🌧 " : r === "Orden de jefatura" ? "⛔ " : ""}${r}</button>`).join("");
+    offBox.querySelectorAll("button").forEach((b) => (b.onclick = () => setOffDay(d, b.dataset.r, dlg)));
+  }
+  body.appendChild(offBox);
   for (const e of sites) {
     const s = e.s, did = passDates(s).includes(d), w = nextWindow(s), due = w && w[0] <= d && d <= w[1];
     const b = document.createElement("button");
@@ -660,6 +709,18 @@ function dayDialog(d) {
   }
   if (!sites.length) body.innerHTML = `<p class="muted">Sin ensayos.</p>`;
   dlg.showModal();
+}
+
+async function setOffDay(d, reason, dlg) {
+  offEntry ||= { s: normalize({ uid: OFF_UID, kind: "off", name: "Días sin cosecha", weekdays: [], passes: [] }), id: null };
+  const on = toggleOffDay(offEntry.s, d, reason);
+  setOff(offEntry.s);
+  dlg?.close();
+  $("comsg").textContent = on ? `${long(d)}: sin cosecha (${reason.toLowerCase()}) · se corrió la próxima pasada` : `${long(d)}: vuelve a contar`;
+  render();
+  await save(offEntry);
+  setOff(offEntry.s);
+  render();
 }
 
 function editSite(e) {

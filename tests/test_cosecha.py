@@ -206,3 +206,30 @@ def test_maybe_pass_window_and_confirm():
     assert K.maybe_dates(s) == [] and K.last_pass(s) == dt.date(2026, 12, 11)
     assert K.next_window(s) == (dt.date(2026, 12, 13), dt.date(2026, 12, 14))
     assert K.harvest_series(s, None) == []
+
+
+def test_off_days_shift_next_pass(tmp_path):
+    """Días sin cosecha (domingos y un feriado): no cuentan y la próxima pasada se corre."""
+    import datetime as dt
+    st = K.Store(str(tmp_path / "c"))
+    s = K.new_site("Cañas", every_min=2, every_max=3)
+    K.add_pass(s, "2026-12-11")                       # vie
+    st.save(s)
+    st.all()
+    assert K.next_window(s) == (dt.date(2026, 12, 13), dt.date(2026, 12, 14))
+    off = st.get_off()
+    off["weekdays"] = [6]                             # domingos
+    assert K.toggle_off_day(off, "2026-12-14")        # lun feriado
+    st.save_off(off)
+    assert [x["name"] for x in st.all()] == ["Cañas"]                    # el especial no se lista
+    assert K.is_off(dt.date(2026, 12, 13)) and K.is_off(dt.date(2026, 12, 14))
+    assert K.next_window(s) == (dt.date(2026, 12, 15), dt.date(2026, 12, 16))
+    marks = K.month_marks([s], 2026, 12)
+    assert (s["uid"], "next") not in marks.get(dt.date(2026, 12, 13), [])
+    assert K.harvest_message([s], dt.date(2026, 12, 13)) is None         # domingo: sin aviso
+    assert not K.toggle_off_day(off, "2026-12-14")                       # se quita
+    st.save_off(off)
+    assert K.next_window(s) == (dt.date(2026, 12, 14), dt.date(2026, 12, 15))
+    off["weekdays"] = []
+    st.save_off(off)
+    assert K.next_window(s) == (dt.date(2026, 12, 13), dt.date(2026, 12, 14))

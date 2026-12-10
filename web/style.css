@@ -886,3 +886,10 @@ main#cosecha { max-width: 1300px; }
 .codayrow { display: flex; gap: 6px; width: 100%; align-items: center; }
 .codayrow .chip:first-child { flex: 1; }
 .chip.maybe { border-style: dashed; }
+.coday.off { background: repeating-linear-gradient(135deg, #F1EFEA 0 6px, #E6E2D9 6px 12px); }
+.coday .cooff { font-size: 10px; color: #6E7E75; line-height: 1.1; }
+.coleg i.offsq { display: inline-block; width: 12px; height: 10px; border-radius: 3px; vertical-align: middle;
+  background: repeating-linear-gradient(135deg, #F1EFEA 0 3px, #D6D1C6 3px 6px); }
+.cooffbox { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; padding: 8px 10px; margin-bottom: 6px;
+  border: 1px dashed #CFC8B8; border-radius: 10px; background: #FAF8F3; }
+.cooffbox button { padding: 4px 10px; }

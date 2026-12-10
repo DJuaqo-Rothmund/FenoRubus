@@ -178,6 +178,72 @@ def remove_pass(s: dict, puid: str) -> None:
     s["updated"] = now()
 
 
+# ------------------------------------------------------------------ días sin cosecha
+# Días en que las máquinas no trabajan (domingos, feriados, lluvia…): no cuentan para la próxima
+# pasada, que se corre. Valen para todos los ensayos y viajan como un «ensayo» especial (uid
+# OFF_UID) para sincronizarse igual que los demás (app ↔ Drive ↔ web).
+OFF_UID = "sin-cosecha"
+_OFF = {"days": set(), "weekdays": set()}
+
+
+def is_off_site(s: dict | None) -> bool:
+    return bool(s) and (s.get("uid") == OFF_UID or s.get("kind") == "off")
+
+
+def new_off() -> dict:
+    return normalize({"uid": OFF_UID, "kind": "off", "name": "Días sin cosecha", "weekdays": [], "passes": []})
+
+
+def set_off(off_site: dict | None) -> dict:
+    """Carga los días sin cosecha (los usan next_window, status, el calendario y el aviso)."""
+    _OFF["days"] = {_date(p["date"]) for p in (off_site or {}).get("passes", []) if not p.get("deleted")} \
+        if off_site and not off_site.get("deleted") else set()
+    _OFF["notes"] = {_date(p["date"]): p.get("note", "") for p in (off_site or {}).get("passes", [])
+                     if not p.get("deleted")} if off_site and not off_site.get("deleted") else {}
+    _OFF["weekdays"] = {int(w) for w in (off_site or {}).get("weekdays", []) if str(w).isdigit()} \
+        if off_site and not off_site.get("deleted") else set()
+    return _OFF
+
+
+def is_off(d: _dt.date) -> bool:
+    return d in _OFF["days"] or d.weekday() in _OFF["weekdays"]
+
+
+def add_work_days(d: _dt.date, n: int) -> _dt.date:
+    """n días de trabajo después de d (los días sin cosecha no cuentan)."""
+    if len(_OFF["weekdays"]) >= 7:                    # todos los días libres: no se corre
+        return d + _dt.timedelta(days=n)
+    k = 0
+    while k < n:
+        d += _dt.timedelta(days=1)
+        if not is_off(d):
+            k += 1
+    return d
+
+
+OFF_REASONS = ("Lluvia", "Orden de jefatura", "Otro")
+
+
+def off_reason(day) -> str:
+    """Motivo anotado de un día sin cosecha («Lluvia»…)."""
+    return _OFF.get("notes", {}).get(_date(day), "")
+
+
+def toggle_off_day(off: dict, day, reason: str = "") -> bool:
+    """Marca o quita un día sin cosecha (con su motivo). Devuelve True si quedó marcado."""
+    d = _date(day)
+    had = [p for p in off["passes"] if not p["deleted"] and p["date"] == d.isoformat()]
+    if had:
+        for p in had:
+            p["deleted"], p["updated"] = True, now()
+        off["updated"] = now()
+        return False
+    off["passes"].append({"uid": new_uid(), "date": d.isoformat(), "note": reason, "updated": now(), "deleted": False})
+    off["passes"].sort(key=lambda p: (p["date"], p["updated"]))
+    off["updated"] = now()
+    return True
+
+
 def pass_dates(s: dict) -> list[_dt.date]:
     """Días en que la máquina pasó (confirmados)."""
     return sorted({_date(p["date"]) for p in s.get("passes", []) if not p.get("deleted") and not p.get("maybe")})
@@ -193,11 +259,11 @@ def next_window(s: dict) -> tuple[_dt.date, _dt.date] | None:
     desde el primero de sus días (+ mínimo) hasta el último (+ máximo)."""
     mb = maybe_dates(s)
     if mb:
-        return mb[0] + _dt.timedelta(days=s["every_min"]), mb[-1] + _dt.timedelta(days=s["every_max"])
+        return add_work_days(mb[0], s["every_min"]), add_work_days(mb[-1], s["every_max"])
     last = last_pass(s)
     if not last:
         return None
-    return last + _dt.timedelta(days=s["every_min"]), last + _dt.timedelta(days=s["every_max"])
+    return add_work_days(last, s["every_min"]), add_work_days(last, s["every_max"])
 
 
 def _fmt(d: _dt.date) -> str:
@@ -205,6 +271,16 @@ def _fmt(d: _dt.date) -> str:
 
 
 def status(s: dict, today: _dt.date | None = None) -> dict:
+    """Qué le toca hoy (ver _status); si hoy no trabajan las máquinas, lo dice."""
+    today = today or _dt.date.today()
+    st = _status(s, today)
+    if is_off(today) and st["kind"] in ("due", "late", "soon"):
+        why = off_reason(today)
+        st = dict(st, off=True, text=f"Hoy sin cosecha{f' ({why.lower()})' if why else ''} · " + st["text"])
+    return st
+
+
+def _status(s: dict, today: _dt.date | None = None) -> dict:
     """Qué le toca hoy: kind = none | wait | soon | due | late, y un texto corto."""
     today = today or _dt.date.today()
     mb = maybe_dates(s)
@@ -254,9 +330,19 @@ def month_marks(sites: list[dict], year: int, month: int) -> dict:
         if w:
             d = w[0]
             while d <= w[1]:
-                if first <= d <= last:
+                if first <= d <= last and not is_off(d):
                     out.setdefault(d, []).append((s["uid"], "next"))
                 d += _dt.timedelta(days=1)
+    return out
+
+
+def off_days_in(year: int, month: int) -> list[_dt.date]:
+    first = _dt.date(year, month, 1)
+    d, out = first, []
+    while d.month == month:
+        if is_off(d):
+            out.append(d)
+        d += _dt.timedelta(days=1)
     return out
 
 
@@ -340,8 +426,11 @@ class Store:
     def _path(self, uid: str) -> str:
         return os.path.join(self.dir, f"{uid}.json")
 
-    def all(self, deleted: bool = False) -> list[dict]:
+    def all(self, deleted: bool = False, off: bool = False) -> list[dict]:
+        """Los ensayos (sin el de los días sin cosecha, salvo off=True). De paso deja cargados
+        los días sin cosecha."""
         out = []
+        set_off(self.get_off(create=False))
         for n in sorted(os.listdir(self.dir)):
             if not n.endswith(".json"):
                 continue
@@ -350,12 +439,34 @@ class Store:
                     s = json.load(f)
             except (OSError, ValueError):
                 continue
+            if is_off_site(s) and not off:
+                continue
             if deleted or not s.get("deleted"):
                 out.append(s if s.get("deleted") else normalize(s))
         out.sort(key=lambda s: s.get("name", "").lower())
         return out
 
+    def get_off(self, create: bool = True) -> dict | None:
+        """El registro de los días sin cosecha (se crea vacío si no existe y create)."""
+        try:
+            with open(self._path(OFF_UID), encoding="utf-8") as f:
+                s = json.load(f)
+            if not s.get("deleted"):
+                s = normalize(s)
+                s["kind"] = "off"
+                return s
+        except (OSError, ValueError):
+            pass
+        return new_off() if create else None
+
+    def save_off(self, off: dict) -> dict:
+        self.save(off)
+        set_off(off)
+        return off
+
     def get(self, uid: str) -> dict | None:
+        if not _OFF["days"] and not _OFF["weekdays"] and uid != OFF_UID:
+            set_off(self.get_off(create=False))
         try:
             with open(self._path(uid), encoding="utf-8") as f:
                 s = json.load(f)
@@ -395,7 +506,7 @@ class Store:
             token = res.get("nextPageToken")
             if not token:
                 break
-        local = {s["uid"]: s for s in self.all(deleted=True)}
+        local = {s["uid"]: s for s in self.all(deleted=True, off=True)}
         got = sent = 0
         for uid in sorted(set(remote) | set(local)):
             mine = local.get(uid)
@@ -466,6 +577,8 @@ def harvest_message(sites: list[dict], today: _dt.date | None = None) -> tuple[s
     """El aviso de la mañana: a qué ensayos les toca hoy la máquina (o van atrasados). None si
     a ninguno le toca hoy (no se molesta)."""
     today = today or _dt.date.today()
+    if is_off(today):                    # hoy no trabajan las máquinas: no se avisa
+        return None
     due, late, soon = [], [], []
     for s, st in reminders(sites, today):
         if st["kind"] == "late":
