@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <!-- el plano en trazos: el contorno del predio, las hileras y una corregida -->
+  <path d="M14 22 L40 12 L82 16 L84 80 L16 84 Z" stroke="#1F3B2D" stroke-width="3"/>
+  <g stroke="#1F3B2D" stroke-width="2.6">
+    <path d="M26 24 V76"/><path d="M34 20 V77"/><path d="M42 17 V77"/>
+    <path d="M58 18 V77"/><path d="M66 19 V77"/><path d="M74 20 V78"/>
+  </g>
+  <path d="M50 17 V77" stroke="#C2185B" stroke-width="4"/>
+  <rect x="43" y="4" width="14" height="10" rx="3" fill="#C2185B"/>
+  <path d="M47 9 H53" stroke="#fff" stroke-width="2"/>
+  <path d="M18 90 H80" stroke="#1F3B2D" stroke-width="2" stroke-dasharray="3 4"/>
+</svg>

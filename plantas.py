@@ -27,6 +27,7 @@ from __future__ import annotations
 import datetime as _dt
 import difflib
 import json
+import math
 import os
 import re
 import unicodedata
@@ -227,6 +228,11 @@ class PlantDB(Database):
         super().__init__(os.path.join(self.base_dir, DB_FILE), seed=False)
         with self._lock:
             self.conn.executescript(SCHEMA)
+            # hileras que no están en el plano (agregadas en la web, Ajuste de hileras): su trazo
+            have = {r[1] for r in self.conn.execute("PRAGMA table_info(field_row_edits)")}
+            for col in ("x0", "y0", "x1", "y1"):
+                if col not in have:
+                    self.conn.execute(f"ALTER TABLE field_row_edits ADD COLUMN {col} REAL")
             import sync
             sync.install(self.conn)
             self.conn.commit()
@@ -268,6 +274,21 @@ class PlantDB(Database):
             r["hidden"] = r["estado"] in ("dup", "no", "unida")
             r["rev"] = r["flag"] in (1, 2) and r["estado"] == ""
             r["trial"] = trial_of.get(r["key"], "")
+            r["label"] = f"{r['n']}{(' ' + r['ns']) if r['ns'] else ''}"
+            out.append(r)
+        # hileras que no están en el plano: agregadas a mano (con su trazo)
+        base_keys = set(f["by_key"])
+        for k, ed in edits.items():
+            if k in base_keys or ed.get("x0") is None or ed.get("x1") is None:
+                continue
+            L = float(ed["largo"] or 0) or math.hypot(ed["x1"] - ed["x0"], ed["y1"] - ed["y0"])
+            r = {"key": k, "n": ed["n"], "ns": ed["ns"] or "", "s": ed["sector"], "e": ed["equipo"], "L": L,
+                 "pl": ed["plantas"] or int(round(L / SPACING)), "var": ed["variedad"] or "", "anio": ed["anio"] or "",
+                 "x0": ed["x0"], "y0": ed["y0"], "x1": ed["x1"], "y1": ed["y1"], "flag": 0, "L_plano": L,
+                 "edited": True, "estado": ed["estado"], "nota": ed["nota"], "unida_a": ed["unida_a"], "added": True}
+            r["hidden"] = r["estado"] in ("dup", "no", "unida")
+            r["rev"] = False
+            r["trial"] = trial_of.get(k, "")
             r["label"] = f"{r['n']}{(' ' + r['ns']) if r['ns'] else ''}"
             out.append(r)
         return out

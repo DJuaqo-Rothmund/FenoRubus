@@ -895,9 +895,14 @@ main#cosecha { max-width: 1300px; }
 .cooffbox button { padding: 4px 10px; }
 .copassmenu { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; padding: 6px 8px;
   background: #F6F3EC; border-radius: 10px; margin: -2px 0 4px; }
-.rfgrid { display: grid; grid-template-columns: 1fr 340px; gap: 12px; }
-@media (max-width: 860px) { .rfgrid { grid-template-columns: 1fr; } }
-.rfmap { height: calc(100vh - 230px); min-height: 420px; border-radius: 16px; overflow: hidden; }
+main#rowfix { max-width: none; padding: 8px 12px; display: flex; flex-direction: column; height: calc(100vh - var(--barh, 54px)); box-sizing: border-box; }
+.rfhead { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.rfhead b { font-size: 18px; color: #1F3B2D; }
+.rfhead .spacer { flex: 1; }
+.rfgrid { display: grid; grid-template-columns: 1fr 360px; gap: 10px; flex: 1; min-height: 0; }
+@media (max-width: 860px) { .rfgrid { grid-template-columns: 1fr; } main#rowfix { height: auto; } .rfmap { height: 70vh; } }
+.rfmap { height: 100%; min-height: 420px; border-radius: 14px; overflow: hidden; }
+.rfinfo { overflow: auto; }
 .rfinfo label { display: grid; gap: 3px; margin: 8px 0; font-size: 13px; color: var(--muted); }
 .rfprev { font-size: 12.5px; margin: 6px 0; line-height: 1.5; }
 .rflabel span { background: rgba(20,30,25,.78); color: #fff; font: 700 11px/1 system-ui, sans-serif; padding: 2px 4px;
@@ -909,3 +914,5 @@ main#cosecha { max-width: 1300px; }
 .rfrow { display: flex; gap: 6px; align-items: center; font-size: 13px; }
 .rfrow span { flex: 1; }
 .rfrow input { width: 80px; }
+/* IA+: se entra desde el menú principal; el botón flotante ya no aparece en cada pantalla */
+#aifabs { display: none !important; }

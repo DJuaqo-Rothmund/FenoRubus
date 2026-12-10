@@ -95,15 +95,18 @@
   </main>
 
   <main id="rowfix" hidden>
-    <section class="card dshead">
-      <div class="grow"><h2>Ajuste de hileras</h2>
-        <div class="muted small">Toque una hilera (o búsquela) y corrija su número; las siguientes al este se
-          renumeran. Llega a la app al sincronizar. <span id="rfcount"></span></div></div>
+    <div class="rfhead">
+      <img src="hileras.svg" alt="" width="34" height="34">
+      <b>Ajuste de hileras</b>
       <select id="rfpredio"></select>
-      <input id="rfsearch" placeholder="Buscar hilera (p. ej. 669 o 521 N)" class="short" style="width:200px">
+      <input id="rfsearch" placeholder="Buscar hilera (p. ej. 669 o 521 N)" style="width:220px">
+      <button id="rfadd" class="primary">＋ Agregar hilera</button>
+      <label class="small"><input type="checkbox" id="rfshowgone"> Ver las quitadas</label>
+      <span id="rfcount" class="muted small"></span>
+      <span class="spacer"></span>
       <button id="rfundo" class="ghost" hidden>↶ Deshacer el último</button>
       <button id="rfback" class="ghost">Volver</button>
-    </section>
+    </div>
     <div class="rfgrid"><div id="rfmap" class="rfmap"></div><section id="rfinfo" class="card rfinfo"></section></div>
   </main>
 

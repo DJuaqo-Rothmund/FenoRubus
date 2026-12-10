@@ -3054,7 +3054,7 @@ function showCrops() {
   box.appendChild(hb);
   const rb = document.createElement("button");
   rb.className = "cropcard dscropcard";
-  rb.innerHTML = `<img src="diseno.png" alt=""><b>Ajuste de hileras</b><span>Corregir la numeración oficial de las hileras</span>`;
+  rb.innerHTML = `<img src="hileras.svg" alt=""><b>Ajuste de hileras</b><span>Corregir la numeración oficial de las hileras</span>`;
   rb.onclick = () => openRowFix().catch((e) => status(e.message));
   box.appendChild(rb);
 }
@@ -3159,6 +3159,14 @@ async function fieldRowsOf(code, pst) {
       if (["dup", "no", "unida"].includes(e.estado)) continue;
     }
     out[row.key] = row;
+  }
+  // hileras que no están en el plano (agregadas en Ajuste de hileras), con su trazo (= PlantDB.field_rows)
+  const have = new Set(rows.map((r) => r.key));
+  for (const [k, e] of edits) {
+    if (have.has(k) || e.x0 == null || e.x1 == null || ["dup", "no", "unida"].includes(e.estado)) continue;
+    const L = +e.largo || Math.hypot(e.x1 - e.x0, e.y1 - e.y0);
+    out[k] = { key: k, n: e.n, ns: e.ns || "", s: e.sector, e: e.equipo, L, pl: e.plantas || Math.round(L / .7), var: e.variedad || "",
+      x0: e.x0, y0: e.y0, x1: e.x1, y1: e.y1, flag: 0, L_plano: L, added: true };
   }
   return out;
 }

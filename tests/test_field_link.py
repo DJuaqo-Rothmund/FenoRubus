@@ -140,3 +140,17 @@ def test_auto_place_shift_and_separate_rows():
     sh2 = F.shapes(d, by_key)
     p = next(s for s in sh2 if s["row"] == 2)
     assert p["field_key"] == other["key"]
+
+
+def test_added_and_removed_rows(tmp_path):
+    """Hileras que no están en el plano (agregadas en la web, con su trazo) y quitadas."""
+    db = P.PlantDB(str(tmp_path), "frambuesa")
+    n0 = len([r for r in db.field_rows("AM") if not r["hidden"]])
+    db.edit_row("AM", "nueva-abc", n=608, ns="N", sector=1, equipo=1, largo=357.0)
+    db.execute("UPDATE field_row_edits SET x0=10, y0=20, x1=10, y1=377 WHERE row_key='nueva-abc'")
+    rows = db.field_rows("AM")
+    new = next(r for r in rows if r["key"] == "nueva-abc")
+    assert new["n"] == 608 and new["added"] and not new["hidden"] and abs(new["L"] - 357) < .1
+    k = rows[5]["key"]
+    db.edit_row("AM", k, estado="no")
+    assert len([r for r in db.field_rows("AM") if not r["hidden"]]) == n0          # +1 nueva, -1 quitada
