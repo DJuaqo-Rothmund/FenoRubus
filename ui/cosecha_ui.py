@@ -264,7 +264,7 @@ def weight_dialog(site: dict, puid: str, done=None):
         store().save(K.normalize(cur))
         kg = K.pass_kg(next(x for x in K.normalize(cur)["passes"] if x["uid"] == puid))
         if kg is not None:
-            kh = K.kg_ha(kg, pl["total"], cur.get("plants_ha") or K.PLANTS_HA)
+            kh = K.kg_ha(kg, K.pass_plants(next(x for x in K.normalize(cur)["passes"] if x["uid"] == puid), pl), cur.get("plants_ha") or K.PLANTS_HA)
             app().toast(f"Cosecha: {T_fmt(kg)} kg" + (f" · {T_fmt(kh)} kg/ha" if kh is not None else ""))
         sync_now()
         if done:
@@ -560,7 +560,7 @@ class HarvestSite(PlScreen):
             gap = f" · {(d - prev).days} día{'' if (d - prev).days == 1 else 's'} después" if prev else ""
             prev = d
             kg = K.pass_kg(x)
-            kh = K.kg_ha(kg, pl["total"], s["plants_ha"]) if kg is not None else None
+            kh = K.kg_ha(kg, K.pass_plants(x, pl), s["plants_ha"]) if kg is not None else None
             sub = (f"[b]{T_fmt(kg)} kg[/b]" + (f" · {T_fmt(kh)} kg/ha" if kh is not None else "")
                    + {"trat": " · por tratamiento", "parcela": " · por parcela"}.get(x.get("level"), "")
                    if kg is not None else "sin pesar · toque para anotar los kilos") + gap

@@ -245,9 +245,16 @@ function passTratKg(p) {
   if (p.level === "parcela") for (const [k, v] of Object.entries(p.kg_by || {})) { const c = k.split("|")[0]; out[c] = Math.round(((out[c] || 0) + v) * 1000) / 1000; }
   return out;
 }
+// = cosecha.pass_plants: plantas de lo que se pesó (solo Regina → las plantas de Regina)
+export function passPlants(p, pl) {
+  const kb = Object.keys(p.kg_by || {});
+  if (p.level === "trat" && kb.length) return kb.reduce((a, c) => a + (pl.trat[c] || 0), 0);
+  if (p.level === "parcela" && kb.length) return kb.reduce((a, k) => a + (pl.parcela[k] || 0), 0);
+  return pl.total;
+}
 export function series(site, design) {
   const pl = plantsOf(site, design), pha = site.plants_ha || PLANTS_HA;
-  let acc = 0; const accT = {}, accP = {}, out = [];
+  let acc = 0, accHa = 0, anyHa = false; const accT = {}, accP = {}, out = [];
   for (const p of site.passes.filter((x) => !x.deleted).sort((a, b) => a.date.localeCompare(b.date))) {
     const k = passKg(p);
     if (k === null || k === undefined) continue;
@@ -255,8 +262,10 @@ export function series(site, design) {
     const trat = passTratKg(p), parc = p.level === "parcela" ? { ...p.kg_by } : {};
     for (const [c, v] of Object.entries(trat)) accT[c] = (accT[c] || 0) + v;
     for (const [c, v] of Object.entries(parc)) accP[c] = (accP[c] || 0) + v;
-    out.push({ date: p.date, level: p.level, kg: k, kg_ha: kgHa(k, pl.total, pha), acc_kg: Math.round(acc * 1000) / 1000,
-      acc_kg_ha: kgHa(acc, pl.total, pha),
+    const n = passPlants(p, pl);
+    if (n) { accHa += k / n * pha; anyHa = true; }
+    out.push({ date: p.date, level: p.level, kg: k, plants: n, kg_ha: kgHa(k, n, pha), acc_kg: Math.round(acc * 1000) / 1000,
+      acc_kg_ha: anyHa ? Math.round(accHa * 10) / 10 : null,
       trat: Object.fromEntries(Object.entries(trat).map(([c, v]) => [c, { kg: v, kg_ha: kgHa(v, pl.trat[c], pha),
         acc_kg: Math.round(accT[c] * 1000) / 1000, acc_kg_ha: kgHa(accT[c], pl.trat[c], pha) }])),
       parcela: Object.fromEntries(Object.entries(parc).map(([c, v]) => [c, { kg: v, kg_ha: kgHa(v, pl.parcela[c], pha),
@@ -287,7 +296,7 @@ export function csv(site, design) {
   const f = (v) => (v === null || v === undefined ? "" : String(v).replace(".", ","));
   const rows = [["Ensayo", "Fecha", "Nivel", "Tratamiento", "Nombre", "Repetición", "Plantas", "Kg", "Kg/ha", "Kg acumulado", "Kg/ha acumulado"]];
   for (const r of series(site, design)) {
-    rows.push([site.name, r.date, "ensayo", "", "", "", pl.total, f(r.kg), f(r.kg_ha), f(r.acc_kg), f(r.acc_kg_ha)]);
+    rows.push([site.name, r.date, "ensayo", "", "", "", r.plants, f(r.kg), f(r.kg_ha), f(r.acc_kg), f(r.acc_kg_ha)]);
     for (const [c, v] of Object.entries(r.trat)) rows.push([site.name, r.date, "tratamiento", c, pl.names[c] || "", "", pl.trat[c] ?? "", f(v.kg), f(v.kg_ha), f(v.acc_kg), f(v.acc_kg_ha)]);
     for (const [k, v] of Object.entries(r.parcela)) { const [c, ri] = k.split("|"); rows.push([site.name, r.date, "parcela", c, pl.names[c] || "", repName(ri, pl), pl.parcela[k] ?? "", f(v.kg), f(v.kg_ha), f(v.acc_kg), f(v.acc_kg_ha)]); }
   }
@@ -425,7 +434,7 @@ function detail(e) {
   for (const p of ps) {
     const r = document.createElement("div");
     r.className = "copass";
-    const k = passKg(p), kh = kgHa(k, pl.total, s.plants_ha);
+    const k = passKg(p), kh = kgHa(k, passPlants(p, pl), s.plants_ha);
     r.innerHTML = `<span><b></b> <small class="muted"></small><br><em class="cokg"></em></span>
       <span><button class="ghost cokgbtn">Kilos</button> <button class="ghost codel">Quitar</button></span>`;
     r.querySelector("b").textContent = long(p.date);

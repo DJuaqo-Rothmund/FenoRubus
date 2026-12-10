@@ -724,12 +724,24 @@ def pass_trat_kg(p: dict) -> dict:
     return {}
 
 
+def pass_plants(p: dict, pl: dict) -> int:
+    """Plantas de lo que se pesó en la pasada: todo el ensayo, o solo los tratamientos o parcelas
+    pesados (si se pesó solo Regina, el kg/ha es el de Regina, no el de todo el ensayo)."""
+    if p.get("level") == "trat" and p.get("kg_by"):
+        return sum(pl["trat"].get(c, 0) for c in p["kg_by"])
+    if p.get("level") == "parcela" and p.get("kg_by"):
+        return sum(pl["parcela"].get(k, 0) for k in p["kg_by"])
+    return pl["total"]
+
+
 def harvest_series(site: dict, design: dict | None) -> list[dict]:
     """Por pasada con kilos: fecha, kg y kg/ha del ensayo y de cada tratamiento (y parcela), y lo
-    acumulado en la temporada. Lo que se grafica y se exporta."""
+    acumulado en la temporada. Lo que se grafica y se exporta. El kg/ha de cada pasada usa las
+    plantas de lo que se pesó; el acumulado del ensayo es la suma de esos kg/ha."""
     pl = plants_of(site, design)
     pha = site.get("plants_ha") or PLANTS_HA
     acc_total, acc_trat, acc_parc = 0.0, {}, {}
+    acc_ha, any_ha = 0.0, False
     out = []
     for p in sorted((x for x in site.get("passes", []) if not x.get("deleted")), key=lambda x: x["date"]):
         kg = pass_kg(p)
@@ -742,9 +754,13 @@ def harvest_series(site: dict, design: dict | None) -> list[dict]:
             acc_trat[c] = acc_trat.get(c, 0) + v
         for k, v in parc.items():
             acc_parc[k] = acc_parc.get(k, 0) + v
-        out.append({"date": p["date"], "level": p.get("level", "total"), "kg": kg,
-                    "kg_ha": kg_ha(kg, pl["total"], pha), "acc_kg": round(acc_total, 3),
-                    "acc_kg_ha": kg_ha(acc_total, pl["total"], pha),
+        n = pass_plants(p, pl)
+        if n:
+            acc_ha += kg / n * pha
+            any_ha = True
+        out.append({"date": p["date"], "level": p.get("level", "total"), "kg": kg, "plants": n,
+                    "kg_ha": kg_ha(kg, n, pha), "acc_kg": round(acc_total, 3),
+                    "acc_kg_ha": round(acc_ha, 1) if any_ha else None,
                     "trat": {c: {"kg": v, "kg_ha": kg_ha(v, pl["trat"].get(c, 0), pha),
                                  "acc_kg": round(acc_trat[c], 3), "acc_kg_ha": kg_ha(acc_trat[c], pl["trat"].get(c, 0), pha)}
                              for c, v in trat.items()},
@@ -766,7 +782,7 @@ def harvest_csv(site: dict, design: dict | None) -> str:
     w.writerow(HEADER)
     f = _fnum
     for r in harvest_series(site, design):
-        w.writerow([site["name"], r["date"], "ensayo", "", "", "", pl["total"], f(r["kg"]), f(r["kg_ha"]),
+        w.writerow([site["name"], r["date"], "ensayo", "", "", "", r["plants"], f(r["kg"]), f(r["kg_ha"]),
                     f(r["acc_kg"]), f(r["acc_kg_ha"])])
         for c, v in r["trat"].items():
             w.writerow([site["name"], r["date"], "tratamiento", c, pl["names"].get(c, ""), "", pl["trat"].get(c, ""),

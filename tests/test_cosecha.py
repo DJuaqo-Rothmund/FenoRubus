@@ -233,3 +233,19 @@ def test_off_days_shift_next_pass(tmp_path):
     off["weekdays"] = []
     st.save_off(off)
     assert K.next_window(s) == (dt.date(2026, 12, 13), dt.date(2026, 12, 14))
+
+
+def test_kg_ha_uses_weighed_plants():
+    """Se pesó solo un tratamiento: el kg/ha del ensayo es el de lo pesado (no se diluye en
+    todas las plantas del diseño); el acumulado suma los kg/ha de cada pasada."""
+    s = K.new_site("NV", trats=[{"code": "R", "name": "Regina"}, {"code": "M", "name": "Maravilla"}], nreps=1,
+                   pparc={"R|0": 51, "M|0": 993})
+    p = K.add_pass(s, "2026-12-07")
+    K.set_pass_kg(s, p["uid"], "trat", kg_by={"R": 0.73})
+    ser = K.harvest_series(s, None)
+    assert ser[0]["plants"] == 51 and ser[0]["kg_ha"] == ser[0]["trat"]["R"]["kg_ha"] == 66.8
+    assert ser[0]["acc_kg_ha"] == 66.8
+    p2 = K.add_pass(s, "2026-12-10")
+    K.set_pass_kg(s, p2["uid"], "total", kg=10.44)
+    ser = K.harvest_series(s, None)
+    assert ser[1]["plants"] == 1044 and ser[1]["kg_ha"] == 46.7 and ser[1]["acc_kg_ha"] == 113.4
