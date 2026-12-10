@@ -36,6 +36,8 @@ CHANNEL_ID = "fenorubus_muestreo"
 CHANNEL_NAME = "Recordatorios de muestreo"
 REQUEST_CODE = 7091
 NOTIFICATION_ID = 7092
+HARVEST_CODE = 7093          # alarma diaria del calendario de cosecha (otro PendingIntent)
+HARVEST_NOTIFICATION_ID = 7094
 
 FREQUENCIES = {1: "Semanal", 2: "Cada 2 semanas", 3: "Cada 3 semanas", 4: "Cada 4 semanas"}
 
@@ -151,9 +153,9 @@ def reminder_text(db, today: _dt.date | None = None) -> tuple[str, str]:
 # ===========================================================================
 # Plataforma
 # ===========================================================================
-def notify(title: str, message: str) -> None:
+def notify(title: str, message: str, notif_id: int | None = None) -> None:
     if IS_ANDROID:
-        android_post_notification(title, message)
+        android_post_notification(title, message, notif_id or NOTIFICATION_ID)
         return
     try:
         from plyer import notification  # type: ignore
@@ -170,15 +172,18 @@ def _service_class(ctx) -> str:
         return SERVICE_CLASS
 
 
-def _pending_intent(ctx):
+def _pending_intent(ctx, code: int = REQUEST_CODE, arg: str = "alarm"):
+    """El servicio «Reminder» con su argumento: «alarm» (muestreo semanal) o «harvest»
+    (calendario de cosecha). Cada uno con su propio código: no se pisan."""
     from jnius import autoclass  # type: ignore
     PendingIntent = autoclass("android.app.PendingIntent")
     Service = autoclass(_service_class(ctx))
-    intent = Service.getDefaultIntent(ctx, "", "PhenoRubus", "Recordatorio de muestreo", "alarm")
+    title = "Calendario de cosecha" if arg == "harvest" else "Recordatorio de muestreo"
+    intent = Service.getDefaultIntent(ctx, "", "PhenoRubus", title, arg)
     flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
     if android_api_level() >= 26:
-        return PendingIntent.getForegroundService(ctx, REQUEST_CODE, intent, flags)
-    return PendingIntent.getService(ctx, REQUEST_CODE, intent, flags)
+        return PendingIntent.getForegroundService(ctx, code, intent, flags)
+    return PendingIntent.getService(ctx, code, intent, flags)
 
 
 def can_schedule_exact() -> bool:
@@ -208,13 +213,13 @@ def request_exact_alarm_permission() -> None:
     ctx.startActivity(intent)
 
 
-def android_schedule(when: _dt.datetime) -> bool:
+def android_schedule(when: _dt.datetime, code: int = REQUEST_CODE, arg: str = "alarm") -> bool:
     from jnius import autoclass  # type: ignore
     Context = autoclass("android.content.Context")
     AlarmManager = autoclass("android.app.AlarmManager")
     ctx = android_context()
     am = ctx.getSystemService(Context.ALARM_SERVICE)
-    pi = _pending_intent(ctx)
+    pi = _pending_intent(ctx, code, arg)
     ts = int(when.timestamp() * 1000)
     exact = can_schedule_exact()
     if exact:
@@ -247,15 +252,15 @@ def send_test(db=None) -> None:
            message or "Así se verán los recordatorios de la app.")
 
 
-def android_cancel() -> None:
+def android_cancel(code: int = REQUEST_CODE, arg: str = "alarm") -> None:
     from jnius import autoclass  # type: ignore
     Context = autoclass("android.content.Context")
     ctx = android_context()
     am = ctx.getSystemService(Context.ALARM_SERVICE)
-    am.cancel(_pending_intent(ctx))
+    am.cancel(_pending_intent(ctx, code, arg))
 
 
-def android_post_notification(title: str, message: str) -> None:
+def android_post_notification(title: str, message: str, notif_id: int = NOTIFICATION_ID) -> None:
     from jnius import autoclass, cast  # type: ignore
     Context = autoclass("android.content.Context")
     String = autoclass("java.lang.String")
@@ -313,4 +318,4 @@ def android_post_notification(title: str, message: str) -> None:
     builder.setStyle(BigText().bigText(cs(message)))
     builder.setContentIntent(content)
     builder.setAutoCancel(True)
-    nm.notify(NOTIFICATION_ID, builder.build())
+    nm.notify(notif_id, builder.build())

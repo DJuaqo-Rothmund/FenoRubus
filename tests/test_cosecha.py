@@ -98,3 +98,37 @@ def test_store_sync_with_drive(tmp_path):
     a.sync(cel.drive)
     b.sync(pc.drive)
     assert b.get(s["uid"]) is None
+
+
+def test_morning_notification(tmp_path, monkeypatch):
+    """El aviso de la mañana: solo si a algún ensayo le toca (o va atrasado); la alarma diaria
+    queda programada mientras haya pasadas recientes."""
+    base = str(tmp_path / "cosecha")
+    st = K.Store(str(tmp_path / "cosecha" / "frambuesa"))
+    a = K.new_site("Bloqueadores", rows="250-265")
+    K.add_pass(a, "2026-12-09")
+    b = K.new_site("Cañas")
+    K.add_pass(b, "2026-12-07")
+    st.save(a)
+    st.save(b)
+    sites = K.all_sites(base)
+    assert len(sites) == 2
+    assert K.harvest_message(sites, D(2026, 12, 8)) is None                  # nada toca el 8
+    t, body = K.harvest_message(sites, D(2026, 12, 10))                      # Cañas toca el 9-10
+    assert "hoy toca" in t and "Cañas" in body and "Mañana: Bloqueadores" in body
+    t, body = K.harvest_message(sites, D(2026, 12, 14))
+    assert "(2 ensayos)" in t and "atrasada" in body
+    # alarma: hoy a la hora elegida si aún no pasa; si no, mañana
+    assert K.next_alarm(dt.datetime(2026, 12, 10, 6, 0), 7) == dt.datetime(2026, 12, 10, 7, 0)
+    assert K.next_alarm(dt.datetime(2026, 12, 10, 7, 0), 7) == dt.datetime(2026, 12, 11, 7, 0)
+    assert K.apply_alarm(dt.datetime(2026, 12, 10, 8, 0), base) == dt.datetime(2026, 12, 11, 7, 0)
+    K.save_settings({"enabled": False, "hour": 7, "minute": 0}, base)
+    assert K.apply_alarm(dt.datetime(2026, 12, 10, 8, 0), base) is None       # apagado
+    K.save_settings({"enabled": True, "hour": 6, "minute": 0}, base)
+    assert K.apply_alarm(dt.datetime(2027, 3, 1, 8, 0), base) is None         # sin pasadas recientes
+    sent = []
+    import notifications as N
+    monkeypatch.setattr(N, "notify", lambda t, m, notif_id=None: sent.append((t, notif_id)))
+    assert K.fire(dt.datetime(2026, 12, 10, 6, 0), base) is True
+    assert sent and sent[0][1] == N.HARVEST_NOTIFICATION_ID
+    assert K.fire(dt.datetime(2026, 12, 8, 6, 0), base) is False

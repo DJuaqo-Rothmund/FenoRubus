@@ -59,8 +59,59 @@ def sync_now(done=None, quiet=True):
                 msg = f"Calendario al día · {r['subidos']} subido(s), {r['bajados']} bajado(s)"
         except Exception as exc:  # noqa: BLE001
             msg = f"No se pudo sincronizar: {exc}"
-        Clock.schedule_once(lambda *_: (None if quiet else a.toast(msg), done and done()))
+        Clock.schedule_once(lambda *_: (None if quiet else a.toast(msg), rearm(), done and done()))
     threading.Thread(target=work, daemon=True).start()
+
+
+def rearm():
+    """Vuelve a programar el aviso de la mañana (cambió una pasada o un ensayo)."""
+    try:
+        K.apply_alarm()
+    except Exception as exc:  # noqa: BLE001
+        print("aviso de cosecha:", exc)
+
+
+def notify_block(refresh):
+    """Aviso en el teléfono: sí/no y a qué hora (el día que le toca la máquina a algún ensayo)."""
+    cfg = K.load_settings()
+    k = card()
+    k.add_widget(section("Aviso en el teléfono"))
+    k.add_widget(lbl("Cada mañana, si a algún ensayo le toca la máquina (o va atrasado), llega una notificación "
+                     "con sus nombres.", 12, False, theme.MUTED))
+
+    def set_(**kw):
+        cfg.update(kw)
+        K.save_settings(cfg)
+        if kw.get("enabled"):
+            ask_permission()
+        rearm()
+        refresh()
+    k.add_widget(pills_row([("Avisar", lambda: set_(enabled=True), cfg["enabled"], 100, GREEN),
+                            ("No avisar", lambda: set_(enabled=False), not cfg["enabled"], 110, GREEN)], 36))
+    if cfg["enabled"]:
+        k.add_widget(pills_row([(f"{h}:00", lambda h=h: set_(hour=h, minute=0), cfg["hour"] == h and cfg["minute"] == 0,
+                                 70, GREEN) for h in (5, 6, 7, 8, 9, 12)], 34))
+        k.add_widget(buttons([("Probar el aviso", test_notification, "g")], height=40))
+    return k
+
+
+def ask_permission():
+    from platform_utils import IS_ANDROID, android_api_level
+    if IS_ANDROID and android_api_level() >= 33:
+        from android.permissions import request_permissions  # type: ignore
+        request_permissions(["android.permission.POST_NOTIFICATIONS"])
+
+
+def test_notification():
+    import notifications as N
+    ask_permission()
+    msg = K.harvest_message(K.all_sites()) or ("Cosecha: así se verá el aviso",
+                                               "• Hoy no le toca a ningún ensayo; cuando toque, llegará algo así.")
+    try:
+        N.notify(*msg, notif_id=N.HARVEST_NOTIFICATION_ID)
+        app().toast("Aviso enviado: revise la barra de arriba")
+    except Exception as exc:  # noqa: BLE001
+        app().toast(f"No se pudo mostrar el aviso: {exc}")
 
 
 def pick_day(title, on_pick, day=None):
@@ -216,6 +267,7 @@ class HarvestHome(PlScreen):
             leg.add_widget(lbl(f"{ic('square-rounded', s['color'], 14)}  {s['name']}", 13, True))
         cal.add_widget(leg)
         body.add_widget(cal)
+        body.add_widget(notify_block(self.refresh))
         body.add_widget(buttons([("+  Agregar ensayo", lambda: edit_site(None, self.refresh), "g")], height=46))
 
     def shift(self, step):

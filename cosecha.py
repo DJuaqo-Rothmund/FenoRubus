@@ -346,3 +346,105 @@ class Store:
                 drive._call("PATCH" if uid in remote else "POST", url, payload, f"multipart/related; boundary={b}")
                 sent += 1
         return {"bajados": got, "subidos": sent}
+
+
+# ------------------------------------------------------------------ aviso en el teléfono
+AVISOS = "avisos.json"          # en data/cosecha/: {"enabled": true, "hour": 7, "minute": 0}
+
+
+def base_dir() -> str:
+    from platform_utils import data_subdir
+    return data_subdir("cosecha")
+
+
+def load_settings(base: str | None = None) -> dict:
+    base = base or base_dir()
+    try:
+        with open(os.path.join(base, AVISOS), encoding="utf-8") as f:
+            cfg = json.load(f)
+    except (OSError, ValueError):
+        cfg = {}
+    return {"enabled": cfg.get("enabled", True), "hour": int(cfg.get("hour", 7)), "minute": int(cfg.get("minute", 0))}
+
+
+def save_settings(cfg: dict, base: str | None = None) -> None:
+    base = base or base_dir()
+    with open(os.path.join(base, AVISOS), "w", encoding="utf-8") as f:
+        json.dump(cfg, f)
+
+
+def all_sites(base: str | None = None) -> list[dict]:
+    """Los ensayos de todos los cultivos del teléfono (data/cosecha/<cultivo>/)."""
+    base = base or base_dir()
+    out = []
+    for n in sorted(os.listdir(base)):
+        if os.path.isdir(os.path.join(base, n)):
+            out += Store(os.path.join(base, n)).all()
+    return out
+
+
+def harvest_message(sites: list[dict], today: _dt.date | None = None) -> tuple[str, str] | None:
+    """El aviso de la mañana: a qué ensayos les toca hoy la máquina (o van atrasados). None si
+    a ninguno le toca hoy (no se molesta)."""
+    today = today or _dt.date.today()
+    due, late, soon = [], [], []
+    for s, st in reminders(sites, today):
+        if st["kind"] == "late":
+            n = -st["days"]
+            late.append(f"{s['name']} (atrasada {n} día{'s' if n != 1 else ''})")
+        elif st["kind"] == "due":
+            due.append(s["name"] + (f" · hileras {s['rows']}" if s["rows"] else ""))
+        else:
+            soon.append(s["name"])
+    if not due and not late:
+        return None
+    names = due + late
+    title = ("Cosecha: hoy toca pasar la máquina" if due else "Cosecha: pasada atrasada") + \
+        (f" ({len(names)} ensayos)" if len(names) > 1 else "")
+    body = "\n".join(f"• {x}" for x in names)
+    if soon:
+        body += "\nMañana: " + ", ".join(soon)
+    return title, body + "\nToque para confirmar el día que pasó."
+
+
+def active(sites: list[dict], today: _dt.date | None = None) -> bool:
+    """¿Hay algo que avisar en los próximos días? (una pasada en las últimas 3 semanas)."""
+    today = today or _dt.date.today()
+    return any(last_pass(s) and (today - last_pass(s)).days <= 21 for s in sites)
+
+
+def next_alarm(now: _dt.datetime, hour: int = 7, minute: int = 0) -> _dt.datetime:
+    t = _dt.datetime.combine(now.date(), _dt.time(hour, minute))
+    return t if t > now else t + _dt.timedelta(days=1)
+
+
+def apply_alarm(now: _dt.datetime | None = None, base: str | None = None) -> _dt.datetime | None:
+    """Programa (o cancela) la alarma diaria del aviso de cosecha en Android."""
+    now = now or _dt.datetime.now()
+    cfg = load_settings(base)
+    when = next_alarm(now, cfg["hour"], cfg["minute"]) if cfg["enabled"] and active(all_sites(base), now.date()) else None
+    from platform_utils import IS_ANDROID
+    if IS_ANDROID:
+        try:
+            import notifications as N
+            if when:
+                N.android_schedule(when, N.HARVEST_CODE, "harvest")
+            else:
+                N.android_cancel(N.HARVEST_CODE, "harvest")
+        except Exception as exc:  # noqa: BLE001 (el calendario sigue funcionando sin aviso)
+            print("aviso de cosecha:", exc)
+    return when
+
+
+def fire(now: _dt.datetime | None = None, base: str | None = None) -> bool:
+    """Lo que hace la alarma: avisa si a algo le toca hoy y programa la de mañana."""
+    now = now or _dt.datetime.now()
+    sent = False
+    if load_settings(base)["enabled"]:
+        msg = harvest_message(all_sites(base), now.date())
+        if msg:
+            import notifications as N
+            N.notify(*msg, notif_id=N.HARVEST_NOTIFICATION_ID)
+            sent = True
+    apply_alarm(now + _dt.timedelta(minutes=5), base)       # la de mañana (no re-dispara hoy)
+    return sent

@@ -1014,6 +1014,11 @@ class FenoRubusApp(MDApp):
         _step("inicio")
         _step("recordatorios")
         self.reminders.apply()
+        try:                        # aviso diario del calendario de cosecha (si hay pasadas recientes)
+            import cosecha
+            cosecha.apply_alarm()
+        except Exception as exc:  # noqa: BLE001
+            print("aviso de cosecha:", exc)
         if not getattr(self, "_timers", False):
             self._timers = True
             Clock.schedule_interval(lambda *_: self._check_reminder(), 60)

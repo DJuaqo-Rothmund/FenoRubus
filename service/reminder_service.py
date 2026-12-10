@@ -16,7 +16,16 @@ from platform_utils import get_data_dir  # noqa: E402
 from workspaces import Workspaces  # noqa: E402
 
 
+def harvest() -> None:
+    """Alarma diaria del Calendario de cosecha: avisa a qué ensayos les toca hoy la máquina."""
+    import cosecha
+    cosecha.fire()
+
+
 def main() -> None:
+    if os.environ.get("PYTHON_SERVICE_ARGUMENT", "") == "harvest":
+        harvest()
+        return
     # El recordatorio es del teléfono (base común); el texto, del último ensayo usado.
     wss = Workspaces(get_data_dir())
     db = wss.open(wss.last())
