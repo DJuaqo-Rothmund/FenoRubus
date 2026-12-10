@@ -291,7 +291,8 @@ class DesignEditor(PlScreen):
             app().back()
             return
         self.title = self.d["name"]
-        self.actions = [["pencil-outline", lambda x: self.edit_info(), "Nombre y ajustes"],
+        self.actions = [["clipboard-arrow-right-outline", lambda x: self.to_trial(), "Convertir en ensayo"],
+                        ["pencil-outline", lambda x: self.edit_info(), "Nombre y ajustes"],
                         ["share-variant-outline", lambda x: self.export(), "Compartir el plano"]]
         self.row_i = min(self.row_i, max(0, len(self.d["rows"]) - 1))
         self.refresh()
@@ -788,6 +789,8 @@ class DesignEditor(PlScreen):
                                      ("Orientar…", self.edit_info, "g")], height=42))
         body.add_widget(buttons([("Compartir imagen", lambda: self.export("png"), "d"),
                                  ("PDF", lambda: self.export("pdf"), "g")], height=48))
+        body.add_widget(buttons([("Actualizar el ensayo de muestreo" if d.get("ws") else "Convertir en ensayo de muestreo",
+                                  self.to_trial, "p")], height=46))
         body.add_widget(Factory.Muted(text="El plano se arma solo con los tramos de cada hilera. Las parcelas "
                                            "cortadas por un drenaje o un chicote salen juntas («46 + 98»)."))
 
@@ -815,6 +818,57 @@ class DesignEditor(PlScreen):
             return
         app().report_actions(path, title="Plano listo", info=f"{os.path.basename(path)} · {len(data) // 1024} KB",
                              viewable=kind == "pdf")
+
+    def to_trial(self):
+        """Crea (o pone al día) el ensayo de la app con las parcelas del diseño: tratamientos,
+        repeticiones y el detalle de cada parcela (sin bordes, vacíos ni drenajes)."""
+        import design_trial as DT
+        a = app()
+        p = DT.plan(self.d)
+        if not p["parcels"]:
+            a.toast("El diseño aún no tiene parcelas de tratamiento")
+            return
+        wss = a.workspaces
+        linked = wss.by_code(self.d.get("ws") or "") if self.d.get("ws") else None
+        box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(6))
+        box.add_widget(lbl(DT.summary(p), 13, True, GREEN))
+        trats = ", ".join((f"T{t['num']}" if p["kind"] == "tratamientos" else t["code"])
+                          + (f" {t['label'] if p['kind'] == 'tratamientos' else t['name']}" if (t["label"] or t["name"]) else "")
+                          for t in p["treatments"][:8])
+        box.add_widget(lbl(trats + (" …" if len(p["treatments"]) > 8 else ""), 12, False, theme.MUTED))
+        box.add_widget(lbl("Cada parcela lleva su detalle (hileras, metros desde la cabecera y plantas) en sus notas.",
+                           12, False, theme.MUTED))
+        if linked:
+            box.add_widget(lbl(f"Ya existe el ensayo «{linked['name']}» ({linked['code']}): se pondrá al día "
+                               "(sin borrar sus registros).", 12.5, True, ACCENT))
+            f_name = f_code = None
+        else:
+            f_name = field("Nombre del ensayo", self.d["name"])
+            f_code = field("Código (2 a 4 letras o números)", DT.suggest_code(self.d["name"], wss.codes()))
+            box.add_widget(f_name)
+            box.add_widget(f_code)
+
+        def ok(_):
+            try:
+                ws = linked or wss.create("id", p["kind"], f_name.text.strip() or self.d["name"], f_code.text.strip())
+            except ValueError as exc:
+                a.toast(str(exc))
+                return False
+            db = wss.open(ws)
+            try:
+                res = DT.apply(db, p)
+            finally:
+                if db is not getattr(a, "db", None):
+                    try:
+                        db.close()
+                    except Exception:  # noqa: BLE001
+                        pass
+            self.d["ws"] = ws["code"]
+            self.save()
+            sync_now()
+            confirm("Ensayo listo", f"«{ws['name']}» ({ws['code']}): {res['parcels']} parcelas con su detalle.",
+                    [("Abrir el ensayo", lambda: a.open_workspace(ws["id"]))])
+        form_dialog("Convertir en ensayo", box, ok, ok_text="ACTUALIZAR" if linked else "CREAR ENSAYO")
 
     def edit_info(self):
         d = self.d

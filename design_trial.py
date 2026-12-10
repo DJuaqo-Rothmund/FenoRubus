@@ -1,0 +1,135 @@
+"""
+design_trial.py
+===============
+Convertir un Diseño de ensayo en un ensayo de la app (I+D) para el muestreo semanal.
+
+Del diseño se toman SOLO las parcelas de tratamiento (o variedad): los bordes, vacíos, libres,
+hoyos sin planta, chicotes y drenajes no son del ensayo y se omiten. Se reconocen:
+
+* los tratamientos (T1, T2… si el código ya es así; si no, en el orden del diseño, con su
+  código y nombre como significado: «ED · Santa Eduvina»),
+* las repeticiones usadas,
+* el detalle de cada parcela: en qué hileras está, entre qué metros desde la cabecera y
+  cuántas plantas tiene.
+
+Diseño de tratamientos → ensayo «Tratamientos × repeticiones» (parcelas T1R1…); diseño de
+variedades → ensayo de variedades (una unidad por variedad, o por variedad y repetición).
+Puro Python (sin Kivy).
+"""
+from __future__ import annotations
+
+import re
+
+import trial_design as T
+
+CODE_RE = re.compile(r"^T(\d+)$", re.I)
+
+
+def suggest_code(name: str, taken) -> str:
+    """Código corto libre (2 a 4 letras o números): iniciales del nombre."""
+    words = [w for w in re.split(r"[^0-9A-Za-zÁÉÍÓÚÑáéíóúñ]+", name or "") if w]
+    base = "".join(w[0] for w in words[:3]).upper() or "EN"
+    base = re.sub(r"[^0-9A-Z]", "", base.translate(str.maketrans("ÁÉÍÓÚÑ", "AEIOUN"))) or "EN"
+    if len(base) < 2:
+        base = (re.sub(r"[^0-9A-Z]", "", (name or "EN").upper().translate(str.maketrans("ÁÉÍÓÚÑ", "AEIOUN"))) + "XX")[:2]
+    taken = {str(t).upper() for t in taken}
+    if base[:4] not in taken:
+        return base[:4]
+    for i in range(2, 100):
+        c = f"{base[:3]}{i}"[:4] if len(f"{base[:3]}{i}") <= 4 else f"{base[:2]}{i}"[:4]
+        if c not in taken:
+            return c
+    return base[:2] + "9"
+
+
+def plan(d: dict) -> dict:
+    """Lo que tendrá el ensayo: tipo, tratamientos, repeticiones y parcelas con su detalle."""
+    d = T.normalize(d)
+    sp = d["spacing"]
+    parcels: dict = {}
+    for row in d["rows"]:
+        pos = T.positions(row, sp)
+        for g in T.groups(row):
+            a, b = pos[g["parts"][0]][0], pos[g["parts"][-1]][1]
+            plants = sum(row["items"][i]["plants"] for i in g["parts"])
+            p = parcels.setdefault((g["code"], g["rep"]), {"code": g["code"], "rep_i": g["rep"], "plants": 0, "where": []})
+            p["plants"] += plants
+            p["where"].append({"row": row["name"], "a": round(a, 2), "b": round(b, 2), "plants": plants})
+    order = [t["code"] for t in d["treatments"] if any(k[0] == t["code"] for k in parcels)]
+    order += sorted({k[0] for k in parcels} - set(order))
+    names = {t["code"]: t.get("name", "") for t in d["treatments"]}
+    reps_used = sorted({k[1] for k in parcels})
+    rep_no = {ri: n for n, ri in enumerate(reps_used, start=1)}           # repeticiones 1…n seguidas
+    rep_names = [d["reps"][ri]["name"] if ri < len(d["reps"]) else f"Rep. {ri + 1}" for ri in reps_used]
+    m = [CODE_RE.match(c) for c in order]
+    nums_ok = all(m) and len({int(x.group(1)) for x in m}) == len(order)
+    if nums_ok:
+        nums = sorted(int(x.group(1)) for x in m)
+        first = nums[0]
+        nums_ok = first in (0, 1) and nums == list(range(first, first + len(nums)))
+    if nums_ok:
+        num = {c: int(CODE_RE.match(c).group(1)) for c in order}
+        t0 = min(num.values()) == 0
+    else:
+        num = {c: i for i, c in enumerate(order, start=1)}
+        t0 = False
+    trats = [{"num": num[c], "code": c, "name": names.get(c, ""),
+              "label": (names.get(c, "") if nums_ok else " · ".join(x for x in (c, names.get(c, "")) if x))}
+             for c in order]
+    out_parcels = []
+    for (code, ri), p in sorted(parcels.items(), key=lambda kv: (num[kv[0][0]], rep_no[kv[0][1]])):
+        out_parcels.append({"code": code, "t": num[code], "r": rep_no[ri], "rep_name": rep_names[rep_no[ri] - 1],
+                            "plants": p["plants"], "where": p["where"], "detail": detail(p["where"], p["plants"])})
+    eq, se = T.where(d)
+    return {"kind": "variedades" if d["term"] == "var" else "tratamientos", "name": d["name"],
+            "treatments": trats, "n_t": len(order), "n_r": len(reps_used), "t0": t0,
+            "rep_names": rep_names, "parcels": out_parcels, "sector": se, "irrigation": eq,
+            "total_plants": sum(p["plants"] for p in out_parcels)}
+
+
+def detail(where: list[dict], plants: int) -> str:
+    """«Hilera 669: 63,6–72,7 m · 13 plantas» (una línea por tramo) y el total."""
+    parts = [f"{w['row']}: {T.fmt_m(w['a'])}–{T.fmt_m(w['b'])} m desde la cabecera ({w['plants']} plantas)" for w in where]
+    return " · ".join(parts) + (f" · total {plants} plantas" if len(where) > 1 else "")
+
+
+def summary(p: dict) -> str:
+    unit = "variedades" if p["kind"] == "variedades" else "tratamientos"
+    return (f"{p['n_t']} {unit} × {p['n_r']} repetici{'ón' if p['n_r'] == 1 else 'ones'} = {len(p['parcels'])} parcelas · "
+            f"{p['total_plants']} plantas del ensayo (sin bordes, vacíos ni drenajes)")
+
+
+def apply(db, p: dict) -> dict:
+    """Crea (o pone al día) las parcelas del ensayo en su base. Devuelve lo hecho."""
+    made = 0
+    if p["kind"] == "tratamientos":
+        res = db.setup_trial(p["n_t"], max(1, p["n_r"]), t0=p["t0"])
+        for t in p["treatments"]:
+            db.update_treatment(t["num"], name=t["label"])
+        want = {(x["t"], x["r"]): x for x in p["parcels"]}
+        for v in db.query("SELECT * FROM varieties WHERE treatment >= 0 AND pheno_unit=0"):
+            x = want.get((v["treatment"], v["rep"]))
+            if x is None:                       # combinación que el diseño no tiene: se archiva
+                if v["active"]:
+                    db.update_variety(v["id"], active=0)
+                continue
+            db.update_variety(v["id"], notes=x["detail"], active=1,
+                              **({"sector": p["sector"]} if p["sector"] is not None else {}),
+                              **({"irrigation": p["irrigation"]} if p["irrigation"] is not None else {}))
+            made += 1
+        return {"parcels": made, **res}
+    # variedades: una unidad por variedad (y repetición, si hay más de una)
+    for x in p["parcels"]:
+        t = next(t for t in p["treatments"] if t["code"] == x["code"])
+        base = t["name"] or t["code"]
+        name = f"{base} · {x['rep_name']}" if p["n_r"] > 1 else base
+        code = f"{t['code']}R{x['r']}" if p["n_r"] > 1 else t["code"]
+        cur = db.query_one("SELECT * FROM varieties WHERE name=?", (name,))
+        if cur is None:
+            vid = db.add_variety(name, code=code, notes=x["detail"], sort_order=x["t"] * 100 + x["r"],
+                                 sector=p["sector"], irrigation=p["irrigation"])
+        else:
+            vid = cur["id"]
+            db.update_variety(vid, notes=x["detail"], active=1)
+        made += 1
+    return {"parcels": made}
