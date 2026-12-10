@@ -22,6 +22,131 @@ let layers = new Map();  // uid -> {group, shapes, entry}
 let fps = new Map();     // uid -> footprint (metros) de Python
 let sel = null;          // uid elegido
 let placing = null;      // {entry, geo} mientras se ubica
+let rbk = {};            // hileras reales del predio (por clave), con lo corregido en Plantas
+let pstate = null;       // datos de Plantas (de sus paquetes en Drive): {rows(entidad)}
+let extra = [];          // ensayos de Plantas como diseños [{d, id: null}]
+
+// ------------------------------------------------------------------ hileras reales (= field_link.py)
+const rowNumber = (name) => { const m = String(name || "").match(/\d+/); return m ? +m[0] : null; };
+export function segmentOptions(d, rows) {
+  const nums = d.rows.map((r) => rowNumber(r.name));
+  if (!nums.length || nums.some((n) => n === null)) return [];
+  const groups = new Map();
+  for (const r of rows) {
+    if (r.hidden) continue;
+    const k = `${r.s}|${r.e}|${r.ns || ""}`;
+    if (!groups.has(k)) groups.set(k, new Map());
+    if (!groups.get(k).has(r.n)) groups.get(k).set(r.n, r);
+  }
+  const w = where(d), out = [];
+  for (const [k, byN] of groups) {
+    if (!nums.every((n) => byN.has(n))) continue;
+    const [s, e, ns] = k.split("|");
+    const rs = nums.map((n) => byN.get(n));
+    const Lm = rs.reduce((a, r) => a + (+r.L || 0), 0) / rs.length;
+    out.push({ s: +s, e: +e, ns, keys: rs.map((r) => r.key), L: Lm, match: (+s === w.sector) + (+e === w.equipo),
+      label: `Sector ${s} · Equipo ${e}${ns ? ` · tramo ${ns}` : ""} · ${Math.round(Lm)} m` });
+  }
+  return out.sort((a, b) => b.match - a.match || a.e - b.e || a.s - b.s || a.ns.localeCompare(b.ns));
+}
+function ends(r, head) {
+  const a = [r.x0, r.y0], b = [r.x1, r.y1];
+  const key = { N: (p) => p[1], S: (p) => -p[1], E: (p) => p[0], O: (p) => -p[0] }[head || "N"];
+  return key(a) >= key(b) ? [a, b] : [b, a];
+}
+function fieldLines(d) {
+  const f = d.field || {}, keys = f.keys || [];
+  if (keys.length !== d.rows.length || keys.some((k) => !rbk[k])) return null;
+  return keys.map((k) => {
+    const [[cx, cy], [px, py]] = ends(rbk[k], f.head);
+    const Lr = Math.hypot(px - cx, py - cy) || 1;
+    return [cx, cy, (px - cx) / Lr, (py - cy) / Lr, Lr];
+  });
+}
+function halfWidth(ls) {
+  const gaps = [];
+  for (let i = 1; i < ls.length; i++) {
+    const [ax, ay, ux, uy] = ls[i - 1], [bx, by] = ls[i];
+    gaps.push(Math.abs((bx - ax) * uy - (by - ay) * ux));
+  }
+  const g = gaps.filter((x) => x > .5 && x < 20).sort((a, b) => a - b);
+  return (g.length ? g[Math.floor(g.length / 2)] : 3) * .62 / 2;
+}
+function fieldPolys(d, fp) {
+  const ls = fieldLines(d);
+  if (!ls) return null;
+  const w = halfWidth(ls);
+  return fp.shapes.map((sh) => {
+    const [cx, cy, ux, uy] = ls[sh.row], px = uy, py = -ux;
+    const p = (u, k) => ll(predio.plan, cx + ux * u + px * w * k, cy + uy * u + py * w * k);
+    return { sh: { ...sh, field_key: d.field.keys[sh.row] }, poly: [p(sh.u0, -1), p(sh.u1, -1), p(sh.u1, 1), p(sh.u0, 1)] };
+  });
+}
+function fromSouth(d, rowI, a, b) {
+  const r = rbk[d.field.keys[rowI]];
+  const [[cx, cy], [px, py]] = ends(r, d.field.head);
+  const south = r.y0 <= r.y1 ? [r.x0, r.y0] : [r.x1, r.y1];
+  const Lr = Math.hypot(px - cx, py - cy);
+  return Math.hypot(cx - south[0], cy - south[1]) < 1e-6 ? [a, b] : [Math.max(0, Lr - b), Math.max(0, Lr - a)];
+}
+
+// ------------------------------------------------------------------ Plantas (= field_link.summarize)
+const MEASURES = [["canas", "Cañas"], ["primocanas", "Primocañas"], ["lat_arriba", "Laterales arriba"],
+  ["lat_abajo", "Laterales abajo"], ["largo_lat", "Largo laterales"], ["rend", "Rendimiento"]];
+const KIND_NAME = { enfermedad: "Enfermedad", plaga: "Plaga", dano: "Daño mecánico", muerta: "Planta muerta",
+  replante: "Replante", poda: "Poda", nota: "Nota" };
+function plantsData(fieldKey, lo, hi) {
+  if (!pstate) return null;
+  const rows = new Set(pstate.rows("plant_rows").filter((r) => r.field_key === fieldKey).map((r) => r.uid));
+  if (!rows.size) return null;
+  const plants = pstate.rows("plants").filter((p) => rows.has(p.row_id) && p.pos >= lo - .05 && p.pos <= hi + .05);
+  if (!plants.length) return null;
+  const ids = new Set(plants.map((p) => p.uid));
+  const ev = new Map();
+  for (const e of pstate.rows("plant_events").filter((x) => ids.has(x.plant_id))) {
+    const k = `${e.kind}|${e.name || ""}`;
+    const c = ev.get(k) || { kind: e.kind, name: e.name || "", n: 0, last: "", plants: new Set() };
+    c.n++; c.plants.add(e.plant_id); if (e.day > c.last) c.last = e.day;
+    ev.set(k, c);
+  }
+  const last = new Map();
+  for (const m of pstate.rows("plant_measures").filter((x) => ids.has(x.plant_id))) {
+    if (!last.has(m.plant_id) || m.day > last.get(m.plant_id).day) last.set(m.plant_id, m);
+  }
+  const avg = {};
+  for (const [k] of MEASURES) {
+    const v = [...last.values()].map((m) => m[k]).filter((x) => x !== null && x !== undefined && x !== "");
+    if (v.length) avg[k] = Math.round(v.reduce((a, x) => a + +x, 0) / v.length * 10) / 10;
+  }
+  return { plants: plants.filter((p) => ["planta", "muerta", "replante"].includes(p.kind)).length,
+    alive: plants.filter((p) => p.kind === "planta" && p.status !== "muerta").length,
+    dead: plants.filter((p) => p.status === "muerta" || p.kind === "muerta").length,
+    fails: plants.filter((p) => p.kind === "falla").length,
+    events: [...ev.values()].map((v) => ({ ...v, plants: v.plants.size })).sort((a, b) => b.n - a.n), avg };
+}
+
+// Los ensayos de Plantas del predio como diseños (field_link.design_json, en Python).
+async function plantasTrials(code) {
+  if (!pstate) return [];
+  const out = [];
+  for (const t of pstate.rows("plant_trials").filter((x) => String(x.predio || "").toUpperCase() === code.toUpperCase())) {
+    const rows = pstate.rows("plant_rows").filter((r) => r.trial_id === t.uid).sort((a, b) => (a.ord || 0) - (b.ord || 0));
+    if (!rows.length || rows.some((r) => !rbk[r.field_key])) continue;
+    const plants = pstate.rows("plants");
+    const trial = { name: t.name, code: t.code, predio: t.predio, spacing: t.spacing || .7,
+      rows: rows.map((r) => ({ label: r.label, holes: plants.filter((p) => p.row_id === r.uid).sort((a, b) => a.pos - b.pos)
+        .map((p) => [p.hoyo, p.pos, p.kind, p.variety || "", p.bloque || 0, p.num || 0]) })) };
+    try {
+      const res = await py("plants_design", [JSON.stringify({ trial, meta: rows.map((r) => ({ field_key: r.field_key, field_n: r.field_n })),
+        uid: `plantas-${t.code}` })]);
+      const x = typeof res === "string" ? JSON.parse(res) : res;
+      fps.set(x.design.uid, x.footprint);
+      out.push({ d: x.design, id: null });
+    } catch (e) { console.log("ensayo de Plantas", t.code, e.message); }
+  }
+  return out;
+}
+const allEntries = () => [...X.entries(), ...extra];
 
 // ------------------------------------------------------------------ geometría (= trial_design.py)
 export function offset(geo, u, v) {
@@ -74,6 +199,7 @@ export async function open(ctx) {
 }
 
 function inPredio(d, p) {
+  if ((d.field || {}).predio === p.code) return true;
   if (d.geo && p.plan.geo) {
     const [lat0, lon0] = ll(p.plan, 0, 0), [lat1, lon1] = ll(p.plan, p.plan.w, p.plan.h);
     const [a, b] = [Math.min(lat0, lat1), Math.max(lat0, lat1)], [c, e] = [Math.min(lon0, lon1), Math.max(lon0, lon1)];
@@ -96,8 +222,14 @@ async function showPredio(p) {
   map.on("zoomend", () => $("dsmap").classList.toggle("zhi", map.getZoom() >= 19));
   map.on("click", () => { if (!placing && sel) { sel = null; paintAll(); info(); } });
   layers = new Map();
-  const mine = X.entries().filter((e) => inPredio(e.d, p));
-  await Promise.all(mine.map(async (e) => { fps.set(e.d.uid, await footprint(e.d)); }));
+  // hileras reales (con lo corregido en Plantas) y los ensayos de Plantas
+  $("dsmapinfo").innerHTML = `<p class="muted">Leyendo las hileras y el módulo Plantas…</p>`;
+  try { pstate = await X.plantas(); } catch { pstate = null; }
+  try { rbk = await X.fieldRows(p.code, pstate); } catch { rbk = {}; }
+  extra = await plantasTrials(p.code);
+  const mine = allEntries().filter((e) => inPredio(e.d, p));
+  await Promise.all(mine.filter((e) => !fps.has(e.d.uid) || e.d.source !== "plantas")
+    .map(async (e) => { fps.set(e.d.uid, await footprint(e.d)); }));
   for (const e of mine) draw(e);
   fitAll();
   info();
@@ -123,12 +255,17 @@ function draw(e) {
   const old = layers.get(d.uid);
   if (old) old.group.remove();
   const group = L.layerGroup().addTo(map);
-  const geo = placing?.entry === e ? placing.geo : d.geo;
+  const mine = placing?.entry === e;
+  const geo = mine ? placing.geo : d.geo;
   const shapes = [];
-  if (geo && fp) {
-    const focus = sel === d.uid || placing?.entry === e;
-    for (const sh of fp.shapes) {
-      const poly = [[sh.u0, sh.v0], [sh.u1, sh.v0], [sh.u1, sh.v1], [sh.u0, sh.v1]].map(([u, v]) => toLatLon(geo, u, v));
+  const polys = fp && (!mine && d.field ? fieldPolys(d, fp) : null)
+    || (geo && fp ? fp.shapes.map((sh) => ({ sh, poly: [[sh.u0, sh.v0], [sh.u1, sh.v0], [sh.u1, sh.v1], [sh.u0, sh.v1]]
+      .map(([u, v]) => toLatLon(geo, u, v)) })) : null);
+  if (polys && polys.length) {
+    const focus = sel === d.uid || mine;
+    let head = null;
+    for (const { sh, poly } of polys) {
+      if (sh.row === 0 && sh.item === 0) head = poly[0];
       const plot = sh.kind === "plot";
       const [fill, stroke] = plot ? [colorOf(d, sh.code), colorOf(d, sh.code)] : KIND[sh.kind] || ["#ddd", "#aaa"];
       const pl = L.polygon(poly, { color: stroke, weight: plot ? 1.4 : .8, fillColor: fill,
@@ -139,8 +276,7 @@ function draw(e) {
       shapes.push({ sh, pl });
     }
     // el nombre del ensayo junto a su primera cabecera
-    const [u0, v0] = fp.extent;
-    L.marker(toLatLon(geo, u0 - 4, v0), { interactive: true, icon: L.divIcon({ className: "trialname",
+    L.marker(head || polys[0].poly[0], { interactive: true, icon: L.divIcon({ className: "trialname",
       html: `<span style="border-color:${(d.treatments[0] || {}).color || "#2E7D5B"}">${esc(d.name)}</span>`, iconSize: null }) })
       .on("click", () => !placing && select(e)).addTo(group);
   } else {
@@ -184,7 +320,7 @@ function info(e = null, sh = null) {
   const box = $("dsmapinfo");
   if (placing) return placeUi();
   if (!e) {
-    const mine = X.entries().filter((x) => inPredio(x.d, predio));
+    const mine = allEntries().filter((x) => inPredio(x.d, predio));
     const others = X.entries().filter((x) => !inPredio(x.d, predio));
     box.innerHTML = `<div class="label">ENSAYOS EN ${esc(predio.name.toUpperCase())}</div>`
       + (mine.length ? "" : `<p class="muted small">Ningún diseño está en este predio todavía.</p>`);
@@ -215,6 +351,7 @@ function info(e = null, sh = null) {
       </div>
       <div class="pc-sub">Todo el ${esc(i.term)} ${esc(i.code)}: <b>${i.total_plants}</b> plantas en <b>${i.total_plots}</b> parcelas
         (${i.reps} repeticiones) · hileras ${esc(i.rows.join(", ").replace(/Hilera /g, ""))}</div></div>`;
+    h += plantsCard(d, sh);
   } else if (sh) {
     h += `<div class="plotcard" style="--c:${(KIND[sh.kind] || [])[1] || "#999"}"><div class="pc-head"><b>${esc((KIND[sh.kind] || [])[2] || sh.kind)}</b>
       <span>${esc(sh.row_name)}</span></div><div class="pc-grid"><div><small>Desde la cabecera</small><b>${fmt(sh.a)} – ${fmt(sh.b)} m</b></div>
@@ -225,22 +362,77 @@ function info(e = null, sh = null) {
   h += `<div class="label" style="margin-top:10px">${esc((d.term === "var" ? "Variedades" : "Tratamientos").toUpperCase())}</div>`
     + d.treatments.filter((t) => tot[t.code]).map((t) => `<div class="maptr"><i style="background:${t.color}"></i><b>${esc(t.code)}</b>
       <span>${esc(t.name)}</span><em>${tot[t.code].plants}</em></div>`).join("");
-  h += `<div class="dsadd"><button class="ghost" id="dsmapplace">${d.geo ? "✥ Ajustar ubicación" : "📍 Ubicar en el mapa"}</button>
+  const opts = d.source === "plantas" ? [] : segmentOptions(d, Object.values(rbk));
+  if (d.source === "plantas") h += `<p class="muted small">Ensayo del módulo Plantas (se edita en la app: Plantas).</p>`;
+  else h += `<div class="dsadd">${opts.length ? `<button class="primary" id="dsmapfield">${d.field ? "Cambiar hileras" : "Ubicar por hileras"}</button>` : ""}
+    <button class="ghost" id="dsmapplace">${d.geo || d.field ? "✥ Ajustar a mano" : "📍 Ubicar a mano"}</button>
     <button class="ghost" id="dsmapopen">Abrir plano</button></div>`;
   $("dsmapinfo").innerHTML = h;
   $("dsmapall").onclick = () => { sel = null; paintAll(); fitAll(); info(); };
-  $("dsmapplace").onclick = () => startPlace(e);
-  $("dsmapopen").onclick = () => X.openDesign(d.uid);
+  if ($("dsmapfield")) $("dsmapfield").onclick = () => fieldUi(e);
+  if ($("dsmapplace")) $("dsmapplace").onclick = () => startPlace(e);
+  if ($("dsmapopen")) $("dsmapopen").onclick = () => X.openDesign(d.uid);
 }
 
 function trialRow(x, other = false) {
   const b = document.createElement("button");
   b.className = "maptrial";
   const col = (x.d.treatments[0] || {}).color || "#2E7D5B";
+  const placed = x.d.geo || x.d.field;
   b.innerHTML = `<i style="background:${col}"></i><span><b>${esc(x.d.name)}</b><small>${esc(other ? (x.d.place || "sin predio")
-    : x.d.geo ? "en el mapa" : "sin ubicar")}</small></span>`;
-  b.onclick = () => (other ? startPlace(x) : select(x));
+    : x.d.source === "plantas" ? "ensayo de Plantas · sobre sus hileras" : x.d.field ? "sobre sus hileras reales"
+      : placed ? "en el mapa" : "sin ubicar")}</small></span>`;
+  b.onclick = () => (other || !placed ? locate(x) : select(x));
   return b;
+}
+function locate(x) {
+  if (segmentOptions(x.d, Object.values(rbk)).length) fieldUi(x);
+  else startPlace(x);
+}
+
+// Ubicar por hileras: dónde están en el predio las hileras del diseño y hacia dónde la cabecera.
+function fieldUi(e) {
+  const d = e.d, opts = segmentOptions(d, Object.values(rbk));
+  let pick_ = opts.find((o) => JSON.stringify(o.keys) === JSON.stringify((d.field || {}).keys)) || opts[0];
+  let head = (d.field || {}).head || d.head || "N";
+  const nums = d.rows.map((r) => rowNumber(r.name)).join(", ");
+  const paint = () => {
+    $("dsmapinfo").innerHTML = `<h3>Ubicar «${esc(d.name)}» por hileras</h3>
+      <p class="muted small">Las hileras ${esc(nums)} están en estos lugares del predio. Elija el del ensayo y hacia dónde queda su cabecera.</p>
+      <div class="cochips">${opts.map((o, i) => `<button class="chip${o === pick_ ? " on" : ""}" style="--c:#1F3B2D" data-o="${i}"><span>${esc(o.label)}</span></button>`).join("")}</div>
+      <div class="label" style="margin-top:10px">LA CABECERA QUEDA AL</div>
+      <div class="cochips">${[["N", "Norte"], ["S", "Sur"], ["E", "Este"], ["O", "Oeste"]].map(([k, n]) =>
+        `<button class="chip${k === head ? " on" : ""}" style="--c:#1F3B2D" data-h="${k}"><span>${n}</span></button>`).join("")}</div>
+      <div class="dsadd"><button class="ghost" id="dsfcancel">Cancelar</button><button class="primary" id="dsfok">Ubicar</button></div>`;
+    document.querySelectorAll("#dsmapinfo [data-o]").forEach((b) => (b.onclick = () => { pick_ = opts[+b.dataset.o]; paint(); }));
+    document.querySelectorAll("#dsmapinfo [data-h]").forEach((b) => (b.onclick = () => { head = b.dataset.h; paint(); }));
+    $("dsfcancel").onclick = () => info(d.geo || d.field ? e : null);
+    $("dsfok").onclick = async () => {
+      d.field = { predio: predio.code, keys: [...pick_.keys], head };
+      d.sector = String(pick_.s); d.riego = String(pick_.e);
+      if (!d.head) d.head = head;
+      if (!fps.has(d.uid)) fps.set(d.uid, await footprint(d));
+      try { await X.save(e); $("dsmapmsg").textContent = "Ubicado sobre sus hileras ✓"; } catch (er) { $("dsmapmsg").textContent = er.message; }
+      if (!layers.has(d.uid)) draw(e);
+      select(e);
+    };
+  };
+  paint();
+}
+
+function plantsCard(d, sh) {
+  if (!sh.field_key) return "";
+  const [lo, hi] = fromSouth(d, sh.row, sh.group_a ?? sh.a, sh.group_b ?? sh.b);
+  const x = plantsData(sh.field_key, lo, hi);
+  if (!pstate) return `<div class="plantscard"><div class="label">EN PLANTAS</div><p class="muted small">No se pudieron leer los datos del módulo Plantas.</p></div>`;
+  if (!x) return `<div class="plantscard"><div class="label">EN PLANTAS</div><p class="muted small">Esta parcela no tiene plantas registradas en Plantas.</p></div>`;
+  const names = Object.fromEntries(MEASURES);
+  return `<div class="plantscard"><div class="label">EN PLANTAS</div>
+    <div><b>${x.plants}</b> plantas · ${x.alive} vivas${x.dead ? ` · ${x.dead} muertas` : ""}${x.fails ? ` · ${x.fails} fallas` : ""}</div>
+    ${x.events.length ? x.events.slice(0, 6).map((v) => `<div class="pev">⚠ <b>${esc(v.name || KIND_NAME[v.kind] || v.kind)}</b> · ${v.plants} planta${v.plants !== 1 ? "s" : ""}
+      · último ${esc(v.last.slice(8, 10))}/${esc(v.last.slice(5, 7))}</div>`).join("") : `<div class="muted small">Sin enfermedades, plagas ni daños anotados.</div>`}
+    ${Object.keys(x.avg).length ? `<div class="muted small">Promedio (última medición): ${Object.entries(x.avg).map(([k, v]) => `${names[k]} ${fmt(v)}`).join(" · ")}</div>` : ""}
+  </div>`;
 }
 
 function harvestText(s) {
@@ -273,6 +465,14 @@ async function startPlace(e) {
   if (!fps.has(d.uid)) fps.set(d.uid, await footprint(d));
   const fp = fps.get(d.uid);
   let geo = d.geo ? { ...d.geo } : null;
+  if (!geo && d.field) {                       // parte desde donde está sobre sus hileras
+    const ps = fieldPolys(d, fp);
+    if (ps) {
+      const pts = ps.flatMap((x) => x.poly);
+      const lat = pts.reduce((a, p) => a + p[0], 0) / pts.length, lon = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+      geo = centered(fp, lat, lon, fp.bearing, fp.side);
+    }
+  }
   if (!geo) {
     const c = sectorCenter(predio.plan, where(d)) || [map.getCenter().lat, map.getCenter().lng];
     geo = centered(fp, c[0], c[1], fp.bearing, fp.side);
@@ -319,6 +519,7 @@ function placeUi() {
   $("dsmapcancel").onclick = () => { placing = null; paintAll(); info(p.entry.d.geo ? p.entry : null); };
   $("dsmapsave").onclick = async () => {
     p.entry.d.geo = { ...p.geo, bearing: (p.geo.bearing + 360) % 360 };
+    delete p.entry.d.field;                   // a mano: ya no sigue las hileras reales
     p.entry.d.row_gap = p.rowGap;
     placing = null;
     try { await X.save(p.entry); $("dsmapmsg").textContent = "Ubicación guardada ✓"; } catch (er) { $("dsmapmsg").textContent = er.message; }

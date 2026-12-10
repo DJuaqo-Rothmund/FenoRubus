@@ -3072,10 +3072,58 @@ async function predioMaps() {
   if (!out.length) { const plan = await mapFor("AM"); if (plan) out.push({ code: "AM", name: plan.name, plan }); }
   return out;
 }
+// Módulo Plantas (de la app): sus datos llegan a Drive como paquetes de sincronización
+// («<módulo>/Plantas/Sincronización»); se leen una vez por sesión en un estado propio.
+async function plantasState() {
+  if (S.plantas) return S.plantas;
+  const root = await moduleRoot(MODULE, false);
+  const base = root && await folder("Plantas", root, false);
+  const dir = base && await folder("Sincronización", base, false);
+  const st = C.emptyState();
+  if (dir) {
+    const files = (await list(`'${dir}' in parents and trashed=false`)).filter((f) => f.name.endsWith(".json"))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const got = new Array(files.length);
+    status("Leyendo el módulo Plantas…");
+    await pool(files, 8, async (f, i) => {
+      const key = `plantas/${f.name}`;
+      got[i] = (await cacheGet(key)) || await (await download(f.id)).json();
+      cachePut(key, got[i]);
+    });
+    files.forEach((f, i) => C.applyBundle(st, f.name, got[i]));
+    status("");
+  }
+  S.plantas = { rows: (entity) => C.rows(st, entity) };
+  return S.plantas;
+}
+
+// Hileras reales del predio (maps/<código>_hileras.json) con lo corregido en Plantas.
+async function fieldRowsOf(code, pst) {
+  const r = await fetch(`maps/${code}_hileras.json`).catch(() => null);
+  if (!r || !r.ok) return {};
+  const raw = await r.json();
+  const rows = raw.rows.map((x) => Object.fromEntries(raw.fields.map((f, i) => [f, x[i]])));
+  const edits = new Map((pst ? pst.rows("field_row_edits") : []).filter((e) => String(e.predio || "").toUpperCase() === code.toUpperCase())
+    .map((e) => [e.row_key, e]));
+  const out = {};
+  for (const row of rows) {
+    const e = edits.get(row.key);
+    if (e) {
+      for (const [col, k] of [["n", "n"], ["ns", "ns"], ["sector", "s"], ["equipo", "e"], ["largo", "L"], ["plantas", "pl"], ["variedad", "var"]]) {
+        if (e[col] !== null && e[col] !== undefined) row[k] = e[col];
+      }
+      if (["dup", "no", "unida"].includes(e.estado)) continue;
+    }
+    out[row.key] = row;
+  }
+  return out;
+}
+
 async function openTrialMap() {
   const hctx = { api, list, folder, download, upload, updateFile, status, moduleRoot };
   HV.all(hctx).catch(() => []);                         // la cosecha de cada ensayo (si hay)
   const ctx = { entries: DS.entries, save: DS.saveEntry, predios: predioMaps, harvestCached: HV.cached,
+    plantas: plantasState, fieldRows: fieldRowsOf,
     openDesign: (uid) => { $("dsmapview").hidden = true; DS.openUid(dsCtx(), uid); },
     back: () => DS.showHome() };
   TM.init(ctx);

@@ -860,3 +860,5 @@ main#cosecha { max-width: 1300px; }
 .plotcard .pc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 10px 12px; }
 .plotcard .pc-grid small { display: block; color: var(--muted); font-size: 11px; } .plotcard .pc-grid b { color: #1F3B2D; }
 .plotcard .pc-sub { padding: 8px 12px 10px; font-size: 13px; background: #FBF8F1; color: #41534A; }
+.plantscard { margin: 10px 0; padding: 8px 12px 10px; border-radius: 14px; background: #F2F7EF; border: 1px solid #D6E6CF; font-size: 13px; }
+.plantscard .pev { padding: 2px 0; color: #5B2C6F; }

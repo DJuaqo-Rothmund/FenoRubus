@@ -179,6 +179,31 @@ def plants_data(pdb, field_key: str, lo: float, hi: float) -> dict | None:
     return out
 
 
+def design_from_trial(t: dict, meta: list[dict], uid: str = "") -> dict:
+    """Diseño de un ensayo de Plantas: t = {name, code, predio, spacing, rows: [{label, holes:
+    [[hoyo, pos, kind, variedad, bloque, num]…]}]} y meta = [{field_key, field_n}] por hilera."""
+    sp = float(t.get("spacing") or .7)
+    d = T.from_plant_trial(t)
+    for row, r, m in zip(d["rows"], t["rows"], meta):
+        row["name"] = f"Hilera {m['field_n']}" if m.get("field_n") else r["label"]
+        # el diseño parte en el primer hoyo: se adelanta lo que hay antes (desde el extremo sur)
+        first = min((h[1] for h in r["holes"]), default=0) - sp / 2
+        if first > .05:
+            row["items"].insert(0, {"t": "gap", "kind": "libre", "holes": max(1, round(first / sp))})
+    d["uid"] = uid or f"plantas-{t.get('code', '')}"
+    d["field"] = {"predio": t.get("predio", ""), "keys": [m["field_key"] for m in meta], "head": "S"}
+    d["source"] = "plantas"
+    return T.normalize(d)
+
+
+def design_json(trial_json: str) -> str:
+    """Para la web (Pyodide): {trial, meta, uid} → el diseño y sus tramos en metros."""
+    import json
+    x = json.loads(trial_json)
+    d = design_from_trial(x["trial"], x["meta"], x.get("uid", ""))
+    return json.dumps({"design": d, "footprint": json.loads(T.footprint_json(json.dumps(d)))}, ensure_ascii=False)
+
+
 def plant_trial_design(pdb, trial: dict, field_rows_by_key: dict) -> dict | None:
     """Un ensayo de Plantas como diseño (para dibujarlo en el mapa sobre sus hileras reales)."""
     rows = pdb.rows_of(trial["id"])
@@ -187,15 +212,6 @@ def plant_trial_design(pdb, trial: dict, field_rows_by_key: dict) -> dict | None
     t = {"name": trial["name"], "code": trial["code"], "predio": trial.get("predio", ""), "spacing": trial.get("spacing") or .7,
          "rows": [{"label": r["label"], "holes": [[p["hoyo"], p["pos"], p["kind"], p["variety"], p["bloque"], p["num"]]
                                                    for p in pdb.plants_of(r["id"])]} for r in rows]}
-    d = T.from_plant_trial(t)
-    for row, r in zip(d["rows"], rows):
-        row["name"] = f"Hilera {r['field_n']}" if r.get("field_n") else r["label"]
-        # el diseño parte en el primer hoyo: se adelanta lo que hay antes (desde el extremo sur)
-        first = min((p["pos"] for p in pdb.plants_of(r["id"])), default=0) - t["spacing"] / 2
-        if first > .05:
-            row["items"].insert(0, {"t": "gap", "kind": "libre", "holes": max(1, round(first / t["spacing"]))})
-    d["uid"] = f"plantas-{trial['code']}"
-    d["field"] = {"predio": trial.get("predio", ""), "keys": [r["field_key"] for r in rows], "head": "S"}
-    d["source"] = "plantas"
+    d = design_from_trial(t, [{"field_key": r["field_key"], "field_n": r.get("field_n")} for r in rows])
     d["plant_trial"] = trial["id"]
     return d
