@@ -78,6 +78,29 @@ jobs:
         run: |
           mkdir -p ~/.gradle
           echo "org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" >> ~/.gradle/gradle.properties
+      - name: Espejo de Maven Central (evita el error 429 «Too Many Requests»)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/maven-mirror.gradle <<'GRADLE'
+          def MIRROR = "https://maven-central.storage-download.googleapis.com/maven2/"
+          def swap = { RepositoryHandler repos ->
+              repos.withType(MavenArtifactRepository).configureEach { r ->
+                  def u = r.url.toString()
+                  if (u.contains("repo.maven.apache.org") || u.contains("repo1.maven.org")) {
+                      r.url = MIRROR
+                  }
+              }
+          }
+          settingsEvaluated { s ->
+              swap(s.pluginManagement.repositories)
+              try { swap(s.dependencyResolutionManagement.repositories) } catch (ignored) { }
+          }
+          allprojects {
+              swap(buildscript.repositories)
+              swap(repositories)
+          }
+          GRADLE
+          cat ~/.gradle/init.d/maven-mirror.gradle
       - name: Número de versión y canal
         run: |
           source ${{ matrix.variant }}
