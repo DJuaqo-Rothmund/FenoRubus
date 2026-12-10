@@ -68,3 +68,25 @@ def test_plant_trial_and_parcel_data(tmp_path):
     info = F.plants_data(pdb, row["field_key"], lo, hi)
     assert info["plants"] >= 2 and info["events"][0]["name"] == "Botrytis" and info["events"][0]["n"] == 2
     assert info["avg"]["canas"] == 12.0
+
+
+def test_design_longer_than_real_row_is_fitted():
+    """Diseño más largo que la hilera real (172,7 m sobre una de ~163 m): se ajusta al largo
+    real; el último tramo termina en el pie de la hilera, no más allá."""
+    rows = P.load_field("AM")["rows"]
+    by_key = {r["key"]: r for r in rows}
+    d = _canas()
+    opt = next(o for o in F.segment_options(d, rows) if (o["s"], o["ns"]) == (8, "N"))
+    F.link(d, opt, "AM", "N")
+    ls = F.lines(d, by_key)
+    k = F.row_scales(d, ls)
+    assert all(x < 1 for x in k)
+    sh = F.shapes(d, by_key)
+    last = max((s for s in sh if s["row"] == 0), key=lambda s: s["u1"])
+    r = by_key[opt["keys"][0]]
+    south = min((r["x0"], r["y0"]), (r["x1"], r["y1"]), key=lambda p: p[1])
+    end = ((last["pts"][1][0] + last["pts"][2][0]) / 2, (last["pts"][1][1] + last["pts"][2][1]) / 2)
+    assert math.dist(end, south) < .05
+    # y los datos de Plantas se buscan en el mismo lugar ajustado
+    lo, hi = F.from_south(d, by_key, 0, 0, last["u1"])
+    assert lo < .05

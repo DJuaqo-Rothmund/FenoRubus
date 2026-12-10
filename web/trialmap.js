@@ -72,17 +72,25 @@ function halfWidth(ls) {
   const g = gaps.filter((x) => x > .5 && x < 20).sort((a, b) => a - b);
   return (g.length ? g[Math.floor(g.length / 2)] : 3) * .62 / 2;
 }
+// = field_link.row_scales: si el diseño es más largo que la hilera real, se ajusta a ella
+function rowScales(ls, fp) {
+  const len = {};
+  for (const sh of fp?.shapes || []) len[sh.row] = Math.max(len[sh.row] || 0, sh.u1);
+  return ls.map((l, i) => (len[i] > 0 ? Math.min(1, l[4] / len[i]) : 1));
+}
 function fieldPolys(d, fp) {
   const ls = fieldLines(d);
   if (!ls) return null;
-  const w = halfWidth(ls);
+  const w = halfWidth(ls), ks = rowScales(ls, fp);
   return fp.shapes.map((sh) => {
-    const [cx, cy, ux, uy] = ls[sh.row], px = uy, py = -ux;
-    const p = (u, k) => ll(predio.plan, cx + ux * u + px * w * k, cy + uy * u + py * w * k);
+    const [cx, cy, ux, uy] = ls[sh.row], px = uy, py = -ux, f = ks[sh.row];
+    const p = (u, k) => ll(predio.plan, cx + ux * u * f + px * w * k, cy + uy * u * f + py * w * k);
     return { sh: { ...sh, field_key: d.field.keys[sh.row] }, poly: [p(sh.u0, -1), p(sh.u1, -1), p(sh.u1, 1), p(sh.u0, 1)] };
   });
 }
 function fromSouth(d, rowI, a, b) {
+  const ls = fieldLines(d);
+  if (ls) { const f = rowScales(ls, fps.get(d.uid))[rowI]; a *= f; b *= f; }
   const r = rbk[d.field.keys[rowI]];
   const [[cx, cy], [px, py]] = ends(r, d.field.head);
   const south = r.y0 <= r.y1 ? [r.x0, r.y0] : [r.x1, r.y1];

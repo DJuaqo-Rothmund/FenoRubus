@@ -96,6 +96,19 @@ def half_width(ls: list[tuple]) -> float:
     return gap * T.BED / 2
 
 
+def row_scales(d: dict, ls: list[tuple]) -> list[float]:
+    """Por hilera: cuánto se achica el diseño para caber en la hilera real. Si el diseño es más
+    largo (p. ej. la distancia entre hoyos anotada es mayor que la real), se ajusta al largo
+    real conservando las proporciones; si es más corto, queda igual (puede ocupar solo una parte)."""
+    d = T.normalize(d)
+    out = []
+    for row, (*_x, L) in zip(d["rows"], ls):
+        pos = T.positions(row, d["spacing"])
+        ld = pos[-1][1] if pos else 0.0
+        out.append(min(1.0, L / ld) if ld > 0 else 1.0)
+    return out
+
+
 def shapes(d: dict, rows_by_key: dict) -> list[dict]:
     """Los tramos de T.footprint sobre las hileras reales: cada uno con «pts» (4 esquinas en
     metros del plano del predio)."""
@@ -103,11 +116,13 @@ def shapes(d: dict, rows_by_key: dict) -> list[dict]:
     if not ls:
         return []
     w = half_width(ls)
+    ks = row_scales(d, ls)
     out = []
     for sh in T.footprint(d):
         cx, cy, ux, uy, _L = ls[sh["row"]]
+        k = ks[sh["row"]]
         px, py = uy, -ux                                            # perpendicular
-        p = lambda u, s: (cx + ux * u + px * w * s, cy + uy * u + py * w * s)   # noqa: E731
+        p = lambda u, s: (cx + ux * u * k + px * w * s, cy + uy * u * k + py * w * s)   # noqa: E731
         sh = dict(sh, pts=[p(sh["u0"], -1), p(sh["u1"], -1), p(sh["u1"], 1), p(sh["u0"], 1)],
                   field_key=d["field"]["keys"][sh["row"]])
         out.append(sh)
@@ -117,6 +132,10 @@ def shapes(d: dict, rows_by_key: dict) -> list[dict]:
 def from_south(d: dict, rows_by_key: dict, row_i: int, a: float, b: float) -> tuple[float, float]:
     """Metros desde la cabecera del diseño → metros desde el extremo sur de la hilera real
     (como mide Plantas)."""
+    ls = lines(d, rows_by_key)
+    if ls:
+        k = row_scales(d, ls)[row_i]
+        a, b = a * k, b * k
     r = rows_by_key[d["field"]["keys"][row_i]]
     (cx, cy), (px, py) = _ends(r, d["field"].get("head") or "N")
     south = (r["x0"], r["y0"]) if r["y0"] <= r["y1"] else (r["x1"], r["y1"])
