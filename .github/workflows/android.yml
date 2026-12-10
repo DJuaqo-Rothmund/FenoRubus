@@ -118,8 +118,17 @@ jobs:
             rm -f "$D/$F"
           done
           ls -la "$D"
+      # Maven Central a veces responde «429 Too Many Requests» al bajar las piezas de Gradle
+      # (cuando hay varias compilaciones a la vez): se reintenta hasta 3 veces, esperando entre
+      # medio. Lo ya compilado se reutiliza, así que el reintento es corto.
       - name: Compilar APK (debug)
-        run: yes | buildozer -v android debug
+        run: |
+          for i in 1 2 3; do
+            if yes | buildozer -v android debug; then exit 0; fi
+            echo "La compilación falló (intento $i); se reintenta en $((i * 90)) s"
+            sleep $((i * 90))
+          done
+          exit 1
       # Firma explícita con la clave del repositorio y verificación: garantiza que
       # cada APK se pueda instalar como ACTUALIZACIÓN (misma firma) y que Google
       # Drive reconozca la app (SHA-1 registrado). Si no coincide, falla la compilación.
