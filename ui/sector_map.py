@@ -161,6 +161,7 @@ class SectorMap(StencilView):
     fill_text = DictProperty()          # {id: "1,9 t/ha"}: se agrega al rótulo al acercar
     fill_k = NumericProperty(1.0)       # opacidad del relleno de los sectores (hileras encima: menos)
     flags = DictProperty()              # {id: ["Bloqueadores solares" | ("Cosecha: … · mañana", "#color"), …]}
+    clean = BooleanProperty(False)      # solo el fondo (satélite): sin sectores, rótulos ni banderitas
 
     MAX_ZOOM = 14.0
 
@@ -209,7 +210,7 @@ class SectorMap(StencilView):
                   status=self._redraw, rotate=self._redraw,
                   satellite=self._redraw, fill=self._redraw, marks=self._redraw,
                   fill_text=self._redraw, focused=self._redraw, fill_k=self._redraw,
-                  flags=self._redraw)
+                  flags=self._redraw, clean=self._redraw)
 
     # ----------------------------------------------------------- coordenadas
     def _dims(self):
@@ -328,6 +329,39 @@ class SectorMap(StencilView):
 
         self._focus_ev = Clock.schedule_interval(step, 1 / 60)
 
+    def focus_box(self, x0, y0, x1, y1, fill=.8, animate=True):
+        """Acerca el plano a un rectángulo en metros del plano (p. ej. un ensayo)."""
+        if not self.width or not self.height:
+            Clock.schedule_once(lambda *_: self.focus_box(x0, y0, x1, y1, fill, animate), 0)
+            return
+        old_zoom, old_pan = self.zoom, list(self._pan)
+        self.zoom, self._pan = 1.0, [0.0, 0.0]
+        (ax, ay), (bx, by) = self._local(x0, y0), self._local(x1, y1)
+        bw, bh = abs(bx - ax) or 1, abs(by - ay) or 1
+        tz = max(1.0, min(self._max_zoom(), fill * min(self.width / bw, self.height / bh)))
+        self.zoom = tz
+        (ax, ay), (bx, by) = self._local(x0, y0), self._local(x1, y1)
+        tp = [self.width / 2 - (ax + bx) / 2, self.height / 2 - (ay + by) / 2]
+        self.zoom, self._pan = old_zoom, old_pan
+        ev = getattr(self, "_focus_ev", None)
+        if ev is not None:
+            ev.cancel()
+        if not animate:
+            self.zoom, self._pan = tz, tp
+            self._redraw()
+            return
+        start = (self.zoom, list(self._pan))
+        state = {"t": 0.0}
+
+        def step(dt):
+            state["t"] = min(1.0, state["t"] + dt / .35)
+            k = 1 - (1 - state["t"]) ** 3
+            self._pan = [start[1][i] + (tp[i] - start[1][i]) * k for i in (0, 1)]
+            self.zoom = start[0] + (tz - start[0]) * k
+            self._fast()
+            return state["t"] < 1.0
+        self._focus_ev = Clock.schedule_interval(step, 1 / 60)
+
     # ------------------------------------------------------- fondo satelital
     def _satellite(self):
         """Teselas satelitales bajo el plano: cada una se ubica por sus esquinas (lon/lat →
@@ -419,7 +453,7 @@ class SectorMap(StencilView):
                 Color(0.16, 0.2, 0.16, 1)                     # mientras bajan las teselas
                 Rectangle(pos=(0, 0), size=self.size)
                 self._satellite()
-            for sid, ring, meshes, _a in self._parts:
+            for sid, ring, meshes, _a in ([] if self.clean else self._parts):
                 rgba = colors[sid][0]
                 faded = (sid not in self.fill) if self.fill else not (self.status.get(sid) or {}).get("data")
                 other = bool(self.fill and self.focused and "-" not in self.focused
@@ -435,7 +469,7 @@ class SectorMap(StencilView):
             # dentro y se saldría del recorte del plano.
             Color(1, 1, 1, 1)
             outlines = {}
-            for sid, ring, _m, _a in self._parts:
+            for sid, ring, _m, _a in ([] if self.clean else self._parts):
                 pts = self._xform(list(ring), 2)
                 outlines.setdefault(sid, []).append(pts)
                 if self.fill:        # rendimiento en el relleno; el equipo, en el borde
@@ -449,7 +483,7 @@ class SectorMap(StencilView):
             self._overlay(ts)           # hileras del módulo Plantas (ui/plant_maps.py), bajo los rótulos
             # Rótulos «equipo-sector» donde caben; un punto si tiene mediciones.
             s = self._base() * self.zoom
-            for sid, (lx, ly) in self._labels.items():
+            for sid, (lx, ly) in ([] if self.clean else self._labels.items()):
                 x, y = ts(lx, ly)
                 if self.fill:
                     # Mapa de rendimiento: «2-7» (y sus t/ha) solo donde cabe a lo ancho y
@@ -482,7 +516,7 @@ class SectorMap(StencilView):
                     Color(1, 1, 1, 1)
                     Ellipse(pos=(ex, ey), size=(r * 2, r * 2))
             # Ensayos diseñados (módulo Diseño de ensayos): una banderita blanca con su nombre.
-            for sid, names in self.flags.items():
+            for sid, names in ([] if self.clean else self.flags.items()):
                 if sid not in self._labels or not names:
                     continue
                 x, y = ts(*self._labels[sid])

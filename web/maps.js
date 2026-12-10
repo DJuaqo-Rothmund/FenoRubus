@@ -147,3 +147,14 @@ export async function sectorMap(el, plan, { color, hasData, selected, eq, onSele
   setTimeout(() => { st.map.invalidateSize(); st.showLabels(); }, 50);
   return st.map;
 }
+
+// Mapa satelital limpio (para el Mapa de ensayos): Leaflet listo y el mapa base. El llamador
+// dibuja encima lo suyo.
+export async function satMap(el, center, zoom = 17) {
+  const L = await load();
+  if (el._map) { el._map.remove(); el._map = null; }
+  const map = baseMap(L, el, center || DEFAULT_CENTER, zoom);
+  el._map = map;
+  setTimeout(() => map.invalidateSize(), 50);
+  return { L, map };
+}

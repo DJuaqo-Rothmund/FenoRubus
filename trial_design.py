@@ -89,6 +89,11 @@ def normalize(d: dict) -> dict:
     d["per_polin"] = max(1, int(d.get("per_polin") or PER_POLIN))
     d["head"] = d.get("head") if d.get("head") in HEADS else ""         # hacia dónde está la cabecera
     d["flip"] = bool(d.get("flip"))                                      # verlo entrando por el pie
+    d["row_gap"] = float(d.get("row_gap") or ROW_GAP)                    # metros entre hileras (en el mapa)
+    g = d.get("geo")
+    d["geo"] = ({"lat": float(g["lat"]), "lon": float(g["lon"]), "bearing": float(g.get("bearing", 0)) % 360,
+                 "side": -1 if g.get("side", 1) in (-1, "-1") else 1}
+                if isinstance(g, dict) and g.get("lat") is not None and g.get("lon") is not None else None)
     trs = []
     for i, t in enumerate(d.get("treatments") or []):
         t = dict(t)
@@ -328,6 +333,132 @@ def designs_by_sector(designs: list, plan: dict, names=()) -> dict:
         if s:
             out.setdefault(s["id"], []).append(d)
     return out
+
+
+# ------------------------------------------------------------------ en el mapa real
+# El diseño sobre la imagen satelital. Marco propio en metros: u = a lo largo de la hilera desde
+# su cabecera; v = de una hilera a la siguiente (row_gap), en el orden de la lista. «geo» dice
+# dónde cae: lat/lon de la cabecera de la primera hilera, «bearing» = rumbo de la hilera de la
+# cabecera al pie (grados desde el norte, horario) y «side» = hacia dónde siguen las demás
+# (+1 a la derecha mirando hacia el pie, -1 a la izquierda).
+ROW_GAP = 3.0
+BED = .62                     # ancho dibujado de la hilera (fracción de row_gap)
+M_LAT = 111320.0
+
+
+def footprint(d: dict) -> list[dict]:
+    """Los tramos de cada hilera como rectángulos (u0..u1, v0..v1) con sus datos."""
+    d = normalize(d)
+    sp, gap = d["spacing"], d["row_gap"]
+    half = gap * BED / 2
+    out = []
+    for i, row in enumerate(d["rows"]):
+        pos = positions(row, sp)
+        grp = {}
+        for g in groups(row):
+            for k in g["parts"]:
+                grp[k] = g
+        for k, (it, (a, b)) in enumerate(zip(row["items"], pos)):
+            if b - a <= 0:
+                continue
+            kind = it["t"] if it["t"] != "gap" else it["kind"]
+            sh = {"row": i, "row_name": row["name"], "item": k, "kind": kind, "a": round(a, 2), "b": round(b, 2),
+                  "u0": a, "u1": b, "v0": i * gap - half, "v1": i * gap + half}
+            if it["t"] == "plot":
+                g = grp.get(k) or {"parts": [k]}
+                sh.update(code=it["code"], rep=it["rep"], plants=it["plants"], holes=it["holes"],
+                          group_plants=sum(row["items"][j]["plants"] for j in g["parts"]),
+                          group_a=round(pos[g["parts"][0]][0], 2), group_b=round(pos[g["parts"][-1]][1], 2))
+            elif it.get("holes"):
+                sh["holes"] = it["holes"]
+            out.append(sh)
+    return out
+
+
+def default_bearing(d: dict) -> float:
+    """Rumbo de las hileras (cabecera → pie) según dónde está la cabecera."""
+    return {"N": 180.0, "S": 0.0, "E": 270.0, "O": 90.0}.get(d.get("head") or "", 180.0)
+
+
+def default_side(d: dict, bearing: float) -> int:
+    """Hacia dónde siguen las hileras: de oeste a este (o de sur a norte si corren de E a O)."""
+    import math
+    t = math.radians(bearing)
+    east, north = math.cos(t), -math.sin(t)         # «a la derecha» mirando hacia el pie
+    return 1 if (east if abs(east) >= abs(north) else north) >= 0 else -1
+
+
+def offset(geo: dict, u: float, v: float) -> tuple[float, float]:
+    """(este, norte) en metros desde la cabecera de la primera hilera."""
+    import math
+    t = math.radians(geo["bearing"])
+    s, c_ = math.sin(t), math.cos(t)
+    side = geo.get("side", 1)
+    return u * s + v * side * c_, u * c_ - v * side * s
+
+
+def to_latlon(geo: dict, u: float, v: float) -> tuple[float, float]:
+    import math
+    e, n = offset(geo, u, v)
+    return geo["lat"] + n / M_LAT, geo["lon"] + e / (M_LAT * math.cos(math.radians(geo["lat"])))
+
+
+def extent(d: dict) -> tuple[float, float, float, float]:
+    fp = footprint(d)
+    if not fp:
+        return 0, 0, 10, 10
+    return min(s["u0"] for s in fp), min(s["v0"] for s in fp), max(s["u1"] for s in fp), max(s["v1"] for s in fp)
+
+
+def default_geo(d: dict, lat: float, lon: float) -> dict:
+    """Ubicación inicial: el ensayo centrado en (lat, lon), con el rumbo de su cabecera."""
+    import math
+    d = normalize(d)
+    b = default_bearing(d)
+    geo = {"lat": lat, "lon": lon, "bearing": b, "side": default_side(d, b)}
+    u0, v0, u1, v1 = extent(d)
+    e, n = offset(geo, (u0 + u1) / 2, (v0 + v1) / 2)
+    geo["lat"] -= n / M_LAT
+    geo["lon"] -= e / (M_LAT * math.cos(math.radians(lat)))
+    return geo
+
+
+def footprint_geo(d: dict, geo: dict | None = None) -> list[dict]:
+    """Los rectángulos en lat/lon (esquinas: cabecera-izq, pie-izq, pie-der, cabecera-der)."""
+    d = normalize(d)
+    geo = geo or d["geo"]
+    out = []
+    for sh in footprint(d):
+        sh = dict(sh)
+        sh["poly"] = [to_latlon(geo, u, v) for u, v in ((sh["u0"], sh["v0"]), (sh["u1"], sh["v0"]),
+                                                        (sh["u1"], sh["v1"]), (sh["u0"], sh["v1"]))]
+        out.append(sh)
+    return out
+
+
+def footprint_json(design_json: str) -> str:
+    """Para la web (Pyodide): los rectángulos en metros (la web los ubica y los mueve en vivo)."""
+    d = normalize(json.loads(design_json))
+    return json.dumps({"shapes": footprint(d), "bearing": default_bearing(d),
+                       "side": default_side(d, default_bearing(d)), "geo": d["geo"], "row_gap": d["row_gap"],
+                       "extent": extent(d)}, ensure_ascii=False)
+
+
+def plot_info(d: dict, sh: dict) -> dict:
+    """Lo que se muestra al tocar una parcela: la parcela y su tratamiento en todo el ensayo."""
+    d = normalize(d)
+    tr = treatment(d, sh.get("code", "")) or {}
+    rep = d["reps"][min(sh.get("rep", 0), len(d["reps"]) - 1)] if d["reps"] else {"name": ""}
+    tot = totals(d).get(sh.get("code"), {"plants": 0, "reps": {}})
+    n_plots = sum(1 for r in d["rows"] for g in groups(r) if g["code"] == sh.get("code"))
+    rows_with = sorted({r["name"] for r in d["rows"] for it in r["items"] if it["t"] == "plot" and it["code"] == sh.get("code")},
+                       key=lambda n: [int(x) if x.isdigit() else x for x in n.split()])
+    return {"code": sh.get("code", ""), "name": tr.get("name", ""), "color": tr.get("color", "#888888"),
+            "rep": rep.get("name", ""), "row": sh["row_name"], "plants": sh.get("group_plants", sh.get("plants", 0)),
+            "from": sh.get("group_a", sh["a"]), "to": sh.get("group_b", sh["b"]),
+            "polines": polines(sh.get("holes", 0), d) if d["unit"] == "polines" else "",
+            "total_plants": tot["plants"], "total_plots": n_plots, "reps": len(tot["reps"]), "rows": rows_with,
+            "term": term(d).lower()}
 
 
 def location(d: dict) -> str:

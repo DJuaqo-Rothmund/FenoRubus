@@ -101,7 +101,8 @@ class RowStrip(ButtonBehavior, Widget):
 class DesignsHome(PlScreen):
     def on_pre_enter(self, *_):
         self.title = "Diseño de ensayos"
-        self.actions = [["cloud-sync-outline", lambda x: self.sync(), "Sincronizar con Drive"]]
+        self.actions = [["map-outline", lambda x: open_trial_map(), "Mapa de ensayos"],
+                        ["cloud-sync-outline", lambda x: self.sync(), "Sincronizar con Drive"]]
         self.refresh()
         # al entrar se trae lo hecho en la web (u otro teléfono) sin tener que tocar sincronizar
         sync_now(lambda *_: self.manager and self.manager.current == self.name and self.refresh())
@@ -131,7 +132,7 @@ class DesignsHome(PlScreen):
                            False, theme.MUTED))
         head.add_widget(txt)
         body.add_widget(head)
-        body.add_widget(buttons([("+  Nuevo ensayo", self.new, "d")], height=52))
+        body.add_widget(buttons([("+  Nuevo ensayo", self.new, "d"), ("Mapa de ensayos", open_trial_map, "g")], height=52))
         try:                                           # diseños incluidos (Nuevas variedades 2…)
             from platform_utils import resource_path
             store().add_bundled(resource_path("assets", "disenos"))
@@ -1056,6 +1057,11 @@ def open_viewer(d: dict):
 
 
 # ============================================================================ abrir
+def open_trial_map():
+    from ui.trial_map_ui import open_map
+    open_map()
+
+
 def open_home():
     _screen(DesignsHome, "disenos")
     app().go("disenos")

@@ -85,9 +85,16 @@
         <div class="grow"><h2>Diseño de ensayos</h2>
           <div class="muted small">Hileras, tratamientos y repeticiones: arme cada hilera tramo a tramo y el plano
             «Mapeo en metros» sale solo. Son los mismos diseños de la app (AeonCrop › Diseño de ensayos).</div></div>
+        <button id="dsmapbtn" class="ghost">🗺 Mapa de ensayos</button>
         <button id="dsnew" class="primary">＋ Nuevo ensayo</button>
       </section>
       <section id="dslist" class="dsgrid"></section>
+    </div>
+    <div id="dsmapview" hidden>
+      <div class="dsbar"><button id="dsmapback" class="ghost">‹ Diseños</button>
+        <select id="dsmappredio"></select><span id="dsmapmsg" class="muted small"></span><span class="spacer"></span>
+        <button id="dsmapfit" class="ghost">Ver todos los ensayos</button></div>
+      <div class="dsmapcols"><div id="dsmap" class="dsmap"></div><aside id="dsmapinfo" class="card"></aside></div>
     </div>
     <div id="dsedit" hidden>
       <div class="dsbar"><button id="dsback" class="ghost">‹ Diseños</button><span class="spacer"></span>

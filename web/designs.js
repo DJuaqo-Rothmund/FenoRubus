@@ -109,7 +109,10 @@ export async function all(ctx) {
   await loadedOnce;
   return designs.map((e) => e.d);
 }
-export const cached = () => designs.map((e) => e.d);   // los que hay ahora (con los recién creados)
+export const cached = () => designs.map((e) => e.d);
+export const entries = () => designs;                     // para el Mapa de ensayos
+export const saveEntry = (e) => save(e, true);
+export function showHome() { cur = null; renderList(); }   // los que hay ahora (con los recién creados)
 export function where(d) {
   const n = (s) => { const m = String(s ?? "").match(/\d+/); return m ? parseInt(m[0], 10) : null; };
   return { place: String(d.place || "").trim(), equipo: n(d.riego), sector: n(d.sector) };
@@ -133,6 +136,7 @@ export async function open(ctx) {
 
 function renderList() {
   $("dsedit").hidden = true;
+  if ($("dsmapview")) $("dsmapview").hidden = true;
   if ($("dslegend")) $("dslegend").hidden = true;
   $("dshome").hidden = false;
   const box = $("dslist");
@@ -194,6 +198,7 @@ function edit(e) {
   cur = e.d; rowI = 0;
   $("dshome").hidden = true;
   $("dsedit").hidden = false;
+  if ($("dsmapview")) $("dsmapview").hidden = true;
   $("dsplan").innerHTML = "";
   applyView();
   renderEditor();
@@ -570,6 +575,7 @@ async function removeDesign() {
 
 export function init() {
   $("dsnew").onclick = newDesign;
+  $("dsmapbtn").onclick = () => X?.openMap?.();
   $("dsback").onclick = () => { cur = null; renderList(); };
   $("dsname").onchange = (e) => { cur.name = e.target.value.trim() || cur.name; changed(); };
   $("dsplace").onchange = (e) => { cur.place = e.target.value.trim(); changed(); };

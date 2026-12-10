@@ -13,6 +13,7 @@ import { photoHeat, pickPoint, sectorMap } from "./maps.js";
 import * as SC from "./scout.js";
 import * as DS from "./designs.js";
 import * as HV from "./cosecha.js";
+import * as TM from "./trialmap.js";
 import * as YD from "./yield.js";
 import * as SH from "./sheet.js";
 import * as VO from "./voice.js";
@@ -3046,14 +3047,39 @@ async function openDesign(uid) {
   ["sync", "ws", "profiles"].forEach((id) => ($(id).hidden = true));
   $("cropbtn").textContent = "Diseño de ensayos ▾";
   $("cropbtn").hidden = false;
-  await DS.openUid({ api, list, folder, download, upload, updateFile, status }, uid);
+  await DS.openUid(dsCtx(), uid);
 }
+
+const dsCtx = () => ({ api, list, folder, download, upload, updateFile, status, openMap: openTrialMap });
 
 async function openDesigns() {
   ["sync", "ws", "profiles"].forEach((id) => ($(id).hidden = true));
   $("cropbtn").textContent = "Diseño de ensayos ▾";
   $("cropbtn").hidden = false;
-  await DS.open({ api, list, folder, download, upload, updateFile, status });
+  await DS.open(dsCtx());
+}
+
+// Mapa de ensayos: el satélite del predio con los diseños en su lugar real (web/trialmap.js).
+async function predioMaps() {
+  if (!S.workspaces.length) {
+    try { const c = JSON.parse(store.get(K("ac_wslist")) || "[]"); if (c.length) S.workspaces = c; } catch { /* sin lista */ }
+  }
+  const out = [];
+  for (const w of S.workspaces.filter((x) => x.profile === "predio")) {
+    const plan = await mapFor(w.code);
+    if (plan) out.push({ code: w.code, name: w.name || plan.name, plan });
+  }
+  if (!out.length) { const plan = await mapFor("AM"); if (plan) out.push({ code: "AM", name: plan.name, plan }); }
+  return out;
+}
+async function openTrialMap() {
+  const hctx = { api, list, folder, download, upload, updateFile, status, moduleRoot };
+  HV.all(hctx).catch(() => []);                         // la cosecha de cada ensayo (si hay)
+  const ctx = { entries: DS.entries, save: DS.saveEntry, predios: predioMaps, harvestCached: HV.cached,
+    openDesign: (uid) => { $("dsmapview").hidden = true; DS.openUid(dsCtx(), uid); },
+    back: () => DS.showHome() };
+  TM.init(ctx);
+  await TM.open(ctx);
 }
 
 function resetCropState() {

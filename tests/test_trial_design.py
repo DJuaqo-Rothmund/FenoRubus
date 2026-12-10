@@ -247,3 +247,36 @@ def test_now_is_utc_like_the_web():
     t = dt.datetime.fromisoformat(T.now())
     utc = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
     assert abs((t - utc).total_seconds()) < 60
+
+
+def test_footprint_on_real_map():
+    """El diseño sobre el satélite: centrado donde se pide, hileras de oeste a este (cabecera al
+    norte) y los largos en metros iguales a los del plano."""
+    import json
+    import math
+    d = json.load(open("assets/disenos/CANAS.json", encoding="utf-8"))
+    d["head"] = "N"
+    fp = T.footprint(d)
+    assert {s["kind"] for s in fp} >= {"plot", "borde", "drain"}
+    plot = next(s for s in fp if s["kind"] == "plot")
+    assert plot["code"] in ("T1", "T2", "T3") and plot["plants"] > 0
+    geo = T.default_geo(d, -37.5, -72.3)
+    assert geo["bearing"] == 180.0                                  # de la cabecera (norte) al sur
+    u0, v0, u1, v1 = T.extent(d)
+    lat, lon = T.to_latlon(geo, (u0 + u1) / 2, (v0 + v1) / 2)
+    assert abs(lat + 37.5) < 1e-7 and abs(lon + 72.3) < 1e-7      # centrado
+    # Hilera 2 queda al este de la 1 (las hileras se numeran de oeste a este)
+    _, lon1 = T.to_latlon(geo, 0, 0)
+    _, lon2 = T.to_latlon(geo, 0, d.get("row_gap", T.ROW_GAP))
+    assert lon2 > lon1
+    # largo de la hilera en el mapa = largo del plano
+    la, lo = T.to_latlon(geo, 0, 0)
+    lb, lo2 = T.to_latlon(geo, u1, 0)
+    dist = math.hypot((lb - la) * T.M_LAT, (lo2 - lo) * T.M_LAT * math.cos(math.radians(la)))
+    assert abs(dist - u1) < .01
+    shapes = T.footprint_geo(dict(d, geo=geo))
+    assert len(shapes) == len(fp) and len(shapes[0]["poly"]) == 4
+    info = T.plot_info(d, plot)
+    assert info["total_plants"] == 146 and info["total_plots"] == 11 and info["reps"] == 11
+    out = json.loads(T.footprint_json(json.dumps(d)))
+    assert out["bearing"] == 180.0 and out["side"] == -1 and out["geo"] is None
