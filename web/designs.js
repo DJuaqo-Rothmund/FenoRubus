@@ -138,7 +138,7 @@ export async function openUid(ctx, uid) {
 // ------------------------------------------------------------------ páginas
 export async function open(ctx) {
   X = ctx;
-  for (const id of ["crops", "app", "scout", "cosecha"]) if ($(id)) $(id).hidden = true;
+  for (const id of ["crops", "app", "scout", "cosecha", "rowfix"]) if ($(id)) $(id).hidden = true;
   $("designs").hidden = false;
   cur = null;
   renderList();

@@ -895,3 +895,13 @@ main#cosecha { max-width: 1300px; }
 .cooffbox button { padding: 4px 10px; }
 .copassmenu { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; padding: 6px 8px;
   background: #F6F3EC; border-radius: 10px; margin: -2px 0 4px; }
+.rfgrid { display: grid; grid-template-columns: 1fr 340px; gap: 12px; }
+@media (max-width: 860px) { .rfgrid { grid-template-columns: 1fr; } }
+.rfmap { height: calc(100vh - 230px); min-height: 420px; border-radius: 16px; overflow: hidden; }
+.rfinfo label { display: grid; gap: 3px; margin: 8px 0; font-size: 13px; color: var(--muted); }
+.rfprev { font-size: 12.5px; margin: 6px 0; line-height: 1.5; }
+.rflabel span { background: rgba(20,30,25,.78); color: #fff; font: 700 11px/1 system-ui, sans-serif; padding: 2px 4px;
+  border-radius: 4px; white-space: nowrap; transform: translate(-50%, -120%); display: inline-block; }
+.rflabel.ed span { background: #B88A00; }
+.rflabel.will span { background: #D62F84; }
+.rflabel.on span { background: #fff; color: #1F3B2D; outline: 2px solid #1F3B2D; }

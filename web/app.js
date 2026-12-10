@@ -13,6 +13,7 @@ import { photoHeat, pickPoint, sectorMap } from "./maps.js";
 import * as SC from "./scout.js";
 import * as DS from "./designs.js";
 import * as HV from "./cosecha.js";
+import * as RF from "./rowfix.js";
 import * as TM from "./trialmap.js";
 import * as YD from "./yield.js";
 import * as SH from "./sheet.js";
@@ -3012,6 +3013,7 @@ async function start() {
 // su escala BBCH y su carpeta en Drive) y AeonScout.
 function showCrops() {
   if ($("cosecha")) $("cosecha").hidden = true;      // el calendario de cosecha también se cierra
+  if ($("rowfix")) $("rowfix").hidden = true;
   $("designs").hidden = true;
   $("app").hidden = true;
   $("scout").hidden = true;
@@ -3050,6 +3052,29 @@ function showCrops() {
   hb.innerHTML = `<img src="cosecha.png" alt=""><b>Calendario de cosecha</b><span>Cuándo pasa la máquina por cada ensayo</span>`;
   hb.onclick = () => openCosecha();
   box.appendChild(hb);
+  const rb = document.createElement("button");
+  rb.className = "cropcard dscropcard";
+  rb.innerHTML = `<img src="diseno.png" alt=""><b>Ajuste de hileras</b><span>Corregir la numeración oficial de las hileras</span>`;
+  rb.onclick = () => openRowFix().catch((e) => status(e.message));
+  box.appendChild(rb);
+}
+
+// Ajuste de hileras (solo web): corrige la numeración oficial; se guarda como corrección de Plantas.
+async function openRowFix() {
+  ["sync", "ws", "profiles"].forEach((id) => ($(id).hidden = true));
+  $("cropbtn").textContent = "Ajuste de hileras ▾";
+  $("cropbtn").hidden = false;
+  await RF.open({ predios: predioMaps, plantas: plantasState, status, nowTs: C.nowTs, back: showCrops,
+    writePlantas: async (changes) => {
+      const root = await moduleRoot(MODULE, true);
+      const base = await folder("Plantas", root, true);
+      const dir = await folder("Sincronización", base, true);
+      const name = `${C.stamp()}-${S.device}.json`;
+      const bundle = C.bundle(S.device, "", changes, {});
+      await upload(dir, name, new Blob([JSON.stringify(bundle)], { type: "application/json" }), "application/json");
+      if (S.plantasSt) C.applyBundle(S.plantasSt, name, bundle);
+      cachePut(`plantas/${name}`, bundle);
+    } });
 }
 
 async function openCosecha() {
@@ -3111,6 +3136,7 @@ async function plantasState() {
     files.forEach((f, i) => C.applyBundle(st, f.name, got[i]));
     status("");
   }
+  S.plantasSt = st;
   S.plantas = { rows: (entity) => C.rows(st, entity) };
   return S.plantas;
 }
@@ -3166,6 +3192,7 @@ async function openCrop(mod) {
   $("cropbtn").textContent = `${crop.mod} · ${crop.name} ▾`;
   $("cropbtn").hidden = false;
   if ($("cosecha")) $("cosecha").hidden = true;      // el calendario de cosecha también se cierra
+  if ($("rowfix")) $("rowfix").hidden = true;
   $("crops").hidden = true;
   $("scout").hidden = true;
   $("designs").hidden = true;
@@ -3213,6 +3240,7 @@ async function openCrop(mod) {
 
 async function openScout() {
   if ($("cosecha")) $("cosecha").hidden = true;      // el calendario de cosecha también se cierra
+  if ($("rowfix")) $("rowfix").hidden = true;
   $("designs").hidden = true;
   $("crops").hidden = true;
   $("app").hidden = true;

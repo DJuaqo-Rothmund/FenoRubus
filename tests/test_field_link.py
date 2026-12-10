@@ -90,3 +90,26 @@ def test_design_longer_than_real_row_is_fitted():
     # y los datos de Plantas se buscan en el mismo lugar ajustado
     lo, hi = F.from_south(d, by_key, 0, 0, last["u1"])
     assert lo < .05
+
+
+def test_web_row_renumber_bundle_reaches_app(tmp_path):
+    """El paquete que arma la web (Ajuste de hileras) corrige el número en la app: una hilera
+    sin corrección previa y otra que ya tenía una (se conserva lo demás de esa corrección)."""
+    import sync
+    db = P.PlantDB(str(tmp_path), "frambuesa")
+    rows = db.field_rows("AM")
+    a, b = rows[10], rows[11]
+    db.edit_row("AM", b["key"], estado="ok", nota="revisada")
+    cur = db.query_one("SELECT * FROM field_row_edits WHERE row_key=?", (b["key"],))
+    ts = "2099-01-01T00:00:00.000"         # posterior a la corrección local
+    base = {"ns": None, "sector": None, "equipo": None, "largo": None, "plantas": None, "variedad": None,
+            "anio": None, "estado": "", "unida_a": "", "nota": ""}
+    data_a = {"predio": "AM", "row_key": a["key"], **base, "n": 9001, "updated_at": ts, "uid": "f" * 32}
+    data_b = {**{k: v for k, v in cur.items() if k != "id"}, "n": 9002, "updated_at": ts}
+    bundle = {"format": 1, "device": "web-test", "workspace": "", "created": ts, "upto": ts, "settings": {},
+              "changes": [{"entity": "field_row_edits", "uid": data_a["uid"], "ts": ts, "deleted": 0, "data": data_a},
+                          {"entity": "field_row_edits", "uid": cur["uid"], "ts": ts, "deleted": 0, "data": data_b}]}
+    sync.apply_changes(db, bundle, str(tmp_path))
+    got = {r["key"]: r for r in db.field_rows("AM")}
+    assert got[a["key"]]["n"] == 9001 and got[b["key"]]["n"] == 9002
+    assert got[b["key"]]["nota"] == "revisada"

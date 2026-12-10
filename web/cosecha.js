@@ -388,7 +388,7 @@ export const cached = () => sites.map((e) => e.s);
 // ------------------------------------------------------------------ páginas
 export async function open(ctx) {
   X = ctx;
-  for (const id of ["crops", "app", "scout", "designs"]) if ($(id)) $(id).hidden = true;
+  for (const id of ["crops", "app", "scout", "designs", "rowfix"]) if ($(id)) $(id).hidden = true;
   $("cosecha").hidden = false;
   if (!month) { const t = parse(todayIso()); month = [t.getUTCFullYear(), t.getUTCMonth() + 1]; }
   render();
