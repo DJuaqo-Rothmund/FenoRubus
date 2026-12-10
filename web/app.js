@@ -762,6 +762,10 @@ async function clearWeek() {
   catch (e) { status(`No se pudo vaciar: ${e.message}`); }
 }
 
+// Ensayo «Solo imágenes» (= Database.images_only de la app): cada semana, solo fotos generales de
+// cada parcela y una nota; sin estado BBCH, sin foto de detalle ni primocaña.
+const imagesOnly = () => S.ws?.kind === "imagenes";
+
 function renderSampling() {
   renderWeek();
   const wk = C.weekRow(S.state, S.week);
@@ -774,22 +778,24 @@ function renderSampling() {
   box.innerHTML = "";
   let done = 0;
   const isPredio = S.ws.profile === "predio";
-  $("listlabel").textContent = (isPredio ? "SECTORES" : C.unified(S.state) ? "FENOLOGÍA UNIFICADA" : "VARIEDADES")
-    + " · TOQUE PARA REGISTRAR";
+  const imgs = imagesOnly();
+  $("listlabel").textContent = imgs ? "PARCELAS · TOQUE PARA AGREGAR FOTOS"
+    : (isPredio ? "SECTORES" : C.unified(S.state) ? "FENOLOGÍA UNIFICADA" : "VARIEDADES") + " · TOQUE PARA REGISTRAR";
   if (!vs.length) {
     box.innerHTML = `<p class="muted">Este ${isPredio ? "predio" : "ensayo"} aún no tiene registros en Drive. Ábralo en el celular y sincronice.</p>`;
   }
   for (const v of vs) {
     const obs = C.observationFor(S.state, v.uid, S.week);
     const photos = obs ? C.photosFor(S.state, obs.uid) : [];
-    if (obs && obs.bbch_code !== null && obs.bbch_code !== undefined) done++;
+    if (imgs ? photos.length > 0 : obs && obs.bbch_code !== null && obs.bbch_code !== undefined) done++;
     const el = document.createElement("button");
     el.className = "card row";
-    const sub = obs?.bbch_code != null ? `BBCH ${C.codeStr(obs.bbch_code)}: ${stageText(obs)}` : "Pendiente de registro";
-    el.innerHTML = `<div class="thumb">🌱</div>
+    const sub = imgs ? (photos.length ? "Lista: fotos generales de la semana" : "Falta: fotos generales")
+      : obs?.bbch_code != null ? `BBCH ${C.codeStr(obs.bbch_code)}: ${stageText(obs)}` : "Pendiente de registro";
+    el.innerHTML = `<div class="thumb">${imgs ? "📷" : "🌱"}</div>
       <div><div class="place"></div><div class="name"></div><div class="sub"></div></div>
-      <div class="badges"><span class="badge">${photos.length ? photos.length + " FOTO" + (photos.length > 1 ? "S" : "") : "SIN FOTOS"}</span>
-      <span class="badge ${obs?.bbch_code != null ? "bbch" : "none"}">BBCH ${obs?.bbch_code != null ? C.codeStr(obs.bbch_code) : "—"}</span>${primoBadge(v)}</div>`;
+      <div class="badges"><span class="badge${imgs && photos.length ? " bbch" : ""}">${photos.length ? photos.length + " FOTO" + (photos.length > 1 ? "S" : "") : "SIN FOTOS"}</span>
+      ${imgs ? "" : `<span class="badge ${obs?.bbch_code != null ? "bbch" : "none"}">BBCH ${obs?.bbch_code != null ? C.codeStr(obs.bbch_code) : "—"}</span>${primoBadge(v)}`}</div>`;
     el.querySelector(".place").textContent = C.unitPlace(v);
     el.querySelector(".name").textContent = C.unitMain(v);
     el.querySelector(".sub").textContent = sub + (obs?.notes ? ` · ${obs.notes}` : "");
@@ -976,6 +982,14 @@ function openDetail(v) {
   $("dname").textContent = C.unitMain(v);
   $("dweek").textContent = `${C.weekTitle(S.week)} · ${C.weekLabel(S.week)}`;
   fillBbch($("dbbch"), obs?.bbch_code ?? null);
+  // «Solo imágenes»: sin BBCH ni foto de detalle; la casilla de canopia es «Fotos generales»
+  const imgs = imagesOnly();
+  $("dbbch").closest("label").hidden = imgs;
+  document.querySelector('#detail .drop[data-kind="detail"]').hidden = imgs;
+  const head = document.querySelector('#detail .drop[data-kind="canopy"] .drophead');
+  head.innerHTML = imgs ? `<b>Fotos generales</b><span class="muted small">Cómo se ve la parcela esta semana</span>`
+    : `<b>Canopia</b><span class="muted small">Vista general</span>`;
+  document.querySelector("#detail .drops").classList.toggle("single", imgs);
   $("dnotes").value = obs?.notes || "";
   $("dmsg").textContent = "";
   S.photoSel = new Set();
@@ -991,7 +1005,7 @@ const isRubus = () => CROP === "PhenoRubus";
 const lenStr = (x) => C.numEs ? C.numEs(Math.round(x * 10) / 10) : String(Math.round(x * 10) / 10).replace(".", ",");
 
 function primoBadge(v) {
-  if (!isRubus()) return "";
+  if (!isRubus() || imagesOnly()) return "";
   const p = C.primoFor(S.state, v.uid, S.week);
   return p && p.bbch_code != null ? `<span class="badge primo">P ${C.codeStr(p.bbch_code)}</span>` : "";
 }
@@ -999,7 +1013,7 @@ function primoBadge(v) {
 function renderPrimo(v) {
   const box = $("dprimo");
   box.innerHTML = "";
-  if (!isRubus()) return;
+  if (!isRubus() || imagesOnly()) return;
   const p = C.primoFor(S.state, v.uid, S.week);
   if (!p && !S.primoOpen) {
     const b = document.createElement("button");
@@ -1138,7 +1152,7 @@ function primoSaveChanges(v) {
 async function saveDetail(ev) {
   ev.preventDefault();
   const v = S.current;
-  const raw = $("dbbch").value;
+  const raw = imagesOnly() ? "" : $("dbbch").value;
   const code = raw === "" ? null : Number(raw);
   const obs = C.observationFor(S.state, v.uid, S.week);
   const notes = $("dnotes").value.trim();

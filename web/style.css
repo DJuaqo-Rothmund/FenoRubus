@@ -870,3 +870,4 @@ main#cosecha { max-width: 1300px; }
 .coyield { margin-top: 10px; padding-top: 8px; border-top: 1px solid #EDE3D0; }
 .coacc { font-size: 15px; color: #1F3B2D; margin: 4px 0; }
 .cochart { width: 100%; height: auto; display: block; margin-top: 6px; background: #fff; border-radius: 10px; }
+.drops.single { grid-template-columns: 1fr; }
