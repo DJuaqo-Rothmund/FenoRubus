@@ -152,3 +152,17 @@ def test_rows_in_different_sectors():
     assert opts[0]["match"] == 3 and "Sector 3" in opts[0]["label"] and "Sector 8" in opts[0]["label"]
     by_key = {r["key"]: r for r in rows}
     assert [by_key[k]["s"] for k in opts[0]["keys"]] == [3, 3, 8, 8]
+
+
+def test_border_row():
+    """Hilera borde completa: del largo de la más larga o del anotado; no cuenta como parcelas."""
+    d = T.normalize(json.load(open("assets/disenos/CANAS.json", encoding="utf-8")))
+    longest = max(T.row_length(r, d["spacing"]) for r in d["rows"])
+    b = T.border_row(d, "Hilera 668")
+    assert b["name"] == "Hilera 668" and b["items"][0]["kind"] == "borde"
+    assert abs(T.row_length(b, d["spacing"]) - longest) < d["spacing"]
+    b2 = T.border_row(d, "", 20)
+    assert abs(T.row_length(b2, d["spacing"]) - 20) < d["spacing"]
+    d["rows"].insert(0, b)
+    import design_trial as DT
+    assert len(DT.plan(d)["parcels"]) == 33

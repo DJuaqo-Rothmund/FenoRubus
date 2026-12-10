@@ -379,6 +379,17 @@ def where(d: dict) -> tuple:
     return n(d.get("riego")), n(d.get("sector"))
 
 
+def border_row(d: dict, name: str = "", meters: float | None = None) -> dict:
+    """Una hilera borde completa (fuera del estudio), del largo pedido o, si no, del de la hilera
+    más larga del diseño."""
+    d = normalize(d)
+    sp = d["spacing"]
+    if meters is None:
+        meters = max((row_length(r, sp) for r in d["rows"]), default=10 * sp)
+    holes = max(1, int(round(float(meters) / sp)))
+    return {"name": name or "Borde", "items": [{"t": "gap", "kind": "borde", "holes": holes}], "border": True}
+
+
 def row_where(d: dict, row: dict) -> tuple:
     """(equipo, sector) de una hilera: los suyos o, si no tiene, los del ensayo."""
     eq, se = where({"riego": row.get("riego") or d.get("riego"), "sector": row.get("sector") or d.get("sector")})

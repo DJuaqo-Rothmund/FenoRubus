@@ -309,6 +309,30 @@ function renderEditor() {
   add.className = "chip add"; add.textContent = "＋ Hilera";
   add.onclick = () => { d.rows.push({ name: `Hilera ${d.rows.length + 1}`, items: [] }); rowI = d.rows.length - 1; changed(); };
   tabs.appendChild(add);
+  // hilera borde completa (fuera del estudio), del largo de la más larga o del que se anote (= trial_design.border_row)
+  const addB = document.createElement("button");
+  addB.className = "chip add"; addB.textContent = "＋ Borde";
+  addB.title = "Agregar una hilera borde (fuera del estudio)";
+  addB.onclick = () => {
+    const longest = Math.max(0, ...d.rows.map((r) => rowLen(r, d.spacing)));
+    const pol = usePol(d), cur = d.rows[rowI];
+    const n0 = cur ? +(String(cur.name).match(/\d+/) || [0])[0] : 0;
+    const name = prompt(`Nombre de la hilera borde, con su número real (p. ej. Hilera ${n0 ? n0 - 1 : 668}):`, "Borde");
+    if (name === null) return;
+    const def = pol ? fmt(longest / (d.spacing * (d.per_polin || 13))) : fmt(longest);
+    const v = prompt(`Largo en ${pol ? "polines" : "metros"} (vacío = ${def}):`, def);
+    if (v === null) return;
+    const x = parseFloat(String(v).replace(",", "."));
+    const meters = Number.isFinite(x) && x > 0 ? (pol ? x * d.spacing * (d.per_polin || 13) : x) : longest;
+    const side = cur ? confirm("¿A la DERECHA de la hilera elegida? (Cancelar = a la izquierda)") : true;
+    const row = { name: name.trim() || "Borde", border: true,
+      items: [{ t: "gap", kind: "borde", holes: Math.max(1, Math.round(meters / d.spacing)) }] };
+    const i = cur ? rowI + (side ? 1 : 0) : d.rows.length;
+    d.rows.splice(i, 0, row);
+    rowI = i;
+    changed();
+  };
+  tabs.appendChild(addB);
   const row = d.rows[rowI];
   $("dsrow").hidden = !row;
   if (!row) return;

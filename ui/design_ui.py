@@ -39,6 +39,12 @@ ACCENT = "#2E7D5B"
 KINDS = {"plot": "Parcela", "drain": "Drenaje", "libre": "Libre", "vacio": "Vacío", "chicote": "Chicote"}
 
 
+def F_row_number(name):
+    import re
+    m = re.search(r"\d+", str(name or ""))
+    return int(m.group()) if m else None
+
+
 def store() -> T.DesignStore:
     from platform_utils import data_subdir
     st = T.DesignStore(data_subdir("disenos"))
@@ -355,6 +361,7 @@ class DesignEditor(PlScreen):
         items = [(r["name"].replace("Hilera ", "H"), lambda i=i: self.pick_row(i), i == self.row_i, None, GREEN)
                  for i, r in enumerate(d["rows"])]
         items.append(("+ Hilera", self.add_row, False, 92, ACCENT))
+        items.append(("+ Borde", self.add_border, False, 88, "#8E9A82"))
         # cabecera: a la vista, un toque (también en el lápiz)
         hk = MDBoxLayout(size_hint_y=None, height=dp(36), spacing=dp(6))
         hk.add_widget(lbl("[b]Cabecera al[/b]", 13, False, GREEN, size_hint_x=None, width=dp(92)))
@@ -474,6 +481,46 @@ class DesignEditor(PlScreen):
         self.d["rows"].append({"name": f"Hilera {n}", "items": []})
         self.row_i, self.sel = n - 1, -1
         self.save()
+
+    def add_border(self):
+        """Hilera borde (fuera del estudio) a la izquierda o derecha de la elegida, con su largo."""
+        d = self.d
+        sp = d["spacing"]
+        longest = max((T.row_length(r, sp) for r in d["rows"]), default=0)
+        cur = d["rows"][self.row_i] if d["rows"] else None
+        n0 = F_row_number(cur["name"]) if cur else None
+        box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(6))
+        box.add_widget(lbl("Una hilera completa de borde (fuera del estudio). Por defecto, del largo de la hilera "
+                           "más larga; puede anotar otro largo.", 12, False, theme.MUTED))
+        f_name = field("Nombre (con su número real, p. ej. Hilera 668)", "")
+        unit_pol = d["unit"] == "polines"
+        f_len = field("Largo en polines" if unit_pol else "Largo en metros",
+                      (T.fmt_m(longest / (sp * d["per_polin"])) if unit_pol else T.fmt_m(longest)) if longest else "")
+        box.add_widget(f_name)
+        box.add_widget(f_len)
+        side = {"v": "der"}
+        sel = MDBoxLayout(size_hint_y=None, height=dp(38))
+
+        def draw_side():
+            sel.clear_widgets()
+            sel.add_widget(pills_row([("A la izquierda", lambda: (side.update(v="izq"), draw_side()), side["v"] == "izq", None, GREEN),
+                                      ("A la derecha", lambda: (side.update(v="der"), draw_side()), side["v"] == "der", None, GREEN)], 34))
+        draw_side()
+        if cur:
+            box.add_widget(lbl(f"Junto a {cur['name']}:", 12, False, theme.MUTED))
+            box.add_widget(sel)
+
+        def ok(_):
+            from ui.plantas_ui import _num
+            v = _num(f_len.text)
+            meters = (v * sp * d["per_polin"] if unit_pol else v) if v else None
+            row = T.border_row(d, f_name.text.strip() or "Borde", meters)
+            i = self.row_i + (1 if side["v"] == "der" else 0) if d["rows"] else 0
+            d["rows"].insert(i, row)
+            self.row_i, self.sel = i, -1
+            self.save()
+            app().toast(f"{row['name']}: borde de {T.fmt_m(T.row_length(row, sp))} m")
+        form_dialog("Hilera borde", box, ok, ok_text="AGREGAR")
 
     def rename_row(self):
         row = self.d["rows"][self.row_i]
