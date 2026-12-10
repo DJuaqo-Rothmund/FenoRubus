@@ -3011,6 +3011,7 @@ async function start() {
 // Pantalla de inicio de AeonCrop: un botón por cultivo (cada uno con sus ensayos y predios,
 // su escala BBCH y su carpeta en Drive) y AeonScout.
 function showCrops() {
+  if ($("cosecha")) $("cosecha").hidden = true;      // el calendario de cosecha también se cierra
   $("designs").hidden = true;
   $("app").hidden = true;
   $("scout").hidden = true;
@@ -3164,6 +3165,7 @@ async function openCrop(mod) {
   document.documentElement.style.setProperty("--crop", crop.color);
   $("cropbtn").textContent = `${crop.mod} · ${crop.name} ▾`;
   $("cropbtn").hidden = false;
+  if ($("cosecha")) $("cosecha").hidden = true;      // el calendario de cosecha también se cierra
   $("crops").hidden = true;
   $("scout").hidden = true;
   $("designs").hidden = true;
@@ -3210,6 +3212,7 @@ async function openCrop(mod) {
 }
 
 async function openScout() {
+  if ($("cosecha")) $("cosecha").hidden = true;      // el calendario de cosecha también se cierra
   $("designs").hidden = true;
   $("crops").hidden = true;
   $("app").hidden = true;
