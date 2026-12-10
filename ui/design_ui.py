@@ -41,7 +41,28 @@ KINDS = {"plot": "Parcela", "drain": "Drenaje", "libre": "Libre", "vacio": "Vac�
 
 def store() -> T.DesignStore:
     from platform_utils import data_subdir
-    return T.DesignStore(data_subdir("disenos"))
+    st = T.DesignStore(data_subdir("disenos"))
+    if not _MIGRATED:
+        _MIGRATED.append(True)
+        try:
+            migrate(st)
+        except Exception as exc:  # noqa: BLE001 - nunca impedir abrir los diseños
+            print("migración de diseños:", exc)
+    return st
+
+
+_MIGRATED: list = []
+def migrate(st: T.DesignStore) -> int:
+    """Cambios de código pedidos para diseños ya hechos (también en los kilos de la cosecha)."""
+    def harvest(d, old, new):
+        import cosecha as K
+        from ui.cosecha_ui import store as hstore
+        hs = hstore()
+        for site in hs.all():
+            if site.get("design") == d["uid"] or T.norm_name(site.get("name")) == T.norm_name(d.get("name")):
+                if K.rename_code(site, old, new):
+                    hs.save(site)
+    return T.migrate_renames(st, on_renamed=harvest)
 
 
 def png_texture(d: dict, scale: float = 1.0, legend: bool = True):
@@ -261,7 +282,10 @@ def sync_now(done=None, quiet=True):
             if not drv.enabled or not drv.available:
                 msg = "Conecte su cuenta de Google en Ajustes para guardar los diseños en Drive."
             else:
-                r = store().sync(drv)
+                st = store()
+                r = st.sync(drv)
+                if r.get("bajados") and migrate(st):     # lo bajado de Drive, con los códigos nuevos
+                    st.sync(drv)
                 msg = f"Diseños al día · {r['subidos']} subido(s), {r['bajados']} bajado(s)"
         except Exception as exc:  # noqa: BLE001
             msg = f"No se pudo sincronizar: {exc}"

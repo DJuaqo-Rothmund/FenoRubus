@@ -139,6 +139,46 @@ def normalize(d: dict) -> dict:
     return d
 
 
+def rename_code(d: dict, old: str, new: str) -> bool:
+    """Cambia el código de un tratamiento en todo el diseño (parcelas y enlace con el ensayo)."""
+    t = treatment(d, old)
+    if t is None or treatment(d, new) is not None:
+        return False
+    t["code"] = new
+    for row in d.get("rows", []):
+        for it in row.get("items", []):
+            if it.get("t") == "plot" and it.get("code") == old:
+                it["code"] = new
+    if isinstance(d.get("ws_map"), dict) and old in d["ws_map"]:
+        d["ws_map"][new] = d["ws_map"].pop(old)
+    return True
+
+
+# Cambios de código pedidos para diseños ya hechos: (nombre del diseño, código viejo, nuevo).
+RENAMES = [("bloqueadores solares", "SS", "SC")]
+
+
+def norm_name(t) -> str:
+    import unicodedata
+    return unicodedata.normalize("NFD", str(t or "")).encode("ascii", "ignore").decode().lower().strip()
+
+
+def migrate_renames(st, renames=None, on_renamed=None) -> int:
+    """Aplica los cambios de código de RENAMES. Se puede repetir: lo ya cambiado no se toca."""
+    n = 0
+    for d in st.all():
+        for name, old, new in (renames or RENAMES):
+            if norm_name(d.get("name")) == name and rename_code(d, old, new):
+                st.save(d)
+                n += 1
+                if on_renamed:
+                    try:
+                        on_renamed(d, old, new)
+                    except Exception as exc:  # noqa: BLE001
+                        print("cambio de código (cosecha):", exc)
+    return n
+
+
 def _infer_reps(d: dict) -> None:
     """Ensayo de tratamientos sin repeticiones marcadas (todas las parcelas en la 1.ª) pero con
     cada tratamiento varias veces: la 1.ª vez que aparece es la Rep. I, la 2.ª la Rep. II… (por

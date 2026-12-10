@@ -106,3 +106,23 @@ def test_reps_inferred_and_testigo_mapped():
     # sin nombres en el ensayo: el testigo igual va con T0
     tm = DT.treatment_map(d, "BS", [0, 1, 2, 3, 4], {})
     assert tm["T"] == 0
+
+
+def test_rename_code_design_and_harvest(tmp_path):
+    """SunScreen: SS → SC en el diseño (parcelas y enlace) y en los kilos de la cosecha."""
+    import cosecha as K
+    st = T.DesignStore(str(tmp_path / "d"))
+    d = T.normalize({"uid": "b1", "name": "Bloqueadores Solares", "treatments": [{"code": "SS", "name": "SunScreen"},
+                                                                              {"code": "T", "name": "Testigo"}],
+                     "rows": [{"name": "Hilera 1", "items": [{"t": "plot", "code": "SS", "rep": 0, "plants": 5},
+                                                             {"t": "plot", "code": "T", "rep": 0, "plants": 5}]}],
+                     "ws": "BS", "ws_map": {"SS": 2, "T": 0}})
+    st.save(d)
+    assert T.migrate_renames(st) == 1 and T.migrate_renames(st) == 0
+    d2 = st.get("b1")
+    assert [t["code"] for t in d2["treatments"]] == ["SC", "T"] and d2["ws_map"] == {"T": 0, "SC": 2}
+    assert {it["code"] for it in d2["rows"][0]["items"]} == {"SC", "T"}
+    s = K.new_site("Bloqueadores solares", design="b1")
+    p = K.add_pass(s, "2026-12-01")
+    K.set_pass_kg(s, p["uid"], "parcela", kg_by={"SS|0": 1.5, "T|0": 2})
+    assert K.rename_code(s, "SS", "SC") and set(s["passes"][0]["kg_by"]) == {"SC|0", "T|0"}

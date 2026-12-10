@@ -709,3 +709,22 @@ def preload(existing: list[dict], workspaces: list[dict], designs=()) -> list[di
                          "sector": des.get("sector", ""), "riego": des.get("riego", "")} if des else {}))
         out.append(s)
     return out
+
+
+def rename_code(s: dict, old: str, new: str) -> bool:
+    """Cambia el código de un tratamiento en los kilos anotados («SS» y «SS|2» → «SC»…)."""
+    changed = False
+    for p in s.get("passes", []):
+        kb = p.get("kg_by") or {}
+        out = {}
+        for k, v in kb.items():
+            c, sep, r = k.partition("|")
+            nk = (new + sep + r) if c == old else k
+            changed |= nk != k
+            out[nk] = v
+        if out != kb:
+            p["kg_by"] = out
+            p["updated"] = now()
+    if changed:
+        s["updated"] = now()
+    return changed
