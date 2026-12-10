@@ -107,15 +107,17 @@ function halfWidth(ls) {
   return (g.length ? g[Math.floor(g.length / 2)] : 3) * .62 / 2;
 }
 // = field_link.row_scales: si el diseño es más largo que la hilera real, se ajusta a ella
-function rowScales(ls, fp) {
-  const len = {};
+function rowScales(ls, fp, d) {
+  const len = {}, f = d?.field || {};
   for (const sh of fp?.shapes || []) len[sh.row] = Math.max(len[sh.row] || 0, sh.u1);
-  return ls.map((l, i) => (len[i] > 0 ? Math.min(1, l[4] / len[i]) : 1));
+  return ls.map((l, i) => (len[i] > 0 ? Math.min(1, l[4] / len[i]) : 1) * rowSize(f, i));
 }
+// = field_link.row_size: tamaño a mano (1 = sin cambio), de todo el ensayo y de cada hilera
+const rowSize = (f, i) => (+f.size || 1) * (+(f.sizes || {})[i] || 1);
 function fieldPolys(d, fp) {
   const ls = fieldLines(d);
   if (!ls) return null;
-  const w = halfWidth(ls), ks = rowScales(ls, fp);
+  const w = halfWidth(ls), ks = rowScales(ls, fp, d);
   return fp.shapes.map((sh) => {
     const [cx, cy, ux, uy] = ls[sh.row], px = uy, py = -ux, f = ks[sh.row], mv = rowShift(d, sh.row);
     const p = (u, k) => ll(predio.plan, cx + ux * (u * f + mv) + px * w * k, cy + uy * (u * f + mv) + py * w * k);
@@ -124,7 +126,7 @@ function fieldPolys(d, fp) {
 }
 function fromSouth(d, rowI, a, b) {
   const ls = fieldLines(d);
-  if (ls) { const f = rowScales(ls, fps.get(d.uid))[rowI], mv = rowShift(d, rowI); a = a * f + mv; b = b * f + mv; }
+  if (ls) { const f = rowScales(ls, fps.get(d.uid), d)[rowI], mv = rowShift(d, rowI); a = a * f + mv; b = b * f + mv; }
   const r = rbk[d.field.keys[rowI]];
   const [[cx, cy], [px, py]] = ends(r, d.field.head);
   const south = r.y0 <= r.y1 ? [r.x0, r.y0] : [r.x1, r.y1];
@@ -432,11 +434,28 @@ function info(e = null, sh = null) {
         Si no calza, córralo a lo largo o ponga cada hilera donde corresponde.</p>
       <div class="cochips">${[["‹ 5 m", -5], ["‹ 1 m", -1], ["1 m ›", 1], ["5 m ›", 5]].map(([t, m]) =>
         `<button class="chip" style="--c:#1F3B2D" data-sh="${m}"><span>${t}</span></button>`).join("")}
-        <button class="chip" style="--c:#1F3B2D" id="dsmaprows"><span>Hilera por hilera…</span></button></div>`;
+        <button class="chip" style="--c:#1F3B2D" id="dsmaprows"><span>Separar hileras (hilera por hilera)…</span></button></div>
+      <p class="muted small" style="margin-top:8px">Tamaño de todo el ensayo: <b>${Math.round((+d.field.size || 1) * 100)} %</b>
+        (cada hilera se ajusta en «Separar hileras»)</p>
+      <div class="cochips">${[["− 5 %", .95], ["− 1 %", .99], ["+ 1 %", 1.01], ["+ 5 %", 1.05]].map(([t, k]) =>
+        `<button class="chip" style="--c:#1F3B2D" data-sz="${k}"><span>${t}</span></button>`).join("")}
+        <button class="chip" style="--c:#1F3B2D" data-sz="1"><span>100 %</span></button></div>`;
+  } else if (d.geo && d.source !== "plantas") {
+    h += `<p class="muted small">¿Alguna hilera está en otra parte del predio? Ubíquelo primero con «Ubicar por hileras»;
+      después «Separar hileras» le deja poner cada una sobre su hilera real.</p>`;
   }
   $("dsmapinfo").innerHTML = h;
   document.querySelectorAll("#dsmapinfo [data-sh]").forEach((b) => (b.onclick = async () => {
     d.field.shift = Math.round(((+d.field.shift || 0) + +b.dataset.sh) * 100) / 100;
+    delete d.field.auto;
+    draw(e); paintAll();
+    try { await X.save(e); } catch (er) { $("dsmapmsg").textContent = er.message; }
+    info(e);
+  }));
+  document.querySelectorAll("#dsmapinfo [data-sz]").forEach((b) => (b.onclick = async () => {
+    const k = +b.dataset.sz;
+    d.field.size = k === 1 ? 1 : Math.round((+d.field.size || 1) * k * 1000) / 1000;
+    if (d.field.size === 1) delete d.field.size;
     delete d.field.auto;
     draw(e); paintAll();
     try { await X.save(e); } catch (er) { $("dsmapmsg").textContent = er.message; }
@@ -486,32 +505,53 @@ function locate(x) {
 // Hilera por hilera: sobre qué hilera real va cada una (las que están en otro lugar) y cuánto se corre.
 function rowsUi(e) {
   const d = e.d, f = d.field;
-  const keys = [...f.keys], shifts = { ...(f.shifts || {}) };
+  const keys = [...f.keys], shifts = { ...(f.shifts || {}) }, sizes = { ...(f.sizes || {}) };
+  const pct = (i) => Math.round((+f.size || 1) * (+sizes[i] || 1) * 100);
+  // «Al largo real»: el tamaño con que la hilera del diseño ocupa justo su hilera real
+  const fit = (i) => {
+    const r = rbk[keys[i]], fp = fps.get(d.uid);
+    let len = 0;
+    for (const sh of fp?.shapes || []) if (sh.row === i) len = Math.max(len, sh.u1);
+    if (!r || !(len > 0)) return;
+    const L = +r.L || 0, auto = Math.min(1, L / len);
+    sizes[i] = Math.round(L / (len * auto * (+f.size || 1)) * 1000) / 1000;
+  };
   const label = (k) => { const r = rbk[k] || {}; return `${r.n ?? "?"}${r.ns ? " " + r.ns : ""} · S${r.s ?? "?"} E${r.e ?? "?"}`; };
   const paint = () => {
     $("dsmapinfo").innerHTML = `<h3>«${esc(d.name)}» · hilera por hilera</h3>
-      <p class="muted small">Ponga cada hilera del diseño sobre su hilera real (si está en otro lugar) o córrala a lo largo.</p>
-      <div class="rfrows">${d.rows.map((r, i) => `<div class="rfrow"><b>${esc(r.name.replace("Hilera ", "H"))}</b>
-        <span>→ ${esc(label(keys[i]))}${+shifts[i] ? ` (${+shifts[i] > 0 ? "+" : ""}${fmt(+shifts[i])} m)` : ""}</span>
-        <button class="ghost" data-m="${i}:-1">‹</button><button class="ghost" data-m="${i}:1">›</button>
-        <input type="number" placeholder="otra n.º" data-n="${i}" class="short"></div>`).join("")}</div>
-      <div id="dsrowpick" class="cochips"></div>
+      <p class="muted small">Si una hilera está en otra parte del predio, escriba en «Otra hilera» el número de su hilera
+        real y elija cuál (sector, equipo y tramo). «Correr» la mueve a lo largo; «Tamaño» la agranda o achica, y
+        «Al largo real» hace que ocupe toda su hilera.</p>
+      <div class="rfrows">${d.rows.map((r, i) => `<div class="sepbox">
+        <div class="sephead"><b>${esc(r.name.replace("Hilera ", "H"))}</b> → ${esc(label(keys[i]))}${+shifts[i] ? ` (${+shifts[i] > 0 ? "+" : ""}${fmt(+shifts[i])} m)` : ""}</div>
+        <div class="sepctl"><span>Otra hilera</span><input type="number" placeholder="n.º" data-n="${i}" class="short">
+          <span>Correr</span><button class="ghost" data-m="${i}:-1">‹ 1 m</button><button class="ghost" data-m="${i}:1">1 m ›</button></div>
+        <div class="sepctl"><span>Tamaño <b>${pct(i)} %</b></span><button class="ghost" data-z="${i}:0.95">−</button><button class="ghost" data-z="${i}:1.05">+</button>
+          <button class="ghost" data-fit="${i}" title="Que ocupe todo el largo de su hilera real">Al largo real</button></div>
+        <div class="cochips" data-pick="${i}"></div></div>`).join("")}</div>
       <div class="dsadd"><button class="ghost" id="dsrcancel">Cancelar</button><button class="primary" id="dsrok">Guardar</button></div>`;
     document.querySelectorAll("#dsmapinfo [data-m]").forEach((b) => (b.onclick = () => {
       const [i, m] = b.dataset.m.split(":").map(Number);
       shifts[i] = Math.round(((+shifts[i] || 0) + m) * 100) / 100; paint();
     }));
-    document.querySelectorAll("#dsmapinfo [data-n]").forEach((inp) => (inp.onchange = () => {
+    document.querySelectorAll("#dsmapinfo [data-z]").forEach((b) => (b.onclick = () => {
+      const [i, k] = b.dataset.z.split(":").map(Number);
+      sizes[i] = Math.round((+sizes[i] || 1) * k * 1000) / 1000; paint();
+    }));
+    document.querySelectorAll("#dsmapinfo [data-fit]").forEach((b) => (b.onclick = () => { fit(+b.dataset.fit); paint(); }));
+    document.querySelectorAll("#dsmapinfo [data-n]").forEach((inp) => (inp.oninput = inp.onchange = () => {
       const i = +inp.dataset.n, n = +inp.value;
       const hits = Object.values(rbk).filter((r) => r.n === n).slice(0, 8);
-      $("dsrowpick").innerHTML = hits.length ? hits.map((r) => `<button class="chip" style="--c:#1F3B2D" data-k="${esc(r.key)}"><span>${esc(d.rows[i].name)} → ${esc(label(r.key))} · ${Math.round(+r.L || 0)} m</span></button>`).join("")
+      const box = document.querySelector(`#dsmapinfo [data-pick="${i}"]`);
+      box.innerHTML = hits.length ? hits.map((r) => `<button class="chip" style="--c:#1F3B2D" data-k="${esc(r.key)}"><span>${esc(d.rows[i].name)} → ${esc(label(r.key))} · ${Math.round(+r.L || 0)} m</span></button>`).join("")
         : `<span class="muted small">No hay una hilera ${n} en este predio.</span>`;
-      document.querySelectorAll("#dsrowpick [data-k]").forEach((b) => (b.onclick = () => { keys[i] = b.dataset.k; paint(); }));
+      box.querySelectorAll("[data-k]").forEach((b) => (b.onclick = () => { keys[i] = b.dataset.k; paint(); }));
     }));
     $("dsrcancel").onclick = () => info(e);
     $("dsrok").onclick = async () => {
       d.field.keys = keys;
       d.field.shifts = Object.fromEntries(Object.entries(shifts).filter(([, v]) => +v));
+      d.field.sizes = Object.fromEntries(Object.entries(sizes).filter(([, v]) => +v && +v !== 1));
       delete d.field.auto;
       draw(e); paintAll();
       try { await X.save(e); $("dsmapmsg").textContent = "Guardado ✓"; } catch (er) { $("dsmapmsg").textContent = er.message; }
@@ -541,7 +581,8 @@ function fieldUi(e) {
     $("dsfok").onclick = async () => {
       const same = JSON.stringify((d.field || {}).keys) === JSON.stringify(pick_.keys);
       delete d.map_off;
-      d.field = { predio: predio.code, keys: [...pick_.keys], head, shift: same ? +d.field.shift || 0 : 0, shifts: same ? { ...(d.field.shifts || {}) } : {} };
+      d.field = { predio: predio.code, keys: [...pick_.keys], head, shift: same ? +d.field.shift || 0 : 0, shifts: same ? { ...(d.field.shifts || {}) } : {},
+        ...(same && d.field.size ? { size: d.field.size } : {}), ...(same && d.field.sizes ? { sizes: { ...d.field.sizes } } : {}) };
       if (!d.rows.some((r) => r.sector || r.riego)) { d.sector = String(pick_.s); d.riego = String(pick_.e); }
       if (!d.head) d.head = head;
       if (!fps.has(d.uid)) fps.set(d.uid, await footprint(d));

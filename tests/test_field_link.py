@@ -154,3 +154,21 @@ def test_added_and_removed_rows(tmp_path):
     k = rows[5]["key"]
     db.edit_row("AM", k, estado="no")
     assert len([r for r in db.field_rows("AM") if not r["hidden"]]) == n0          # +1 nueva, -1 quitada
+
+
+def test_manual_size_of_trial_and_each_row():
+    """Tamaño a mano: el de todo el ensayo y el de cada hilera multiplican el ajuste al largo real,
+    y se conservan al volver a ubicarlo en el mismo lugar."""
+    rows = P.load_field("AM")["rows"]
+    by_key = {r["key"]: r for r in rows}
+    d = _canas()
+    opt = next(o for o in F.segment_options(d, rows) if (o["s"], o["ns"]) == (8, "N"))
+    F.link(d, opt, "AM", "N")
+    ls = F.lines(d, by_key)
+    k0 = F.row_scales(d, ls)
+    d["field"]["size"] = .9
+    d["field"]["sizes"] = {"1": 1.1}
+    k1 = F.row_scales(d, ls)
+    assert abs(k1[0] - k0[0] * .9) < 1e-9 and abs(k1[1] - k0[1] * .9 * 1.1) < 1e-9
+    F.link(d, opt, "AM", "N")                       # mismo lugar: se conserva
+    assert d["field"]["size"] == .9 and d["field"]["sizes"] == {"1": 1.1}

@@ -97,6 +97,10 @@ def link(d: dict, option: dict, predio: str, head: str = "") -> dict:
     d["field"] = {"predio": predio, "keys": list(option["keys"]), "head": head,
                   "shift": float(old.get("shift") or 0) if old.get("keys") == option["keys"] else 0.0,
                   "shifts": dict(old.get("shifts") or {}) if old.get("keys") == option["keys"] else {}}
+    if old.get("keys") == option["keys"]:            # mismo lugar: conserva el tamaño a mano
+        for k in ("size", "sizes"):
+            if old.get(k):
+                d["field"][k] = old[k]
     if not any(r.get("sector") or r.get("riego") for r in d.get("rows", [])):
         d["sector"], d["riego"] = str(option["s"]), str(option["e"])
     if not d.get("head"):
@@ -140,13 +144,19 @@ def row_scales(d: dict, ls: list[tuple]) -> list[float]:
     """Por hilera: cuánto se achica el diseño para caber en la hilera real. Si el diseño es más
     largo (p. ej. la distancia entre hoyos anotada es mayor que la real), se ajusta al largo
     real conservando las proporciones; si es más corto, queda igual (puede ocupar solo una parte)."""
+    f = d.get("field") or {}
     d = T.normalize(d)
     out = []
-    for row, (*_x, L) in zip(d["rows"], ls):
+    for i, (row, (*_x, L)) in enumerate(zip(d["rows"], ls)):
         pos = T.positions(row, d["spacing"])
         ld = pos[-1][1] if pos else 0.0
-        out.append(min(1.0, L / ld) if ld > 0 else 1.0)
+        out.append((min(1.0, L / ld) if ld > 0 else 1.0) * row_size(f, i))
     return out
+
+
+def row_size(f: dict, i: int) -> float:
+    """Tamaño a mano (1 = sin cambio): el de todo el ensayo por el de la hilera i."""
+    return float(f.get("size") or 1) * float((f.get("sizes") or {}).get(str(i), 1) or 1)
 
 
 def row_shift(d: dict, i: int) -> float:

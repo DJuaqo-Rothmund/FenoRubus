@@ -411,7 +411,12 @@ class TrialMapScreen(PlScreen):
                                   12, False, theme.MUTED))
                 aj.add_widget(pills_row([(t, lambda m=m: self.shift_field(d, m), False, None, GREEN)
                                          for t, m in (("‹ 5 m", -5), ("‹ 1 m", -1), ("1 m ›", 1), ("5 m ›", 5))], 36))
-                aj.add_widget(buttons([("Hilera por hilera…", lambda: self.rows_dialog(d), "g")], 40))
+                aj.add_widget(buttons([("Separar hileras (hilera por hilera)…", lambda: self.rows_dialog(d), "g")], 40))
+                aj.add_widget(lbl(f"Tamaño de todo el ensayo: [b]{round(float(f.get('size') or 1) * 100)} %[/b] "
+                                  "(cada hilera se ajusta en «Separar hileras»)", 12, False, theme.MUTED))
+                aj.add_widget(pills_row([(t, lambda k=k: self.size_field(d, k), False, None, GREEN)
+                                         for t, k in (("− 5 %", .95), ("− 1 %", .99), ("+ 1 %", 1.01),
+                                                      ("+ 5 %", 1.05), ("100 %", 1))], 36))
                 box.add_widget(aj)
             box.add_widget(buttons([("Ajustar a mano" if (d.get("geo") or d.get("field")) else "Ubicar a mano",
                                      lambda: self.start_place(d), "g"),
@@ -522,6 +527,20 @@ class TrialMapScreen(PlScreen):
         self.load_trials()
         self.info(dd["uid"])
 
+    def size_field(self, d, k):
+        """Tamaño a mano de todo el ensayo sobre sus hileras (1 = vuelve al 100 %)."""
+        dd = _store().get(d["uid"]) or d
+        f = dd.get("field") or {}
+        f["size"] = 1 if k == 1 else round(float(f.get("size") or 1) * k, 3)
+        if f["size"] == 1:
+            f.pop("size")
+        f.pop("auto", None)
+        _store().save(T.normalize(dd))
+        from ui.design_ui import sync_now
+        sync_now()
+        self.load_trials()
+        self.info(dd["uid"])
+
     def rows_dialog(self, d):
         """Cada hilera del diseño: sobre qué hilera real va (para separar las que están en otro
         lugar) y cuánto se corre a lo largo."""
@@ -530,7 +549,27 @@ class TrialMapScreen(PlScreen):
         dd = _store().get(d["uid"]) or d
         f = dd["field"]
         allr = list(self.rbk.values())
-        st = {"keys": list(f["keys"]), "shifts": dict(f.get("shifts") or {})}
+        st = {"keys": list(f["keys"]), "shifts": dict(f.get("shifts") or {}), "sizes": dict(f.get("sizes") or {})}
+        lens = {}
+        try:
+            for sh in T.footprint(dd):
+                lens[sh["row"]] = max(lens.get(sh["row"], 0), sh["u1"])
+        except Exception:  # noqa: BLE001 - sin largo no se ofrece «Al largo real»
+            pass
+
+        def pct(i):
+            return round(float(f.get("size") or 1) * float(st["sizes"].get(str(i), 1)) * 100)
+
+        def fit(i):
+            r, ln = self.rbk.get(st["keys"][i]) or {}, lens.get(i, 0)
+            L = float(r.get("L") or 0)
+            if ln > 0 and L > 0:
+                st["sizes"][str(i)] = round(L / (ln * min(1.0, L / ln) * float(f.get("size") or 1)), 3)
+            draw()
+
+        def zoom(i, k):
+            st["sizes"][str(i)] = round(float(st["sizes"].get(str(i), 1)) * k, 3)
+            draw()
         box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(4))
 
         def label(k):
@@ -540,7 +579,8 @@ class TrialMapScreen(PlScreen):
         def draw():
             box.clear_widgets()
             box.add_widget(lbl("Toque «Otra» para poner esa hilera del diseño sobre otra hilera real; "
-                               "‹ › la corren 1 m a lo largo.", 12, False, theme.MUTED))
+                               "‹ › la corren 1 m a lo largo; − + cambian su tamaño y «Al largo real» "
+                               "hace que ocupe toda su hilera.", 12, False, theme.MUTED))
             for i, row in enumerate(dd["rows"]):
                 line = MDBoxLayout(size_hint_y=None, height=dp(36), spacing=dp(4))
                 mv = float(st["shifts"].get(str(i), 0))
@@ -550,6 +590,12 @@ class TrialMapScreen(PlScreen):
                 line.add_widget(pill("›", lambda i=i: move(i, 1), False, 34, GREEN, 32))
                 line.add_widget(pill("Otra", lambda i=i: other(i), False, 58, GREEN, 32, 12))
                 box.add_widget(line)
+                l2 = MDBoxLayout(size_hint_y=None, height=dp(34), spacing=dp(4), padding=(dp(22), 0, 0, 0))
+                l2.add_widget(lbl(f"Tamaño [b]{pct(i)} %[/b]", 12, False, theme.MUTED))
+                l2.add_widget(pill("−", lambda i=i: zoom(i, .95), False, 34, GREEN, 30))
+                l2.add_widget(pill("+", lambda i=i: zoom(i, 1.05), False, 34, GREEN, 30))
+                l2.add_widget(pill("Al largo real", lambda i=i: fit(i), False, 104, GREEN, 30, 12))
+                box.add_widget(l2)
 
         def move(i, m):
             st["shifts"][str(i)] = round(float(st["shifts"].get(str(i), 0)) + m, 2)
@@ -594,13 +640,14 @@ class TrialMapScreen(PlScreen):
             cur = _store().get(d["uid"]) or dd
             cur["field"]["keys"] = st["keys"]
             cur["field"]["shifts"] = {k: v for k, v in st["shifts"].items() if v}
+            cur["field"]["sizes"] = {k: v for k, v in st["sizes"].items() if v and v != 1}
             cur["field"].pop("auto", None)
             _store().save(T.normalize(cur))
             from ui.design_ui import sync_now
             sync_now()
             self.load_trials()
             self.info(cur["uid"])
-        form_dialog("Hilera por hilera", sv, ok)
+        form_dialog("Separar hileras", sv, ok)
 
     # ---------------------------------------------------------------- Plantas
     def plants_card(self, d, sh):
