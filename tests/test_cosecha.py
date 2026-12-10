@@ -176,3 +176,10 @@ def test_preload_trials_not_predios():
     have = [new[0], {"uid": "ws-bs", "deleted": True}]
     assert K.preload(have, wss) == []
     assert K.preload([K.new_site("bloqueadores solares")], wss)[0]["name"] == "Nuevas variedades"
+
+
+def test_preload_links_design_of_converted_trial():
+    d = {"uid": "dz", "name": "Cañas por metro lineal", "ws": "CPM", "place": "El Amanecer", "sector": "4", "riego": "2",
+         "rows": [{"name": "Hilera 669"}, {"name": "Hilera 672"}]}
+    new = K.preload([], [{"profile": "id", "kind": "tratamientos", "name": "Cañas (muestreo)", "code": "CPM"}], [d])
+    assert new[0]["design"] == "dz" and new[0]["rows"] == "669-672" and new[0]["sector"] == "4"

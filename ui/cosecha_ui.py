@@ -319,7 +319,8 @@ class HarvestHome(PlScreen):
     def refresh(self, *_):
         body = self.clear()
         try:                     # los ensayos ya creados (no los predios) entran solos al calendario
-            new = K.preload(store().all(deleted=True), app().workspaces.list())
+            from ui.design_ui import store as dstore
+            new = K.preload(store().all(deleted=True), app().workspaces.list(), dstore().all())
             for s_ in new:
                 store().save(s_)
             if new:

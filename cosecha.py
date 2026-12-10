@@ -587,13 +587,19 @@ def set_pass_kg(s: dict, puid: str, level: str, kg=None, kg_by: dict | None = No
 
 
 # ------------------------------------------------------------------ ensayos ya creados
+def _rows_text(d: dict) -> str:
+    import re as _re
+    nums = [m.group() for m in (_re.search(r"\d+", r.get("name", "")) for r in d.get("rows", [])) if m]
+    return f"{nums[0]}-{nums[-1]}" if len(nums) > 1 else (nums[0] if nums else "")
+
+
 def ws_uid(code: str) -> str:
     """Uid fijo del ensayo (I+D) en el calendario: el mismo en la app y en la web."""
     import re as _re
     return "ws-" + _re.sub(r"[^a-z0-9]+", "-", str(code or "").lower()).strip("-")
 
 
-def preload(existing: list[dict], workspaces: list[dict]) -> list[dict]:
+def preload(existing: list[dict], workspaces: list[dict], designs=()) -> list[dict]:
     """Ensayos (no predios) que aún no están en el calendario: los nuevos sitios a crear. No
     vuelve a crear uno que se borró (su marca de borrado conserva el uid)."""
     import unicodedata
@@ -610,6 +616,9 @@ def preload(existing: list[dict], workspaces: list[dict]) -> list[dict]:
         uid = ws_uid(w.get("code"))
         if uid in uids or norm(w.get("name")) in names:
             continue
-        s = new_site(w.get("name") or w.get("code"), COLORS[(n + len(out)) % len(COLORS)], uid=uid, ws=w.get("code", ""))
+        des = next((d for d in designs if d.get("ws") == w.get("code")), None)     # creado desde un diseño
+        s = new_site(w.get("name") or w.get("code"), COLORS[(n + len(out)) % len(COLORS)], uid=uid, ws=w.get("code", ""),
+                     **({"design": des["uid"], "rows": _rows_text(des), "place": des.get("place", ""),
+                         "sector": des.get("sector", ""), "riego": des.get("riego", "")} if des else {}))
         out.append(s)
     return out

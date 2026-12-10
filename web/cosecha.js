@@ -205,7 +205,11 @@ async function loadAll() {
   for (const w of wss) {
     const id = `ws-${String(w.code || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}`;
     if (gone.has(id) || names.has(norm(w.name))) continue;
-    const entry = { s: normalize({ uid: id, name: w.name || w.code, ws: w.code, color: COLORS[sites.length % COLORS.length], updated: now() }), id: null };
+    const des = (X.designsCached?.() || []).find((d) => d.ws === w.code);        // creado desde un diseño
+    const nums = des ? des.rows.map((r) => (String(r.name).match(/\d+/) || [""])[0]).filter(Boolean) : [];
+    const entry = { s: normalize({ uid: id, name: w.name || w.code, ws: w.code, color: COLORS[sites.length % COLORS.length], updated: now(),
+      ...(des ? { design: des.uid, rows: nums.length > 1 ? `${nums[0]}-${nums[nums.length - 1]}` : nums[0] || "",
+        place: des.place || "", sector: des.sector || "", riego: des.riego || "" } : {}) }), id: null };
     sites.push(entry); names.add(norm(w.name));
     try { await save(entry); } catch { /* se intenta la próxima vez */ }
   }
