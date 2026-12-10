@@ -158,6 +158,17 @@ def _native_path() -> str:
     return os.path.join(data_subdir("logs"), "nativo.log")
 
 
+def _ended_ok(lines: list[str]) -> bool:
+    """¿La apertura anterior terminó bien? Sí si llegó al final del arranque, o si quedó en
+    segundo plano (sin volver): ahí Android puede cerrarla cuando quiera, aunque alcance a
+    anotar algo más (p. ej. la sincronización cada 10 minutos). Eso no es un cierre al abrir."""
+    if any(ln.endswith(DONE) for ln in lines):
+        return True
+    paused = max((i for i, ln in enumerate(lines) if ln.endswith(PAUSED)), default=-1)
+    back = max((i for i, ln in enumerate(lines) if ln.endswith("vuelve")), default=-1)
+    return paused > back
+
+
 def begin() -> None:
     """Al abrir la app: lee el rastro anterior (¿terminó?) y empieza uno nuevo."""
     global _trail, _native, _previous
@@ -166,7 +177,7 @@ def begin() -> None:
             prev = [ln.rstrip("\n") for ln in f if ln.strip()]
     except OSError:
         prev = []
-    _previous = prev if prev and not prev[-1].endswith((DONE, PAUSED)) else None
+    _previous = prev if prev and not _ended_ok(prev) else None
     native = ""
     try:
         with open(_native_path(), encoding="utf-8", errors="replace") as f:

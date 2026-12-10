@@ -4351,3 +4351,13 @@ def test_pheno_pick_some_parcels(tmp_path):
     assert len(db.pheno_units()) == 4
     db.set_pheno_pick({})
     assert len(db.pheno_units()) == 12
+
+
+def test_crashguard_background_kill_is_not_open_crash():
+    """Pasó a segundo plano, la sincronización anotó otro paso y Android la cerró: no es un
+    cierre al abrir (antes salía «La app se cerró al abrirla» seguido)."""
+    import crashguard as cg
+    assert cg._ended_ok(["abre", "inicio", "sincroniza", "en segundo plano", "sincroniza"])
+    assert cg._ended_ok(["abre", "inicio", cg.DONE, "sincroniza"])
+    assert not cg._ended_ok(["abre", "inicio", "sincroniza"])
+    assert not cg._ended_ok(["abre", "en segundo plano", "vuelve", "sincroniza"])
