@@ -11,7 +11,11 @@ Un ensayo («sitio») es un JSON con sus pasadas:
      "passes": [{"uid", "date": "2026-12-09", "note", "updated", "deleted"}],
      "updated", "deleted"}
 
-* Una pasada anotada = la máquina pasó ese día (confirmada).
+* Una pasada anotada = la máquina pasó ese día (confirmada). Puede llevar lo cosechado:
+  «level» = total (todo el ensayo) | trat (por tratamiento) | parcela (tratamiento × repetición),
+  «kg» = el total y «kg_by» = {"T1": 12.5} o {"T1|0": 3.2} (código | índice de repetición).
+* Rendimiento = kg ÷ plantas × plantas por hectárea («plants_ha», 4.666), con las plantas del
+  diseño enlazado («design»): del ensayo, del tratamiento o de la parcela.
 * Próxima pasada: entre la última + every_min y la última + every_max días.
 * Estado de hoy: sin pasadas · espera · mañana · toca (dentro de la ventana) · atrasada.
 
@@ -30,6 +34,18 @@ DRIVE_DIR = "Calendario de cosecha"
 COLORS = ["#C0392B", "#2E86C1", "#27AE60", "#D68910", "#8E44AD", "#16A085", "#D35400", "#C2185B",
           "#5D6D7E", "#7D6608"]
 EVERY_MIN, EVERY_MAX = 2, 3
+PLANTS_HA = 4666.0
+LEVELS = ("total", "trat", "parcela")
+
+
+def _kg(v):
+    if v in (None, ""):
+        return None
+    try:
+        x = float(str(v).replace(",", "."))
+    except ValueError:
+        return None
+    return round(x, 3) if x >= 0 else None
 DAYS = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
 MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
           "octubre", "noviembre", "diciembre"]
@@ -71,6 +87,8 @@ def normalize(s: dict, i: int = 0) -> dict:
     lo = int(s.get("every_min") or EVERY_MIN)
     hi = int(s.get("every_max") or EVERY_MAX)
     s["every_min"], s["every_max"] = max(1, min(lo, hi)), max(1, lo, hi)
+    s["plants_ha"] = float(s.get("plants_ha") or PLANTS_HA)
+    s["plants"] = int(s.get("plants") or 0)                  # sin diseño: plantas del ensayo a mano
     out = []
     for p in s.get("passes") or []:
         p = dict(p)
@@ -82,6 +100,9 @@ def normalize(s: dict, i: int = 0) -> dict:
         p["note"] = str(p.get("note") or "")
         p.setdefault("updated", "")
         p["deleted"] = bool(p.get("deleted"))
+        p["level"] = p.get("level") if p.get("level") in LEVELS else "total"
+        p["kg"] = _kg(p.get("kg"))
+        p["kg_by"] = {str(k): v for k, v in ((k, _kg(v)) for k, v in (p.get("kg_by") or {}).items()) if v is not None}
         out.append(p)
     out.sort(key=lambda p: (p["date"], p["updated"]))
     s["passes"] = out
@@ -448,3 +469,118 @@ def fire(now: _dt.datetime | None = None, base: str | None = None) -> bool:
             sent = True
     apply_alarm(now + _dt.timedelta(minutes=5), base)       # la de mañana (no re-dispara hoy)
     return sent
+
+
+# ------------------------------------------------------------------ kilos y rendimiento
+def plants_of(site: dict, design: dict | None) -> dict:
+    """Plantas para calcular el rendimiento: {"total", "trat": {T1: n}, "parcela": {"T1|0": n},
+    "names": {T1: nombre}, "reps": [nombres]}. Sin diseño: las plantas anotadas a mano."""
+    if design:
+        import trial_design as T
+        tot = T.totals(design)
+        trat = {c: v["plants"] for c, v in tot.items()}
+        parc = {f"{c}|{r}": n for c, v in tot.items() for r, n in v["reps"].items()}
+        order = [t["code"] for t in design.get("treatments", []) if t["code"] in trat]
+        return {"total": sum(trat.values()), "trat": {c: trat[c] for c in order}, "parcela": parc,
+                "names": {t["code"]: t.get("name", "") for t in design.get("treatments", [])},
+                "colors": {t["code"]: t.get("color", "") for t in design.get("treatments", [])},
+                "reps": [r.get("name", "") for r in design.get("reps", [])]}
+    return {"total": int(site.get("plants") or 0), "trat": {}, "parcela": {}, "names": {}, "colors": {}, "reps": []}
+
+
+def unit_label(key: str, plants: dict) -> str:
+    """«T1» o «T1 · Rep. 2» (parcela)."""
+    if "|" in key:
+        c, r = key.split("|")
+        reps = plants.get("reps") or []
+        rn = reps[int(r)] if r.isdigit() and int(r) < len(reps) else f"Rep. {int(r) + 1}"
+        return f"{c} · {rn}"
+    return key
+
+
+def pass_kg(p: dict) -> float | None:
+    """Kilos de la pasada (el total anotado o la suma de lo pesado por tratamiento / parcela)."""
+    if p.get("level") in ("trat", "parcela") and p.get("kg_by"):
+        return round(sum(p["kg_by"].values()), 3)
+    return p.get("kg")
+
+
+def kg_ha(kg: float | None, plants: int, plants_ha: float) -> float | None:
+    if kg is None or not plants:
+        return None
+    return round(kg / plants * plants_ha, 1)
+
+
+def pass_trat_kg(p: dict) -> dict:
+    """{T1: kg} de la pasada (las parcelas se suman a su tratamiento)."""
+    if p.get("level") == "trat":
+        return dict(p.get("kg_by") or {})
+    if p.get("level") == "parcela":
+        out: dict = {}
+        for k, v in (p.get("kg_by") or {}).items():
+            c = k.split("|")[0]
+            out[c] = round(out.get(c, 0) + v, 3)
+        return out
+    return {}
+
+
+def harvest_series(site: dict, design: dict | None) -> list[dict]:
+    """Por pasada con kilos: fecha, kg y kg/ha del ensayo y de cada tratamiento (y parcela), y lo
+    acumulado en la temporada. Lo que se grafica y se exporta."""
+    pl = plants_of(site, design)
+    pha = site.get("plants_ha") or PLANTS_HA
+    acc_total, acc_trat, acc_parc = 0.0, {}, {}
+    out = []
+    for p in sorted((x for x in site.get("passes", []) if not x.get("deleted")), key=lambda x: x["date"]):
+        kg = pass_kg(p)
+        if kg is None:
+            continue
+        acc_total += kg
+        trat = pass_trat_kg(p)
+        parc = dict(p.get("kg_by") or {}) if p.get("level") == "parcela" else {}
+        for c, v in trat.items():
+            acc_trat[c] = acc_trat.get(c, 0) + v
+        for k, v in parc.items():
+            acc_parc[k] = acc_parc.get(k, 0) + v
+        out.append({"date": p["date"], "level": p.get("level", "total"), "kg": kg,
+                    "kg_ha": kg_ha(kg, pl["total"], pha), "acc_kg": round(acc_total, 3),
+                    "acc_kg_ha": kg_ha(acc_total, pl["total"], pha),
+                    "trat": {c: {"kg": v, "kg_ha": kg_ha(v, pl["trat"].get(c, 0), pha),
+                                 "acc_kg": round(acc_trat[c], 3), "acc_kg_ha": kg_ha(acc_trat[c], pl["trat"].get(c, 0), pha)}
+                             for c, v in trat.items()},
+                    "parcela": {k: {"kg": v, "kg_ha": kg_ha(v, pl["parcela"].get(k, 0), pha),
+                                    "acc_kg_ha": kg_ha(acc_parc[k], pl["parcela"].get(k, 0), pha)}
+                                for k, v in parc.items()}})
+    return out
+
+
+def harvest_csv(site: dict, design: dict | None) -> str:
+    """Una fila por pasada y unidad (ensayo, tratamiento, parcela): para la planilla o el gráfico."""
+    import csv
+    import io
+    pl = plants_of(site, design)
+    pha = site.get("plants_ha") or PLANTS_HA
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=";")
+    w.writerow(["Ensayo", "Fecha", "Nivel", "Unidad", "Nombre", "Plantas", "Kg", "Kg/ha", "Kg acumulado", "Kg/ha acumulado"])
+    f = lambda v: "" if v is None else str(v).replace(".", ",")       # noqa: E731
+    for r in harvest_series(site, design):
+        w.writerow([site["name"], r["date"], "ensayo", "Total", "", pl["total"], f(r["kg"]), f(r["kg_ha"]),
+                    f(r["acc_kg"]), f(r["acc_kg_ha"])])
+        for c, v in r["trat"].items():
+            w.writerow([site["name"], r["date"], "tratamiento", c, pl["names"].get(c, ""), pl["trat"].get(c, ""),
+                        f(v["kg"]), f(v["kg_ha"]), f(v["acc_kg"]), f(v["acc_kg_ha"])])
+        for k, v in r["parcela"].items():
+            w.writerow([site["name"], r["date"], "parcela", unit_label(k, pl), pl["names"].get(k.split("|")[0], ""),
+                        pl["parcela"].get(k, ""), f(v["kg"]), f(v["kg_ha"]), "", f(v["acc_kg_ha"])])
+    return buf.getvalue()
+
+
+def set_pass_kg(s: dict, puid: str, level: str, kg=None, kg_by: dict | None = None) -> None:
+    for p in s["passes"]:
+        if p["uid"] == puid:
+            p["level"] = level if level in LEVELS else "total"
+            p["kg"] = _kg(kg) if p["level"] == "total" else None
+            p["kg_by"] = {k: _kg(v) for k, v in (kg_by or {}).items() if _kg(v) is not None} if p["level"] != "total" else {}
+            p["updated"] = now()
+    s["updated"] = now()

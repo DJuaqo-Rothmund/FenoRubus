@@ -132,3 +132,34 @@ def test_morning_notification(tmp_path, monkeypatch):
     assert K.fire(dt.datetime(2026, 12, 10, 6, 0), base) is True
     assert sent and sent[0][1] == N.HARVEST_NOTIFICATION_ID
     assert K.fire(dt.datetime(2026, 12, 8, 6, 0), base) is False
+
+
+def test_harvest_weight_and_yield():
+    """Kilos por pasada a distintos niveles → kg/ha con las plantas del diseño (4.666 pl/ha)."""
+    import json
+    import trial_design as T
+    d = T.normalize(json.load(open("assets/disenos/CANAS.json", encoding="utf-8")))   # 146 plantas por tratamiento
+    s = K.new_site("Cañas", design=d["uid"])
+    p1 = K.add_pass(s, "2026-12-01")
+    p2 = K.add_pass(s, "2026-12-04")
+    p3 = K.add_pass(s, "2026-12-07")
+    K.set_pass_kg(s, p1["uid"], "total", kg="43,8")                          # todo el ensayo (438 plantas)
+    K.set_pass_kg(s, p2["uid"], "trat", kg_by={"T1": 14.6, "T2": 7.3, "T3": "2,92"})
+    K.set_pass_kg(s, p3["uid"], "parcela", kg_by={"T1|0": 1.3, "T1|1": 1.3, "T2|0": 1.0})
+    s = K.normalize(s)
+    ser = K.harvest_series(s, d)
+    assert [r["date"] for r in ser] == ["2026-12-01", "2026-12-04", "2026-12-07"]
+    assert ser[0]["kg"] == 43.8 and ser[0]["kg_ha"] == round(43.8 / 438 * 4666, 1)
+    assert ser[1]["trat"]["T1"]["kg_ha"] == round(14.6 / 146 * 4666, 1)          # 466,6 kg/ha
+    assert ser[2]["trat"]["T1"]["kg"] == 2.6                                       # parcelas sumadas
+    plots = K.plants_of(s, d)["parcela"]
+    assert ser[2]["parcela"]["T1|0"]["kg_ha"] == round(1.3 / plots["T1|0"] * 4666, 1)
+    assert ser[2]["acc_kg"] == round(43.8 + 24.82 + 3.6, 3)
+    assert ser[2]["trat"]["T1"]["acc_kg"] == 17.2                                  # 14,6 + 2,6
+    csv = K.harvest_csv(s, d)
+    assert "Kg/ha" in csv and "tratamiento;T1" in csv and "parcela;T1 · Rep. 1" in csv
+    # sin diseño: con las plantas anotadas a mano
+    s2 = K.new_site("Sin diseño", plants=100)
+    q = K.add_pass(s2, "2026-12-02")
+    K.set_pass_kg(s2, q["uid"], "total", kg=10)
+    assert K.harvest_series(K.normalize(s2), None)[0]["kg_ha"] == 466.6

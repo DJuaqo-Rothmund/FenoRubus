@@ -129,13 +129,110 @@ def _long(d: _dt.date) -> str:
 
 
 def record_pass(s: dict, day, done=None):
+    """Anota la pasada y pregunta los kilos cosechados (se pueden dejar para después)."""
     s = store().get(s["uid"]) or s
-    K.add_pass(s, day)
+    p = K.add_pass(s, day)
     store().save(s)
     app().toast(f"Pasada anotada: {s['name']} · {_long(day)}")
     if done:
         done()
     sync_now()
+    weight_dialog(s, p["uid"], done)
+
+
+def design_of(s: dict) -> dict | None:
+    """El diseño enlazado al ensayo (de ahí salen las plantas para el rendimiento)."""
+    try:
+        from ui.design_ui import store as dstore
+        if s.get("design"):
+            d = dstore().get(s["design"])
+            if d:
+                return d
+        import unicodedata
+        norm = lambda t: unicodedata.normalize("NFD", str(t or "")).encode("ascii", "ignore").decode().lower().strip()  # noqa: E731
+        return next((d for d in dstore().all() if norm(d["name"]) == norm(s["name"])), None)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def weight_dialog(site: dict, puid: str, done=None):
+    """Kilos cosechados en una pasada: del ensayo completo, por tratamiento o por parcela."""
+    from kivy.uix.scrollview import ScrollView
+    s = store().get(site["uid"]) or site
+    p = next((x for x in s["passes"] if x["uid"] == puid), None)
+    if not p:
+        return
+    d = design_of(s)
+    pl = K.plants_of(s, d)
+    st = {"level": p.get("level") or "total"}
+    vals = {"total": p.get("kg")} if p.get("level") == "total" else dict(p.get("kg_by") or {})
+    fields = {}
+    outer = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(6))
+
+    def keep():
+        for k, f in fields.items():
+            vals[k] = f.text
+
+    def draw():
+        keep()
+        fields.clear()
+        outer.clear_widgets()
+        outer.add_widget(lbl(f"{_long(_dt.date.fromisoformat(p['date'])).capitalize()} · {s['name']}", 13, True, GREEN))
+        if not pl["total"]:
+            outer.add_widget(lbl("Sin plantas para el rendimiento: enlace el ensayo a su diseño o anote sus plantas "
+                                 "(editar ensayo).", 11.5, False, theme.MUTED))
+        levels = [("total", "Todo el ensayo")]
+        if pl["trat"]:
+            levels += [("trat", "Por tratamiento"), ("parcela", "Por parcela")]
+        outer.add_widget(pills_row([(n, lambda k=k: (st.update(level=k), draw()), st["level"] == k, None, GREEN)
+                                    for k, n in levels], 36))
+        box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(4))
+        if st["level"] == "total":
+            keys = [("total", f"Kilos de todo el ensayo ({pl['total']} plantas)")]
+        elif st["level"] == "trat":
+            keys = [(c, f"{c} {pl['names'].get(c, '')} · kg ({n} plantas)") for c, n in pl["trat"].items()]
+        else:
+            keys = [(k, f"{K.unit_label(k, pl)} · kg ({n} plantas)") for k, n in sorted(
+                pl["parcela"].items(), key=lambda kv: (list(pl["trat"]).index(kv[0].split('|')[0]) if kv[0].split('|')[0] in pl["trat"] else 99,
+                                                        int(kv[0].split('|')[1])))]
+        for k, hint in keys:
+            v = vals.get(k)
+            f = field(hint, "" if v in (None, "") else T_fmt(v))
+            fields[k] = f
+            box.add_widget(f)
+        if len(keys) > 5:
+            sv = ScrollView(size_hint_y=None, height=dp(330), do_scroll_x=False)
+            sv.add_widget(box)
+            outer.add_widget(sv)
+        else:
+            outer.add_widget(box)
+    draw()
+
+    def ok(_):
+        keep()
+        cur = store().get(s["uid"]) or s
+        if st["level"] == "total":
+            K.set_pass_kg(cur, puid, "total", kg=vals.get("total"))
+        else:
+            want = set(pl["trat"]) if st["level"] == "trat" else set(pl["parcela"])
+            K.set_pass_kg(cur, puid, st["level"], kg_by={k: v for k, v in vals.items() if k in want})
+        store().save(K.normalize(cur))
+        kg = K.pass_kg(next(x for x in K.normalize(cur)["passes"] if x["uid"] == puid))
+        if kg is not None:
+            kh = K.kg_ha(kg, pl["total"], cur.get("plants_ha") or K.PLANTS_HA)
+            app().toast(f"Cosecha: {T_fmt(kg)} kg" + (f" · {T_fmt(kh)} kg/ha" if kh is not None else ""))
+        sync_now()
+        if done:
+            done()
+    form_dialog("Kilos cosechados", outer, ok, ok_text="GUARDAR")
+
+
+def T_fmt(v) -> str:
+    try:
+        v = float(str(v).replace(",", "."))
+    except ValueError:
+        return str(v)
+    return (f"{v:.2f}".rstrip("0").rstrip(".")).replace(".", ",")
 
 
 # ============================================================================ calendario del mes
@@ -335,8 +432,10 @@ class HarvestSite(PlScreen):
                               ("Otro día…", lambda: pick_day(f"¿Qué día pasó por {s['name']}?",
                                                              lambda d: record_pass(s, d, self.refresh)), "g")], 46))
         body.add_widget(k)
+        des = design_of(s)
+        pl = K.plants_of(s, des)
         p = card()
-        p.add_widget(section("Pasadas de la máquina"))
+        p.add_widget(section("Pasadas de la máquina y cosecha"))
         ps = [x for x in s["passes"] if not x["deleted"]]
         if not ps:
             p.add_widget(lbl("Aún no hay pasadas anotadas.", 13, False, theme.MUTED))
@@ -345,12 +444,65 @@ class HarvestSite(PlScreen):
             d = _dt.date.fromisoformat(x["date"])
             gap = f" · {(d - prev).days} días después" if prev else ""
             prev = d
-            row = PlRow(title=_long(d).capitalize(), subtitle=f"pasó la máquina{gap}", value="Quitar",
-                        swatch=swatch(s["color"]))
-            row.bind(on_release=lambda *_, x=x: self.remove(x))
+            kg = K.pass_kg(x)
+            kh = K.kg_ha(kg, pl["total"], s["plants_ha"]) if kg is not None else None
+            sub = (f"[b]{T_fmt(kg)} kg[/b]" + (f" · {T_fmt(kh)} kg/ha" if kh is not None else "")
+                   + {"trat": " · por tratamiento", "parcela": " · por parcela"}.get(x.get("level"), "")
+                   if kg is not None else "sin pesar · toque para anotar los kilos") + gap
+            row = PlRow(title=_long(d).capitalize(), subtitle=sub, value="Kilos ›", swatch=swatch(s["color"]))
+            row.bind(on_release=lambda *_, x=x: self.pass_menu(x))
             p.add_widget(row)
         body.add_widget(p)
+        body.add_widget(self.yield_card(s, des, pl))
         body.add_widget(buttons([("Eliminar del calendario", self.delete, "g")], height=44))
+
+    def pass_menu(self, x):
+        confirm(_long(_dt.date.fromisoformat(x["date"])).capitalize(), "¿Qué quiere hacer con esta pasada?",
+                [("Anotar kilos", lambda: weight_dialog(store().get(self.uid), x["uid"], self.refresh)),
+                 ("Quitar pasada", lambda: self.remove(x))])
+
+    def yield_card(self, s, des, pl):
+        """Rendimiento de la temporada: acumulado (ensayo y tratamientos), la curva por fecha y exportar."""
+        k = card()
+        k.add_widget(section("Rendimiento"))
+        ser = K.harvest_series(s, des)
+        src = f"plantas del diseño «{des['name']}»" if des else ("plantas anotadas" if s["plants"] else "sin plantas")
+        pha = f"{round(s['plants_ha']):,}".replace(",", ".")
+        k.add_widget(lbl(f"{pl['total']} plantas ({src}) · {pha} plantas/ha · {ic('circle', GREEN, 10)} línea gruesa = todo el ensayo",
+                         12, False, theme.MUTED))
+        if not ser:
+            k.add_widget(lbl("Anote los kilos de cada pasada para ver la curva de cosecha.", 13, False, theme.MUTED))
+            return k
+        last = ser[-1]
+        k.add_widget(lbl(f"Acumulado: [b]{T_fmt(last['acc_kg'])} kg[/b]"
+                         + (f" · [b]{T_fmt(last['acc_kg_ha'])} kg/ha[/b]" if last["acc_kg_ha"] is not None else ""), 15, False, GREEN))
+        acc = {}
+        for r in ser:
+            for c, v in r["trat"].items():
+                acc[c] = v
+        for c, v in acc.items():
+            col = pl["colors"].get(c) or "#6E7E75"
+            k.add_widget(lbl(f"{ic('square-rounded', col, 13)} [b]{c}[/b] {pl['names'].get(c, '')}: {T_fmt(v['acc_kg'])} kg"
+                             + (f" · {T_fmt(v['acc_kg_ha'])} kg/ha" if v["acc_kg_ha"] is not None else ""), 13))
+        mode = getattr(self, "chart_mode", "pass")
+        k.add_widget(pills_row([("Por pasada", lambda: self.set_mode("pass"), mode == "pass", 120, GREEN),
+                                ("Acumulado", lambda: self.set_mode("acc"), mode == "acc", 120, GREEN)], 34))
+        k.add_widget(YieldChart(series=ser, plants=pl, mode=mode, color=s["color"], size_hint_y=None, height=dp(220)))
+        k.add_widget(buttons([("Exportar planilla (CSV)", lambda: self.export(s, des), "g")], 40))
+        return k
+
+    def set_mode(self, m):
+        self.chart_mode = m
+        self.refresh()
+
+    def export(self, s, des):
+        import os
+        from platform_utils import data_subdir
+        name = "".join(ch if ch.isalnum() or ch in " ._-" else "-" for ch in s["name"]).strip() or "cosecha"
+        path = os.path.join(data_subdir("exportados"), f"{name} · cosecha.csv")
+        with open(path, "w", encoding="utf-8-sig") as f:
+            f.write(K.harvest_csv(s, des))
+        app().report_actions(path, title="Planilla de cosecha", info=f"{os.path.basename(path)}", viewable=False)
 
     def remove(self, x):
         def go():
@@ -372,6 +524,68 @@ class HarvestSite(PlScreen):
                 [("Eliminar", go)])
 
 
+# ============================================================================ curva de cosecha
+class YieldChart(Widget):
+    """kg/ha por fecha (cada pasada, o acumulado): el ensayo (línea gruesa) y cada tratamiento."""
+    series = ListProperty([])
+    plants = ObjectProperty(None, allownone=True)
+    mode = ObjectProperty("pass")
+    color = ObjectProperty("#2E7D5B")
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.bind(pos=self._draw, size=self._draw, series=self._draw, mode=self._draw)
+
+    def _lines(self):
+        key = "acc_kg_ha" if self.mode == "acc" else "kg_ha"
+        out = [("Ensayo", "#1F3B2D", [(r["date"], r[key]) for r in self.series if r[key] is not None], dp(2.6))]
+        pl = self.plants or {}
+        for c in (pl.get("trat") or {}):
+            pts = [(r["date"], r["trat"][c][key]) for r in self.series if c in r["trat"] and r["trat"][c][key] is not None]
+            if pts:
+                out.append((c, (pl.get("colors") or {}).get(c) or "#6E7E75", pts, dp(1.6)))
+        return out
+
+    def _draw(self, *_):
+        self.canvas.clear()
+        for w in list(self.children):
+            self.remove_widget(w)
+        lines = self._lines()
+        pts_all = [p for _n, _c, pts, _w in lines for p in pts]
+        if not pts_all:
+            return
+        days = sorted({_dt.date.fromisoformat(d) for d, _v in pts_all})
+        d0, d1 = days[0], days[-1]
+        span = max(1, (d1 - d0).days)
+        vmax = max(v for _d, v in pts_all) or 1
+        L, B, R, Tp = dp(46), dp(26), dp(10), dp(10)
+        W, H = self.width - L - R, self.height - B - Tp
+        X = lambda d: self.x + L + ((_dt.date.fromisoformat(d) - d0).days / span) * W if span else self.x + L + W / 2  # noqa: E731
+        Y = lambda v: self.y + B + v / vmax * H * .92                                                                      # noqa: E731
+        with self.canvas:
+            Color(*c("#1F3B2D", .12))
+            for i in range(5):
+                y = self.y + B + H * .92 * i / 4
+                Line(points=[self.x + L, y, self.x + L + W, y], width=1)
+            for name, col, pts, w in lines:
+                Color(*c(col))
+                xy = [v for d, val in pts for v in (X(d), Y(val))]
+                if len(xy) >= 4:
+                    Line(points=xy, width=w)
+                for d, val in pts:
+                    Ellipse(pos=(X(d) - dp(3), Y(val) - dp(3)), size=(dp(6), dp(6)))
+        for i in range(5):                       # eje: kg/ha
+            v = vmax * i / 4
+            self.add_widget(Label(text=T_fmt(round(v)), font_size=sp(10), color=c(theme.MUTED), size=(L - dp(4), dp(14)),
+                                  pos=(self.x, self.y + B + H * .92 * i / 4 - dp(7)), halign="right", text_size=(L - dp(6), None)))
+        for d in (days if len(days) <= 6 else days[::max(1, len(days) // 5)]):
+            self.add_widget(Label(text=f"{d.day}/{d.month}", font_size=sp(10), color=c(theme.MUTED), size=(dp(40), dp(14)),
+                                  pos=(X(d.isoformat()) - dp(20), self.y + dp(4))))
+        self.add_widget(Label(text="kg/ha" + (" acumulado" if self.mode == "acc" else ""), font_size=sp(10),
+                              color=c(theme.MUTED), size=(dp(120), dp(14)), pos=(self.x + L, self.top - dp(12)),
+                              halign="left", text_size=(dp(120), None)))
+
+
 # ============================================================================ nuevo / editar
 def edit_site(s: dict | None, done=None):
     """Datos del ensayo: nombre, color, hileras, ubicación (para el mapa) y cada cuántos días."""
@@ -386,6 +600,8 @@ def edit_site(s: dict | None, done=None):
     f_riego = field("Equipo de riego", s["riego"])
     f_min = field("Vuelve desde (días)", s["every_min"], "int")
     f_max = field("Vuelve hasta (días)", s["every_max"], "int")
+    f_pha = field("Plantas por hectárea", T_fmt(s.get("plants_ha") or K.PLANTS_HA))
+    f_pl = field("Plantas del ensayo (si no tiene diseño)", s.get("plants") or "", "int")
     try:                                     # tomar los datos de un diseño de ensayo
         from ui.design_ui import store as dstore
         designs = dstore().all()
@@ -407,6 +623,11 @@ def edit_site(s: dict | None, done=None):
     two.add_widget(f_min)
     two.add_widget(f_max)
     box.add_widget(two)
+    box.add_widget(section("Para el rendimiento (kg/ha)"))
+    two2 = MDBoxLayout(size_hint_y=None, height=dp(56), spacing=dp(8))
+    two2.add_widget(f_pha)
+    two2.add_widget(f_pl)
+    box.add_widget(two2)
     box.add_widget(section("Color en el calendario"))
     col_box = MDBoxLayout(adaptive_height=True)
 
@@ -429,7 +650,8 @@ def edit_site(s: dict | None, done=None):
         cur = store().get(s["uid"]) or s
         cur.update(name=name, rows=f_rows.text.strip(), place=f_place.text.strip(), sector=f_sector.text.strip(),
                    riego=f_riego.text.strip(), color=s["color"], design=s.get("design", ""),
-                   every_min=_num(f_min.text, int) or K.EVERY_MIN, every_max=_num(f_max.text, int) or K.EVERY_MAX)
+                   every_min=_num(f_min.text, int) or K.EVERY_MIN, every_max=_num(f_max.text, int) or K.EVERY_MAX,
+                   plants_ha=_num(f_pha.text) or K.PLANTS_HA, plants=_num(f_pl.text, int) or 0)
         store().save(K.normalize(cur))
         sync_now()
         if done:
