@@ -166,3 +166,17 @@ def test_border_row():
     d["rows"].insert(0, b)
     import design_trial as DT
     assert len(DT.plan(d)["parcels"]) == 33
+
+
+def test_link_existing_workspace_without_touching_it():
+    """Enlazar un diseño con un ensayo ya hecho: solo se anota en el diseño (ws y ws_map); con
+    significados distintos de orden se emparejan por nombre."""
+    import design_trial as DT
+    d = T.normalize({"name": "Otro nombre", "treatments": [{"code": "A", "name": "Suntec"}, {"code": "B", "name": "Testigo"}],
+                     "rows": [{"name": "Hilera 1", "items": [{"t": "plot", "code": "A", "rep": 0, "plants": 4},
+                                                             {"t": "plot", "code": "B", "rep": 0, "plants": 4}]}]})
+    DT.link_to_workspace(d, "BS", [0, 1], {0: "Testigo", 1: "Suntec"})
+    assert d["ws"] == "BS" and d["ws_map"] == {"A": 1, "B": 0}
+    vs = [{"id": 10, "treatment": 0, "rep": 1, "name": ""}, {"id": 11, "treatment": 1, "rep": 1, "name": ""}]
+    assert DT.parcel_map(d, "BS", vs, {0: "Testigo", 1: "Suntec"}) == {("A", 0): 11, ("B", 0): 10}
+    assert DT.find_design([d], "BS", "nada que ver") is d

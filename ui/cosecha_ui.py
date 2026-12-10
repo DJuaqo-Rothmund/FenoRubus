@@ -532,22 +532,19 @@ class HarvestHome(PlScreen):
             isq = day in K.maybe_dates(s)
             w = K.next_window(s)
             due = bool(w and w[0] <= day <= w[1]) and not did
-            row = MDBoxLayout(size_hint_y=None, height=dp(38), spacing=dp(6))
-            row.add_widget(lbl(f"{ic('square-rounded', s['color'], 13)} {s['name']}"
-                               + (f"  [color=#B7791F]· le toca[/color]" if due else ""), 12.5, did))
+            blk = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(3), padding=(0, dp(4), 0, dp(6)))
+            blk.add_widget(lbl(f"{ic('square-rounded', s['color'], 14)}  [b]{s['name']}[/b]"
+                               + ("   [color=#B7791F]le toca[/color]" if due else "")
+                               + ("   [color=#2E7D5B]pasó[/color]" if did else ""), 14))
+            btns = []
             if did:
-                b = pill("Ya pasó", lambda s=s: actions(s), True, 84, s["color"], 32, 12)
-            elif day <= today:
-                b = pill("Pasó", lambda s=s: mark(s), False, 84, s["color"], 32, 12)
+                btns.append(("Ya pasó · kilos, fecha o quitar", lambda s=s: actions(s), True, s["color"]))
             else:
-                b = None
-            if b is not None:
-                row.add_widget(b)
-            if not did:
-                row.add_widget(pill("Posible", lambda s=s: maybe(s), isq, 88, s["color"], 32, 12))
-            else:
-                row.add_widget(MDBoxLayout(size_hint_x=None, width=dp(88)))
-            box.add_widget(row)
+                if day <= today:
+                    btns.append(("Pasó", lambda s=s: mark(s), False, s["color"]))
+                btns.append(("Posible", lambda s=s: maybe(s), isq, s["color"]))
+            blk.add_widget(wrap_pills(btns, 34))
+            box.add_widget(blk)
         sv = ScrollView(size_hint_y=None, do_scroll_x=False)
         sv.add_widget(box)
         from kivy.core.window import Window

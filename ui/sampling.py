@@ -142,6 +142,11 @@ def rename_unit_dialog(variety_id: int, on_done=None):
     form_dialog("Cambiar nombre del punto", form, ok)
 
 
+def T_loc(d):
+    import trial_design as T
+    return T.location(d) or f"{len(d.get('rows', []))} hileras"
+
+
 class SamplingTab(MDBoxLayout):
     extra = BooleanProperty(False)        # se ve el muestreo extra («Semana 44.5»)
     extra_text = StringProperty("+ Muestreo extra")
@@ -301,6 +306,12 @@ class SamplingTab(MDBoxLayout):
             fast_clear(tog)
             tog.width, tog.opacity, tog.disabled = 0, 0, True
             self._show_list(box, True)
+            ws = getattr(a, "workspace", None) or {}
+            if rows and ws.get("profile") != "predio" and not a.db.images_only:
+                from kivy.factory import Factory
+                b = Factory.GhostButton(icon="link-variant", text="Enlazar un diseño de ensayo (plano y colores)")
+                b.bind(on_release=lambda *_: self.link_design())
+                pbox.add_widget(b)
             return
         mode = getattr(self, "_mode", "lista")
         tog.opacity, tog.disabled = 1, False
@@ -397,6 +408,31 @@ class SamplingTab(MDBoxLayout):
             b.bind(on_release=lambda *_: self.link_dialog(link))
             k.add_widget(b)
         return k
+
+    def link_design(self):
+        """Elegir el diseño de este ensayo (sin cambiar el ensayo: solo se anota en el diseño)."""
+        import design_trial as DT
+        from ui.common import pick_dialog
+        from ui.design_ui import store, sync_now
+        a = app()
+        ds = [d for d in store().all() if not d.get("plant_trial")]
+        if not ds:
+            a.toast("No hay diseños de ensayo todavía (Inicio › Diseño de ensayos)")
+            return
+        code = (a.workspace or {}).get("code", "")
+
+        def pick(d):
+            nums = sorted({v["treatment"] for v in a.db.list_varieties()
+                           if v.get("treatment") is not None and v["treatment"] >= 0})
+            DT.link_to_workspace(d, code, nums, a.db.treatment_names() if a.db.is_trial else {})
+            store().save(d)
+            sync_now()
+            self._mode = "plano"
+            a.toast(f"Enlazado con «{d['name']}» · revise el enlace bajo el plano")
+            self.refresh()
+        pick_dialog("Diseño de este ensayo", [(d["name"], ("enlazado con otro ensayo: " + d["ws"]) if d.get("ws") and d["ws"] != code
+                                                else T_loc(d), lambda d=d: pick(d)) for d in ds],
+                    subtitle="El ensayo y sus registros no cambian: solo se anota el enlace en el diseño.")
 
     def link_dialog(self, link):
         """Elegir, para cada tratamiento del diseño, su tratamiento del ensayo. Queda guardado en

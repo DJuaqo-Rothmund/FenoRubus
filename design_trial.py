@@ -205,9 +205,10 @@ def treatment_map(d: dict, ws_code: str, nums: list[int], trt_names: dict | None
         if (d.get("ws") or "").upper() == (ws_code or "").upper() else {}
     if saved:
         return {t["code"]: saved[t["code"]] for t in p["treatments"] if t["code"] in saved}
-    if (d.get("ws") or "").upper() == (ws_code or "").upper() and ws_code:
-        return {t["code"]: t["num"] for t in p["treatments"]}
+    linked = (d.get("ws") or "").upper() == (ws_code or "").upper() and bool(ws_code)
     names = {k: _norm(v) for k, v in (trt_names or {}).items()}
+    if linked and not names:                  # creado desde el diseño y sin significados: sus números
+        return {t["code"]: t["num"] for t in p["treatments"]}
     out, used = {}, set()
     for t in p["treatments"]:                         # mismo significado
         keys = {_norm(t["name"]), _norm(t["code"]), _norm(t["label"])} - {""}
@@ -232,7 +233,23 @@ def treatment_map(d: dict, ws_code: str, nums: list[int], trt_names: dict | None
                 used.add(cand[0])
     rest_t = [t for t in p["treatments"] if t["code"] not in out]
     rest_n = [n for n in nums if n not in used]
+    if linked:                                # enlazado: lo que falte, por el número del diseño
+        for t in rest_t:
+            if t["num"] in nums and t["num"] not in used:
+                out[t["code"]] = t["num"]
+                used.add(t["num"])
+        rest_t = [t for t in p["treatments"] if t["code"] not in out]
+        rest_n = [n for n in nums if n not in used]
     if rest_t and len(rest_t) == len(rest_n):
         for t, n in zip(rest_t, rest_n):
             out[t["code"]] = n
     return out
+
+
+def link_to_workspace(d: dict, ws_code: str, nums: list[int], trt_names: dict) -> dict:
+    """Enlaza el diseño con un ensayo de muestreo que YA existe, sin tocar el ensayo: solo se
+    anota en el diseño cuál es su ensayo y qué tratamiento del diseño es cuál del ensayo."""
+    d["ws"] = ws_code
+    d.pop("ws_map", None)
+    d["ws_map"] = {k: int(v) for k, v in treatment_map(d, ws_code, nums, trt_names).items()}
+    return d

@@ -881,6 +881,12 @@ class DesignEditor(PlScreen):
                                      ("Orientar…", self.edit_info, "g")], height=42))
         body.add_widget(buttons([("Compartir imagen", lambda: self.export("png"), "d"),
                                  ("PDF", lambda: self.export("pdf"), "g")], height=48))
+        wsl = app().workspaces.by_code(d.get("ws") or "") if d.get("ws") else None
+        if wsl:
+            body.add_widget(Factory.Muted(text=f"Enlazado con el ensayo «{wsl['name']}» ({wsl['code']}): mismos colores y "
+                                               "plano en su muestreo y sus datos."))
+        body.add_widget(buttons([("Enlazar con un ensayo que ya existe" if not wsl else "Cambiar el enlace",
+                                  self.link_dialog, "g")], height=44))
         body.add_widget(buttons([("Actualizar el ensayo de muestreo" if d.get("ws") else "Convertir en ensayo de muestreo",
                                   self.to_trial, "p")], height=46))
         body.add_widget(Factory.Muted(text="El plano se arma solo con los tramos de cada hilera. Las parcelas "
@@ -910,6 +916,40 @@ class DesignEditor(PlScreen):
             return
         app().report_actions(path, title="Plano listo", info=f"{os.path.basename(path)} · {len(data) // 1024} KB",
                              viewable=kind == "pdf")
+
+    def link_dialog(self):
+        """Enlazar el diseño con un ensayo de muestreo que YA existe, sin cambiar nada del ensayo:
+        el diseño anota cuál es su ensayo y qué tratamiento es cuál (se puede afinar después en el
+        muestreo › Plano › Ajustar enlace)."""
+        import design_trial as DT
+        from ui.common import pick_dialog
+        a = app()
+        wss = [w for w in a.workspaces.list() if w.get("profile") != "predio" and w.get("kind") != "predio"]
+        if not wss:
+            a.toast("No hay ensayos I+D creados")
+            return
+
+        def pick(w):
+            try:
+                db = a.db if (getattr(a, "workspace", None) or {}).get("code") == w["code"] else a.workspaces.open(w)
+                nums = sorted({v["treatment"] for v in db.list_varieties()
+                               if v.get("treatment") is not None and v["treatment"] >= 0})
+                names = db.treatment_names() if db.is_trial else {}
+            except Exception:  # noqa: BLE001
+                nums, names = [], {}
+            DT.link_to_workspace(self.d, w["code"], nums, names)
+            self.save()
+            tm = self.d.get("ws_map") or {}
+            pairs = ", ".join(f"{c} = T{n}" + (f" {names[n]}" if names.get(n) else "") for c, n in tm.items())
+            miss = [t["code"] for t in T.normalize(self.d)["treatments"] if t["code"] not in tm]
+            from ui.common import confirm
+            confirm(f"Enlazado con «{w['name']}»",
+                    "El ensayo no se modificó. " + (f"Tratamientos: {pairs}." if pairs else "")
+                    + (f"\nSin pareja: {', '.join(miss)} (ajústelo en Fenología › Plano › Ajustar enlace)." if miss else "")
+                    + "\n\nEn su muestreo verá el plano y los colores del diseño.", [("Listo", None)])
+        pick_dialog("Enlazar con un ensayo", [(w["name"], f"{w['code']} · {w.get('kind', '')}", lambda w=w: pick(w))
+                                             for w in wss],
+                    subtitle="Solo se anota el enlace en el diseño: el ensayo y sus registros quedan iguales.")
 
     def to_trial(self):
         """Crea (o pone al día) el ensayo de la app con las parcelas del diseño: tratamientos,
