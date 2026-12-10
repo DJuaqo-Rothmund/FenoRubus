@@ -377,13 +377,15 @@ class DesignEditor(PlScreen):
                          + (f" · {st['borde']} de borde" if st["borde"] else "")
                          + (f" · {st['empty']} sin planta" if st["empty"] else "")
                          + (f" · {st['free']} libres" if st["free"] else "")
-                         + " · la cabecera a la izquierda", 12.5, False, theme.MUTED))
+                         + " · la cabecera a la izquierda"
+                         + (f" · [b]sector {row['sector'] or d.get('sector') or '—'} · equipo {row['riego'] or d.get('riego') or '—'}[/b]"
+                            if row.get("sector") or row.get("riego") else ""), 12.5, False, theme.MUTED))
         strip = RowStrip(design=d, row=row, size_hint_y=None, height=dp(34),
                          selected=[self.sel] if self.sel >= 0 else [])
         k.add_widget(strip)
         k.add_widget(buttons([("‹ Mover", lambda: self.move_row(-1), "g"), ("Mover a…", self.move_row_to, "g"),
                               ("Mover ›", lambda: self.move_row(1), "g")], height=38))
-        k.add_widget(buttons([("Renombrar", self.rename_row, "g"), ("Duplicar", self.dup_row, "g"),
+        k.add_widget(buttons([("Nombre y sector", self.rename_row, "g"), ("Duplicar", self.dup_row, "g"),
                               ("Eliminar", self.del_row, "g")], height=38))
         body.add_widget(k)
         # tramos
@@ -476,13 +478,32 @@ class DesignEditor(PlScreen):
     def rename_row(self):
         row = self.d["rows"][self.row_i]
         f = field("Nombre de la hilera", row["name"])
-        box = MDBoxLayout(orientation="vertical", adaptive_height=True)
+        box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(6))
         box.add_widget(f)
+        box.add_widget(lbl("Si esta hilera está en otro sector o equipo de riego que el resto del ensayo, "
+                           "anótelo aquí (vacío = los del ensayo: "
+                           + (T.location(dict(self.d, rows=[])) or "sin anotar") + ").", 12, False, theme.MUTED))
+        two = MDBoxLayout(size_hint_y=None, height=dp(56), spacing=dp(8))
+        f_se = field("Sector de esta hilera", row.get("sector", ""), "int")
+        f_eq = field("Equipo de riego", row.get("riego", ""), "int")
+        two.add_widget(f_se)
+        two.add_widget(f_eq)
+        box.add_widget(two)
+        all_rows = {"on": False}
+        if self.row_i < len(self.d["rows"]) - 1:
+            def tog():
+                all_rows["on"] = not all_rows["on"]
+                b.selected = all_rows["on"]
+            b = pill("Aplicar también a las hileras siguientes", tog, False, None, ACCENT, 34, 12)
+            box.add_widget(b)
 
         def ok(_):
             row["name"] = f.text.strip() or row["name"]
+            targets = self.d["rows"][self.row_i:] if all_rows["on"] else [row]
+            for r in targets:
+                r["sector"], r["riego"] = f_se.text.strip(), f_eq.text.strip()
             self.save()
-        form_dialog("Renombrar hilera", box, ok)
+        form_dialog("Hilera: nombre, sector y equipo", box, ok)
 
     def dup_row(self):
         import copy

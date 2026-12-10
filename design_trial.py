@@ -52,7 +52,9 @@ def plan(d: dict) -> dict:
         for g in T.groups(row):
             a, b = pos[g["parts"][0]][0], pos[g["parts"][-1]][1]
             plants = sum(row["items"][i]["plants"] for i in g["parts"])
-            p = parcels.setdefault((g["code"], g["rep"]), {"code": g["code"], "rep_i": g["rep"], "plants": 0, "where": []})
+            eq_r, se_r = T.row_where(d, row)
+            p = parcels.setdefault((g["code"], g["rep"]), {"code": g["code"], "rep_i": g["rep"], "plants": 0, "where": [],
+                                                          "sector": se_r, "irrigation": eq_r})
             p["plants"] += plants
             p["where"].append({"row": row["name"], "a": round(a, 2), "b": round(b, 2), "plants": plants})
     order = [t["code"] for t in d["treatments"] if any(k[0] == t["code"] for k in parcels)]
@@ -79,7 +81,8 @@ def plan(d: dict) -> dict:
     out_parcels = []
     for (code, ri), p in sorted(parcels.items(), key=lambda kv: (num[kv[0][0]], rep_no[kv[0][1]])):
         out_parcels.append({"code": code, "t": num[code], "r": rep_no[ri], "rep_name": rep_names[rep_no[ri] - 1],
-                            "plants": p["plants"], "where": p["where"], "detail": detail(p["where"], p["plants"])})
+                            "plants": p["plants"], "where": p["where"], "detail": detail(p["where"], p["plants"]),
+                            "sector": p["sector"], "irrigation": p["irrigation"]})
     eq, se = T.where(d)
     return {"kind": "variedades" if d["term"] == "var" else "tratamientos", "name": d["name"],
             "treatments": trats, "n_t": len(order), "n_r": len(reps_used), "t0": t0,
@@ -113,9 +116,10 @@ def apply(db, p: dict) -> dict:
                 if v["active"]:
                     db.update_variety(v["id"], active=0)
                 continue
+            se, eq = x.get("sector", p["sector"]), x.get("irrigation", p["irrigation"])
             db.update_variety(v["id"], notes=x["detail"], active=1,
-                              **({"sector": p["sector"]} if p["sector"] is not None else {}),
-                              **({"irrigation": p["irrigation"]} if p["irrigation"] is not None else {}))
+                              **({"sector": se} if se is not None else {}),
+                              **({"irrigation": eq} if eq is not None else {}))
             made += 1
         return {"parcels": made, **res}
     # variedades: una unidad por variedad (y repetición, si hay más de una)
@@ -127,7 +131,7 @@ def apply(db, p: dict) -> dict:
         cur = db.query_one("SELECT * FROM varieties WHERE name=?", (name,))
         if cur is None:
             vid = db.add_variety(name, code=code, notes=x["detail"], sort_order=x["t"] * 100 + x["r"],
-                                 sector=p["sector"], irrigation=p["irrigation"])
+                                 sector=x.get("sector", p["sector"]), irrigation=x.get("irrigation", p["irrigation"]))
         else:
             vid = cur["id"]
             db.update_variety(vid, notes=x["detail"], active=1)

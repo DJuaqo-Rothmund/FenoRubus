@@ -114,6 +114,9 @@ def normalize(d: dict) -> dict:
     for i, row in enumerate(d.get("rows") or []):
         row = dict(row)
         row.setdefault("name", f"Hilera {i + 1}")
+        # sector y equipo de riego de ESTA hilera (si el ensayo cruza sectores); vacío = los del ensayo
+        row["sector"] = str(row.get("sector") or "").strip()
+        row["riego"] = str(row.get("riego") or "").strip()
         items = []
         for it in row.get("items") or []:
             it = dict(it)
@@ -376,6 +379,25 @@ def where(d: dict) -> tuple:
     return n(d.get("riego")), n(d.get("sector"))
 
 
+def row_where(d: dict, row: dict) -> tuple:
+    """(equipo, sector) de una hilera: los suyos o, si no tiene, los del ensayo."""
+    eq, se = where({"riego": row.get("riego") or d.get("riego"), "sector": row.get("sector") or d.get("sector")})
+    return eq, se
+
+
+def places(d: dict) -> list[tuple]:
+    """Los (equipo, sector) distintos que ocupa el ensayo (uno solo si todas sus hileras están en
+    el mismo)."""
+    out = []
+    for row in d.get("rows", []):
+        w = row_where(d, row)
+        if w not in out and None not in w:
+            out.append(w)
+    if not out and None not in where(d):
+        out.append(where(d))
+    return out
+
+
 def designs_by_sector(designs: list, plan: dict, names=()) -> dict:
     """{id del sector: [diseños]} de los ensayos ubicados en este predio (por su predio, equipo
     de riego y sector). Un diseño sin predio anotado se acepta si su equipo y sector existen."""
@@ -387,15 +409,13 @@ def designs_by_sector(designs: list, plan: dict, names=()) -> dict:
     own = [norm(x) for x in (plan.get("name"), *names) if x]
     out: dict = {}
     for d in designs:
-        eq, se = where(d)
-        if eq is None or se is None:
-            continue
         p = norm(d.get("place"))
         if p and not any(o == p or p in o or o in p for o in own):
             continue
-        s = next((x for x in plan.get("sectors", []) if x.get("equipo") == eq and x.get("sector") == se), None)
-        if s:
-            out.setdefault(s["id"], []).append(d)
+        for eq, se in places(d):            # un ensayo que cruza sectores aparece en cada uno
+            s = next((x for x in plan.get("sectors", []) if x.get("equipo") == eq and x.get("sector") == se), None)
+            if s and d not in out.get(s["id"], []):
+                out.setdefault(s["id"], []).append(d)
     return out
 
 
@@ -528,6 +548,10 @@ def plot_info(d: dict, sh: dict) -> dict:
 def location(d: dict) -> str:
     """«El Amanecer · Sector 3 · Equipo de riego 2» (lo que haya)."""
     parts = [d.get("place") or ""]
+    ps = places(d)
+    if len(ps) > 1:                            # hileras en distintos sectores o equipos
+        parts.append(" / ".join(f"Sector {se} (equipo {eq})" for eq, se in ps))
+        return " · ".join(x for x in parts if x)
     if d.get("sector"):
         parts.append(f"Sector {d['sector']}")
     if d.get("riego"):

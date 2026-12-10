@@ -47,7 +47,33 @@ export function segmentOptions(d, rows) {
     out.push({ s: +s, e: +e, ns, keys: rs.map((r) => r.key), L: Lm, match: (+s === w.sector) + (+e === w.equipo),
       label: `Sector ${s} · Equipo ${e}${ns ? ` · tramo ${ns}` : ""} · ${Math.round(Lm)} m` });
   }
-  return out.sort((a, b) => b.match - a.match || a.e - b.e || a.s - b.s || a.ns.localeCompare(b.ns));
+  out.sort((a, b) => b.match - a.match || a.e - b.e || a.s - b.s || a.ns.localeCompare(b.ns));
+  // hileras con su propio sector o equipo (= field_link.segment_options): cada una en el suyo
+  if (d.rows.some((r) => r.sector || r.riego)) {
+    const tramos = [...new Set([...groups.keys()].map((k) => k.split("|")[2]))].sort();
+    for (const ns of tramos.length ? tramos : [""]) {
+      const keys = [], Ls = [], ps = [];
+      let ok = true;
+      d.rows.forEach((row, i) => {
+        if (!ok) return;
+        const rw = where({ riego: row.riego || d.riego, sector: row.sector || d.sector });
+        let hit = null;
+        for (const [k, byN] of groups) {
+          const [s, e, ns_] = k.split("|");
+          const r = byN.get(nums[i]);
+          if (r && ns_ === ns && (rw.sector == null || +s === rw.sector) && (rw.equipo == null || +e === rw.equipo)) { hit = r; break; }
+        }
+        if (!hit) { ok = false; return; }
+        keys.push(hit.key); Ls.push(+hit.L || 0);
+        if (!ps.some((p) => p.s === rw.sector && p.e === rw.equipo)) ps.push({ s: rw.sector, e: rw.equipo });
+      });
+      if (!ok) continue;
+      const Lm = Ls.reduce((a, b) => a + b, 0) / Ls.length;
+      out.unshift({ s: ps[0].s, e: ps[0].e, ns, keys, L: Lm, match: 3,
+        label: ps.map((p) => `Sector ${p.s} · Equipo ${p.e}`).join(" / ") + (ns ? ` · tramo ${ns}` : "") + ` · ${Math.round(Lm)} m` });
+    }
+  }
+  return out;
 }
 function ends(r, head) {
   const a = [r.x0, r.y0], b = [r.x1, r.y1];
@@ -417,7 +443,7 @@ function fieldUi(e) {
     $("dsfcancel").onclick = () => info(d.geo || d.field ? e : null);
     $("dsfok").onclick = async () => {
       d.field = { predio: predio.code, keys: [...pick_.keys], head };
-      d.sector = String(pick_.s); d.riego = String(pick_.e);
+      if (!d.rows.some((r) => r.sector || r.riego)) { d.sector = String(pick_.s); d.riego = String(pick_.e); }
       if (!d.head) d.head = head;
       if (!fps.has(d.uid)) fps.set(d.uid, await footprint(d));
       try { await X.save(e); $("dsmapmsg").textContent = "Ubicado sobre sus hileras ✓"; } catch (er) { $("dsmapmsg").textContent = er.message; }

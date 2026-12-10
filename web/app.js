@@ -2529,14 +2529,14 @@ function designsBySector(plan, items = S.mapDesigns || []) {
   const norm = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
   const names = [plan.name, S.ws?.name, S.ws?.code].map(norm).filter(Boolean);
   for (const d of items) {
-    const w = DS.where(d);
-    if (w.equipo == null || w.sector == null) continue;
-    const p = norm(w.place);
+    const p = norm(DS.where(d).place);
     if (p && !names.some((n) => n === p || n.includes(p) || p.includes(n))) continue;
-    const s = plan.sectors.find((x) => x.equipo === w.equipo && x.sector === w.sector);
-    if (!s) continue;
-    if (!out.has(s.id)) out.set(s.id, []);
-    out.get(s.id).push(d);
+    for (const w of DS.places(d)) {             // un ensayo que cruza sectores va en cada uno
+      const s = plan.sectors.find((x) => x.equipo === w.equipo && x.sector === w.sector);
+      if (!s) continue;
+      if (!out.has(s.id)) out.set(s.id, []);
+      if (!out.get(s.id).includes(d)) out.get(s.id).push(d);
+    }
   }
   return out;
 }

@@ -126,3 +126,29 @@ def test_rename_code_design_and_harvest(tmp_path):
     p = K.add_pass(s, "2026-12-01")
     K.set_pass_kg(s, p["uid"], "parcela", kg_by={"SS|0": 1.5, "T|0": 2})
     assert K.rename_code(s, "SS", "SC") and set(s["passes"][0]["kg_by"]) == {"SC|0", "T|0"}
+
+
+def test_rows_in_different_sectors():
+    """Hileras de un mismo ensayo en distintos sectores/equipos: el ensayo aparece en cada
+    sector del mapa del predio, cada parcela queda con el suyo y se ubica cada hilera en el suyo."""
+    import design_trial as DT
+    import field_link as F
+    import plantas as P
+    d = json.load(open("assets/disenos/CANAS.json", encoding="utf-8"))
+    d = T.normalize(d)
+    d.update(sector="3", riego="1", place="El Amanecer")
+    for r in d["rows"][2:]:
+        r["sector"] = "8"
+    assert T.places(d) == [(1, 3), (1, 8)]
+    assert "Sector 3 (equipo 1) / Sector 8 (equipo 1)" in T.location(d)
+    plan = {"name": "El Amanecer", "sectors": [{"id": "a", "equipo": 1, "sector": 3}, {"id": "b", "equipo": 1, "sector": 8}]}
+    by = T.designs_by_sector([d], plan)
+    assert set(by) == {"a", "b"}
+    p = DT.plan(d)
+    secs = {x["sector"] for x in p["parcels"]}
+    assert secs == {3, 8}
+    rows = P.load_field("AM")["rows"]
+    opts = F.segment_options(d, rows)
+    assert opts[0]["match"] == 3 and "Sector 3" in opts[0]["label"] and "Sector 8" in opts[0]["label"]
+    by_key = {r["key"]: r for r in rows}
+    assert [by_key[k]["s"] for k in opts[0]["keys"]] == [3, 3, 8, 8]

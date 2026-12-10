@@ -51,6 +51,26 @@ def segment_options(d: dict, field_rows: list[dict]) -> list[dict]:
                         "label": f"Sector {s} · Equipo {e}" + (f" · tramo {ns}" if ns else "") + f" · {T.fmt_m(round(L))} m",
                         "match": (s == want_s) + (e == want_e)})
     out.sort(key=lambda o: (-o["match"], o["e"] or 0, o["s"] or 0, o["ns"]))
+    # hileras con su propio sector o equipo (el ensayo cruza sectores): cada una en el suyo
+    if any(r.get("sector") or r.get("riego") for r in d["rows"]):
+        for ns in sorted({g[2] for g in groups} or {""}):
+            keys, Ls, ok, ps = [], [], True, []
+            for row, n in zip(d["rows"], nums):
+                eq, se = T.row_where(d, row)
+                cand = [r for (s, e, ns_), by_n in groups.items() for r in [by_n.get(n)]
+                        if r and ns_ == ns and (se is None or s == se) and (eq is None or e == eq)]
+                if not cand:
+                    ok = False
+                    break
+                keys.append(cand[0]["key"])
+                Ls.append(float(cand[0].get("L") or 0))
+                if (se, eq) not in ps:
+                    ps.append((se, eq))
+            if ok:
+                L = sum(Ls) / len(Ls)
+                out.insert(0, {"s": ps[0][0], "e": ps[0][1], "ns": ns, "keys": keys, "L": round(L, 1), "match": 3,
+                               "label": " / ".join(f"Sector {s} · Equipo {e}" for s, e in ps)
+                               + (f" · tramo {ns}" if ns else "") + f" · {T.fmt_m(round(L))} m"})
     return out
 
 
@@ -58,7 +78,8 @@ def link(d: dict, option: dict, predio: str, head: str = "") -> dict:
     """Deja el diseño ubicado sobre esas hileras (y con su sector y equipo)."""
     head = head if head in HEADS else (d.get("head") or "N")
     d["field"] = {"predio": predio, "keys": list(option["keys"]), "head": head}
-    d["sector"], d["riego"] = str(option["s"]), str(option["e"])
+    if not any(r.get("sector") or r.get("riego") for r in d.get("rows", [])):
+        d["sector"], d["riego"] = str(option["s"]), str(option["e"])
     if not d.get("head"):
         d["head"] = head
     return d

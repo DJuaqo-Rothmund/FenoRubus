@@ -117,6 +117,18 @@ export function where(d) {
   const n = (s) => { const m = String(s ?? "").match(/\d+/); return m ? parseInt(m[0], 10) : null; };
   return { place: String(d.place || "").trim(), equipo: n(d.riego), sector: n(d.sector) };
 }
+// = trial_design.places: los (equipo, sector) que ocupa el ensayo (sus hileras pueden tener los suyos)
+export function places(d) {
+  const out = [], seen = new Set();
+  for (const r of d.rows || []) {
+    const w = where({ riego: r.riego || d.riego, sector: r.sector || d.sector });
+    const k = `${w.equipo}|${w.sector}`;
+    if (w.equipo != null && w.sector != null && !seen.has(k)) { seen.add(k); out.push(w); }
+  }
+  const w = where(d);
+  if (!out.length && w.equipo != null && w.sector != null) out.push(w);
+  return out;
+}
 export async function openUid(ctx, uid) {
   await open(ctx);
   const e = designs.find((x) => x.d.uid === uid);
@@ -301,6 +313,8 @@ function renderEditor() {
   $("dsrow").hidden = !row;
   if (!row) return;
   $("dsrowname").value = row.name;
+  $("dsrowsector").value = row.sector || "";
+  $("dsrowriego").value = row.riego || "";
   const holes = row.items.filter((x) => x.t !== "drain").reduce((a, x) => a + (parseInt(x.holes) || 0), 0);
   $("dsrowinfo").textContent = `${fmt(rowLen(row, d.spacing))} m · ${rowPlants(row)} plantas · `
     + (usePol(d) ? `${fromHoles(d, holes)} polines` : `${holes} hoyos`) + " · cabecera a la izquierda";
@@ -598,6 +612,14 @@ export function init() {
   };
   $("dsaddrep").onclick = () => { cur.reps.push({}); normalize(cur); changed(); };
   $("dsrowname").onchange = (e) => { cur.rows[rowI].name = e.target.value.trim() || cur.rows[rowI].name; changed(); };
+  // sector y equipo propios de la hilera (el ensayo cruza sectores); vacío = los del ensayo
+  $("dsrowsector").onchange = (e) => { cur.rows[rowI].sector = e.target.value.trim(); changed(); };
+  $("dsrowriego").onchange = (e) => { cur.rows[rowI].riego = e.target.value.trim(); changed(); };
+  $("dsrowplaceall").onclick = () => {
+    const r0 = cur.rows[rowI];
+    for (const r of cur.rows.slice(rowI + 1)) { r.sector = r0.sector || ""; r.riego = r0.riego || ""; }
+    changed();
+  };
   const moveRow = (step) => {
     const j = rowI + step;
     if (j < 0 || j >= cur.rows.length) return;
