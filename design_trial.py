@@ -159,6 +159,37 @@ def find_design(designs: list[dict], ws_code: str, ws_name: str) -> dict | None:
     return None
 
 
+_SKIP = {"sel", "seleccion", "var", "variedad", "cv", "n", "no", "num"}
+
+
+def _vkey(s: str) -> str:
+    """Clave para comparar variedades escritas distinto: sin acentos, «#», «Sel.»…"""
+    return "".join(w for w in _norm(s).split() if w not in _SKIP)
+
+
+def _fuzzy_variety(t: dict, x: dict, varieties: list[dict], with_rep: bool):
+    """La variedad del ensayo para un tratamiento del diseño: por código o nombre parecidos
+    (también la de su repetición/bloque si el ensayo las tiene separadas)."""
+    keys = {k for k in (_vkey(t.get("code", "")), _vkey(t.get("name", ""))) if k}
+    rep_txt = _norm(x.get("rep_name", ""))
+    best = []
+    for v in varieties:
+        vk = {k for k in (_vkey(v.get("name", "")), _vkey(v.get("code") or "")) if k}
+        base = {_vkey(v.get("name", "").split(" · ")[0])}
+        hit = bool(keys & (vk | base)) or any(
+            len(a) >= 3 and len(b) >= 1 and (a.startswith(b) and len(b) >= 1 and b.isalpha() and len(b) <= 2 or b.startswith(a))
+            for a in (vk | base) for b in keys)
+        if hit:
+            best.append(v)
+    if not best:
+        return None
+    if with_rep and len(best) > 1:
+        same = [v for v in best if rep_txt and rep_txt in _norm(v.get("name", ""))]
+        if same:
+            return same[0]["id"]
+    return best[0]["id"]
+
+
 def parcel_map(d: dict, ws_code: str, varieties: list[dict], trt_names: dict | None = None) -> dict:
     """{(código del diseño, repetición del diseño): id de la parcela del ensayo}.
     Si el ensayo salió del diseño, por número; si se armó a mano, por el significado del
@@ -175,11 +206,15 @@ def parcel_map(d: dict, ws_code: str, varieties: list[dict], trt_names: dict | N
         for x in p["parcels"]:
             t = next(t for t in p["treatments"] if t["code"] == x["code"])
             base = t["name"] or t["code"]
+            vid = None
             for nm in ((f"{base} · {x['rep_name']}" if p["n_r"] > 1 else base), base, t["code"]):
                 vid = by_name.get(_norm(nm))
                 if vid is not None:
-                    out[(x["code"], rep_i[x["r"]])] = vid
                     break
+            if vid is None:                     # escrito distinto: «31» = «#31», «W» = «Wakefield»
+                vid = _fuzzy_variety(t, x, varieties, p["n_r"] > 1)
+            if vid is not None:
+                out[(x["code"], rep_i[x["r"]])] = vid
         return out
     trial = [v for v in varieties if (v.get("treatment") is not None and v["treatment"] >= 0)]
     tnum = treatment_map(d, ws_code, sorted({v["treatment"] for v in trial}), trt_names)

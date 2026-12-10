@@ -180,3 +180,18 @@ def test_link_existing_workspace_without_touching_it():
     vs = [{"id": 10, "treatment": 0, "rep": 1, "name": ""}, {"id": 11, "treatment": 1, "rep": 1, "name": ""}]
     assert DT.parcel_map(d, "BS", vs, {0: "Testigo", 1: "Suntec"}) == {("A", 0): 11, ("B", 0): 10}
     assert DT.find_design([d], "BS", "nada que ver") is d
+
+
+def test_variety_design_matches_names_written_differently():
+    """Diseño de variedades con códigos («31», «W», «CH») y el ensayo con nombres («#31»,
+    «Wakefield», «Cascade Harvest»): se emparejan igual (antes quedaba todo en gris)."""
+    import design_trial as DT
+    trs = [("31", ""), ("W", "Wakefield"), ("CH", "Cascade Harvest"), ("11", "")]
+    d = T.normalize({"name": "Nuevas variedades", "term": "var", "treatments": [{"code": c, "name": n} for c, n in trs],
+                     "reps": [{}, {}],
+                     "rows": [{"name": "Hilera 521", "items": [{"t": "plot", "code": c, "rep": r, "plants": 10}
+                                                               for r in (0, 1) for c, _n in trs]}]})
+    vs = [{"id": i, "name": n, "code": "", "treatment": None, "rep": None}
+          for i, n in enumerate(["#31", "Wakefield", "Cascade Harvest", "#11", "Meeker"], start=1)]
+    m = DT.parcel_map(d, "NV", vs, {})
+    assert m[("31", 0)] == 1 and m[("W", 1)] == 2 and m[("CH", 0)] == 3 and m[("11", 1)] == 4
