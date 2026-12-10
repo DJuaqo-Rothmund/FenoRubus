@@ -75,6 +75,14 @@ export function segmentOptions(d, rows) {
   }
   return out;
 }
+// = field_link.auto_option: la opción que calza con su sector y equipo (la de largo más parecido)
+export function autoOption(d, rows, designLen) {
+  const opts = segmentOptions(d, rows);
+  if (!opts.length || opts[0].match < 2) return null;
+  const top = opts.filter((o) => o.match === opts[0].match);
+  return top.reduce((a, b) => (Math.abs(b.L - designLen) < Math.abs(a.L - designLen) ? b : a));
+}
+const rowShift = (d, i) => (+((d.field || {}).shift) || 0) + (+(((d.field || {}).shifts || {})[String(i)]) || 0);
 function ends(r, head) {
   const a = [r.x0, r.y0], b = [r.x1, r.y1];
   const key = { N: (p) => p[1], S: (p) => -p[1], E: (p) => p[0], O: (p) => -p[0] }[head || "N"];
@@ -109,14 +117,14 @@ function fieldPolys(d, fp) {
   if (!ls) return null;
   const w = halfWidth(ls), ks = rowScales(ls, fp);
   return fp.shapes.map((sh) => {
-    const [cx, cy, ux, uy] = ls[sh.row], px = uy, py = -ux, f = ks[sh.row];
-    const p = (u, k) => ll(predio.plan, cx + ux * u * f + px * w * k, cy + uy * u * f + py * w * k);
+    const [cx, cy, ux, uy] = ls[sh.row], px = uy, py = -ux, f = ks[sh.row], mv = rowShift(d, sh.row);
+    const p = (u, k) => ll(predio.plan, cx + ux * (u * f + mv) + px * w * k, cy + uy * (u * f + mv) + py * w * k);
     return { sh: { ...sh, field_key: d.field.keys[sh.row] }, poly: [p(sh.u0, -1), p(sh.u1, -1), p(sh.u1, 1), p(sh.u0, 1)] };
   });
 }
 function fromSouth(d, rowI, a, b) {
   const ls = fieldLines(d);
-  if (ls) { const f = rowScales(ls, fps.get(d.uid))[rowI]; a *= f; b *= f; }
+  if (ls) { const f = rowScales(ls, fps.get(d.uid))[rowI], mv = rowShift(d, rowI); a = a * f + mv; b = b * f + mv; }
   const r = rbk[d.field.keys[rowI]];
   const [[cx, cy], [px, py]] = ends(r, d.field.head);
   const south = r.y0 <= r.y1 ? [r.x0, r.y0] : [r.x1, r.y1];
@@ -261,6 +269,21 @@ async function showPredio(p) {
   try { pstate = await X.plantas(); } catch { pstate = null; }
   try { rbk = await X.fieldRows(p.code, pstate); } catch { rbk = {}; }
   extra = await plantasTrials(p.code);
+  // los diseños sin ubicar con sector y equipo anotados se ubican solos sobre sus hileras
+  for (const e of X.entries()) {
+    const d = e.d;
+    if (d.geo || d.field || d.source === "plantas" || !Object.keys(rbk).length) continue;
+    if (!inPredio(d, p) && d.place) continue;
+    if (!((d.sector && d.riego) || (d.rows || []).some((r) => r.sector || r.riego))) continue;   // sin dónde: a mano
+    if (!segmentOptions(d, Object.values(rbk)).length) continue;
+    const fp = await footprint(d);
+    fps.set(d.uid, fp);
+    const len = Math.max(0, ...fp.shapes.map((sh) => sh.u1));
+    const o = autoOption(d, Object.values(rbk), len);
+    if (!o) continue;
+    d.field = { predio: p.code, keys: [...o.keys], head: d.head || "N", shift: 0, shifts: {}, auto: true };
+    try { await X.save(e); } catch { /* se intenta al guardar de nuevo */ }
+  }
   const mine = allEntries().filter((e) => inPredio(e.d, p));
   await Promise.all(mine.filter((e) => !fps.has(e.d.uid) || e.d.source !== "plantas")
     .map(async (e) => { fps.set(e.d.uid, await footprint(e.d)); }));
@@ -401,7 +424,23 @@ function info(e = null, sh = null) {
   else h += `<div class="dsadd">${opts.length ? `<button class="primary" id="dsmapfield">${d.field ? "Cambiar hileras" : "Ubicar por hileras"}</button>` : ""}
     <button class="ghost" id="dsmapplace">${d.geo || d.field ? "✥ Ajustar a mano" : "📍 Ubicar a mano"}</button>
     <button class="ghost" id="dsmapopen">Abrir plano</button></div>`;
+  if (d.field && d.source !== "plantas") {
+    h += `<div class="label" style="margin-top:10px">AJUSTAR SOBRE LAS HILERAS</div>
+      <p class="muted small">${d.field.auto ? "Se ubicó solo por su sector y equipo. " : ""}Corrido ${fmt(+d.field.shift || 0)} m hacia el pie.
+        Si no calza, córralo a lo largo o ponga cada hilera donde corresponde.</p>
+      <div class="cochips">${[["‹ 5 m", -5], ["‹ 1 m", -1], ["1 m ›", 1], ["5 m ›", 5]].map(([t, m]) =>
+        `<button class="chip" style="--c:#1F3B2D" data-sh="${m}"><span>${t}</span></button>`).join("")}
+        <button class="chip" style="--c:#1F3B2D" id="dsmaprows"><span>Hilera por hilera…</span></button></div>`;
+  }
   $("dsmapinfo").innerHTML = h;
+  document.querySelectorAll("#dsmapinfo [data-sh]").forEach((b) => (b.onclick = async () => {
+    d.field.shift = Math.round(((+d.field.shift || 0) + +b.dataset.sh) * 100) / 100;
+    delete d.field.auto;
+    draw(e); paintAll();
+    try { await X.save(e); } catch (er) { $("dsmapmsg").textContent = er.message; }
+    info(e);
+  }));
+  if ($("dsmaprows")) $("dsmaprows").onclick = () => rowsUi(e);
   $("dsmapall").onclick = () => { sel = null; paintAll(); fitAll(); info(); };
   if ($("dsmapfield")) $("dsmapfield").onclick = () => fieldUi(e);
   if ($("dsmapplace")) $("dsmapplace").onclick = () => startPlace(e);
@@ -424,6 +463,44 @@ function locate(x) {
   else startPlace(x);
 }
 
+// Hilera por hilera: sobre qué hilera real va cada una (las que están en otro lugar) y cuánto se corre.
+function rowsUi(e) {
+  const d = e.d, f = d.field;
+  const keys = [...f.keys], shifts = { ...(f.shifts || {}) };
+  const label = (k) => { const r = rbk[k] || {}; return `${r.n ?? "?"}${r.ns ? " " + r.ns : ""} · S${r.s ?? "?"} E${r.e ?? "?"}`; };
+  const paint = () => {
+    $("dsmapinfo").innerHTML = `<h3>«${esc(d.name)}» · hilera por hilera</h3>
+      <p class="muted small">Ponga cada hilera del diseño sobre su hilera real (si está en otro lugar) o córrala a lo largo.</p>
+      <div class="rfrows">${d.rows.map((r, i) => `<div class="rfrow"><b>${esc(r.name.replace("Hilera ", "H"))}</b>
+        <span>→ ${esc(label(keys[i]))}${+shifts[i] ? ` (${+shifts[i] > 0 ? "+" : ""}${fmt(+shifts[i])} m)` : ""}</span>
+        <button class="ghost" data-m="${i}:-1">‹</button><button class="ghost" data-m="${i}:1">›</button>
+        <input type="number" placeholder="otra n.º" data-n="${i}" class="short"></div>`).join("")}</div>
+      <div id="dsrowpick" class="cochips"></div>
+      <div class="dsadd"><button class="ghost" id="dsrcancel">Cancelar</button><button class="primary" id="dsrok">Guardar</button></div>`;
+    document.querySelectorAll("#dsmapinfo [data-m]").forEach((b) => (b.onclick = () => {
+      const [i, m] = b.dataset.m.split(":").map(Number);
+      shifts[i] = Math.round(((+shifts[i] || 0) + m) * 100) / 100; paint();
+    }));
+    document.querySelectorAll("#dsmapinfo [data-n]").forEach((inp) => (inp.onchange = () => {
+      const i = +inp.dataset.n, n = +inp.value;
+      const hits = Object.values(rbk).filter((r) => r.n === n).slice(0, 8);
+      $("dsrowpick").innerHTML = hits.length ? hits.map((r) => `<button class="chip" style="--c:#1F3B2D" data-k="${esc(r.key)}"><span>${esc(d.rows[i].name)} → ${esc(label(r.key))} · ${Math.round(+r.L || 0)} m</span></button>`).join("")
+        : `<span class="muted small">No hay una hilera ${n} en este predio.</span>`;
+      document.querySelectorAll("#dsrowpick [data-k]").forEach((b) => (b.onclick = () => { keys[i] = b.dataset.k; paint(); }));
+    }));
+    $("dsrcancel").onclick = () => info(e);
+    $("dsrok").onclick = async () => {
+      d.field.keys = keys;
+      d.field.shifts = Object.fromEntries(Object.entries(shifts).filter(([, v]) => +v));
+      delete d.field.auto;
+      draw(e); paintAll();
+      try { await X.save(e); $("dsmapmsg").textContent = "Guardado ✓"; } catch (er) { $("dsmapmsg").textContent = er.message; }
+      info(e);
+    };
+  };
+  paint();
+}
+
 // Ubicar por hileras: dónde están en el predio las hileras del diseño y hacia dónde la cabecera.
 function fieldUi(e) {
   const d = e.d, opts = segmentOptions(d, Object.values(rbk));
@@ -442,7 +519,8 @@ function fieldUi(e) {
     document.querySelectorAll("#dsmapinfo [data-h]").forEach((b) => (b.onclick = () => { head = b.dataset.h; paint(); }));
     $("dsfcancel").onclick = () => info(d.geo || d.field ? e : null);
     $("dsfok").onclick = async () => {
-      d.field = { predio: predio.code, keys: [...pick_.keys], head };
+      const same = JSON.stringify((d.field || {}).keys) === JSON.stringify(pick_.keys);
+      d.field = { predio: predio.code, keys: [...pick_.keys], head, shift: same ? +d.field.shift || 0 : 0, shifts: same ? { ...(d.field.shifts || {}) } : {} };
       if (!d.rows.some((r) => r.sector || r.riego)) { d.sector = String(pick_.s); d.riego = String(pick_.e); }
       if (!d.head) d.head = head;
       if (!fps.has(d.uid)) fps.set(d.uid, await footprint(d));

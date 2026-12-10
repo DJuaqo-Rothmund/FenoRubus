@@ -20,7 +20,7 @@ from kivymd.uix.boxlayout import MDBoxLayout
 import field_link as F
 import trial_design as T
 from ui import theme
-from ui.plantas_ui import (PlRow, PlScreen, app, buttons, card, field, ic, lbl, pills_row, section, swatch,
+from ui.plantas_ui import (PlRow, PlScreen, app, buttons, card, field, ic, lbl, pill, pills_row, section, swatch,
                            _num, _screen)
 from ui.sector_map import SectorMap, _point_in
 from ui.theme import c
@@ -235,7 +235,14 @@ class TrialMapScreen(PlScreen):
 
     def designs(self):
         """Los diseños de este predio y los ensayos de Plantas (sobre sus hileras reales)."""
-        out = [d for d in _store().all() if in_predio(d, self.p)]
+        out = []
+        for d in _store().all():
+            if in_predio(d, self.p):
+                out.append(self._auto_place(d))
+            elif not d.get("place") and not d.get("geo") and not d.get("field"):
+                d2 = self._auto_place(d)           # sin predio anotado: si sus hileras están aquí
+                if d2.get("field"):
+                    out.append(d2)
         self.extra = {}
         try:
             from ui.plantas_ui import db as plant_db
@@ -250,6 +257,22 @@ class TrialMapScreen(PlScreen):
         except Exception as exc:  # noqa: BLE001 (sin Plantas: solo los diseños)
             print("ensayos de Plantas:", exc)
         return out
+
+    def _auto_place(self, d):
+        """Diseño sin ubicar con sector y equipo anotados: se ubica solo sobre sus hileras reales
+        (después se puede ajustar). Se intenta una vez por diseño."""
+        if d.get("geo") or d.get("field") or not self.rbk:
+            return d
+        o = F.auto_option(d, list(self.rbk.values()))
+        if not o:
+            return d
+        dd = _store().get(d["uid"]) or d
+        F.link(dd, o, self.p["code"], d.get("head") or "N")
+        dd["field"]["auto"] = True
+        _store().save(T.normalize(dd))
+        from ui.design_ui import sync_now
+        sync_now()
+        return T.normalize(dd)
 
     def _design(self, uid):
         return (getattr(self, "extra", {}) or {}).get(uid) or _store().get(uid)
@@ -378,6 +401,18 @@ class TrialMapScreen(PlScreen):
             if opts:
                 box.add_widget(buttons([("Ubicar por hileras" if not d.get("field") else "Cambiar hileras",
                                          lambda: self.field_dialog(d), "d")], 44))
+            if d.get("field"):
+                f = d["field"]
+                aj = card()
+                aj.add_widget(section("Ajustar sobre las hileras"))
+                aj.add_widget(lbl(("Se ubicó solo por su sector y equipo. " if f.get("auto") else "")
+                                  + f"Corrido {T.fmt_m(float(f.get('shift') or 0))} m hacia el pie. "
+                                  "Si no calza, córralo a lo largo o ponga cada hilera donde corresponde.",
+                                  12, False, theme.MUTED))
+                aj.add_widget(pills_row([(t, lambda m=m: self.shift_field(d, m), False, None, GREEN)
+                                         for t, m in (("‹ 5 m", -5), ("‹ 1 m", -1), ("1 m ›", 1), ("5 m ›", 5))], 36))
+                aj.add_widget(buttons([("Hilera por hilera…", lambda: self.rows_dialog(d), "g")], 40))
+                box.add_widget(aj)
             box.add_widget(buttons([("Ajustar a mano" if (d.get("geo") or d.get("field")) else "Ubicar a mano",
                                      lambda: self.start_place(d), "g"),
                                     ("Abrir plano", lambda: self.open_plan(d["uid"]), "g")], 44))
@@ -434,6 +469,97 @@ class TrialMapScreen(PlScreen):
             self.load_trials()
             self.on_pick(dd["uid"], None)
         form_dialog("Ubicar por hileras", box, ok, ok_text="UBICAR")
+
+    def shift_field(self, d, m):
+        dd = _store().get(d["uid"]) or d
+        f = dd.get("field") or {}
+        f["shift"] = round(float(f.get("shift") or 0) + m, 2)
+        f.pop("auto", None)
+        _store().save(T.normalize(dd))
+        from ui.design_ui import sync_now
+        sync_now()
+        self.load_trials()
+        self.info(dd["uid"])
+
+    def rows_dialog(self, d):
+        """Cada hilera del diseño: sobre qué hilera real va (para separar las que están en otro
+        lugar) y cuánto se corre a lo largo."""
+        from ui.common import form_dialog
+        from kivy.uix.scrollview import ScrollView
+        dd = _store().get(d["uid"]) or d
+        f = dd["field"]
+        allr = list(self.rbk.values())
+        st = {"keys": list(f["keys"]), "shifts": dict(f.get("shifts") or {})}
+        box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(4))
+
+        def label(k):
+            r = self.rbk.get(k) or {}
+            return f"{r.get('n', '?')}{(' ' + r['ns']) if r.get('ns') else ''} · S{r.get('s', '?')} E{r.get('e', '?')}"
+
+        def draw():
+            box.clear_widgets()
+            box.add_widget(lbl("Toque «Otra» para poner esa hilera del diseño sobre otra hilera real; "
+                               "‹ › la corren 1 m a lo largo.", 12, False, theme.MUTED))
+            for i, row in enumerate(dd["rows"]):
+                line = MDBoxLayout(size_hint_y=None, height=dp(36), spacing=dp(4))
+                mv = float(st["shifts"].get(str(i), 0))
+                line.add_widget(lbl(f"[b]{row['name'].replace('Hilera ', 'H')}[/b] {ic('arrow-right', '#5B6B60', 12)} {label(st['keys'][i])}"
+                                    + (f"  ({'+' if mv > 0 else ''}{T.fmt_m(mv)} m)" if mv else ""), 12))
+                line.add_widget(pill("‹", lambda i=i: move(i, -1), False, 34, GREEN, 32))
+                line.add_widget(pill("›", lambda i=i: move(i, 1), False, 34, GREEN, 32))
+                line.add_widget(pill("Otra", lambda i=i: other(i), False, 58, GREEN, 32, 12))
+                box.add_widget(line)
+
+        def move(i, m):
+            st["shifts"][str(i)] = round(float(st["shifts"].get(str(i), 0)) + m, 2)
+            draw()
+
+        def other(i):
+            from ui.common import form_dialog as fd
+            n0 = (self.rbk.get(st["keys"][i]) or {}).get("n")
+            fld = field("Número de la hilera real", n0 or "", "int")
+            b2 = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(4))
+            b2.add_widget(fld)
+            res = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(4))
+            b2.add_widget(res)
+
+            def find(*_):
+                res.clear_widgets()
+                try:
+                    n = int(fld.text)
+                except ValueError:
+                    return
+                for r in [r for r in allr if r["n"] == n][:8]:
+                    res.add_widget(pills_row([(label(r["key"]) + f" · {round(float(r.get('L') or 0))} m",
+                                               lambda k=r["key"]: pick(k), r["key"] == st["keys"][i], None, GREEN)], 34))
+            fld.bind(text=find)
+            find()
+            dlg = {}
+
+            def pick(k):
+                st["keys"][i] = k
+                draw()
+                if dlg.get("d"):
+                    dlg["d"].dismiss()
+            dlg["d"] = fd(f"{dd['rows'][i]['name']}: ¿sobre qué hilera real?", b2, lambda _: True, ok_text="CERRAR")
+        draw()
+        sv = ScrollView(size_hint_y=None, do_scroll_x=False)
+        sv.add_widget(box)
+        from kivy.core.window import Window
+        box.bind(height=lambda *_: setattr(sv, "height", min(box.height, Window.height * .6)))
+        sv.height = min(box.height or dp(300), Window.height * .6)
+
+        def ok(_):
+            cur = _store().get(d["uid"]) or dd
+            cur["field"]["keys"] = st["keys"]
+            cur["field"]["shifts"] = {k: v for k, v in st["shifts"].items() if v}
+            cur["field"].pop("auto", None)
+            _store().save(T.normalize(cur))
+            from ui.design_ui import sync_now
+            sync_now()
+            self.load_trials()
+            self.info(cur["uid"])
+        form_dialog("Hilera por hilera", sv, ok)
 
     # ---------------------------------------------------------------- Plantas
     def plants_card(self, d, sh):

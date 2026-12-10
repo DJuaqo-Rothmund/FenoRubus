@@ -905,3 +905,7 @@ main#cosecha { max-width: 1300px; }
 .rflabel.ed span { background: #B88A00; }
 .rflabel.will span { background: #D62F84; }
 .rflabel.on span { background: #fff; color: #1F3B2D; outline: 2px solid #1F3B2D; }
+.rfrows { display: grid; gap: 4px; margin: 6px 0; }
+.rfrow { display: flex; gap: 6px; align-items: center; font-size: 13px; }
+.rfrow span { flex: 1; }
+.rfrow input { width: 80px; }

@@ -74,10 +74,29 @@ def segment_options(d: dict, field_rows: list[dict]) -> list[dict]:
     return out
 
 
+def auto_option(d: dict, field_rows: list[dict]) -> dict | None:
+    """Dónde ubicar solo un diseño: la opción que calza con su sector y equipo (los de cada
+    hilera, si los tiene). Si hay varias (p. ej. tramo norte y sur), la de largo más parecido
+    al del diseño. None si nada calza con lo anotado (ahí se elige a mano)."""
+    opts = segment_options(d, field_rows)
+    nd = T.normalize(d)
+    if not opts:
+        return None
+    best = opts[0]["match"]
+    if best < 2:
+        return None
+    top = [o for o in opts if o["match"] == best]
+    ld = max((T.row_length(r, nd["spacing"]) for r in nd["rows"]), default=0)
+    return min(top, key=lambda o: abs(o["L"] - ld))
+
+
 def link(d: dict, option: dict, predio: str, head: str = "") -> dict:
     """Deja el diseño ubicado sobre esas hileras (y con su sector y equipo)."""
     head = head if head in HEADS else (d.get("head") or "N")
-    d["field"] = {"predio": predio, "keys": list(option["keys"]), "head": head}
+    old = d.get("field") or {}
+    d["field"] = {"predio": predio, "keys": list(option["keys"]), "head": head,
+                  "shift": float(old.get("shift") or 0) if old.get("keys") == option["keys"] else 0.0,
+                  "shifts": dict(old.get("shifts") or {}) if old.get("keys") == option["keys"] else {}}
     if not any(r.get("sector") or r.get("riego") for r in d.get("rows", [])):
         d["sector"], d["riego"] = str(option["s"]), str(option["e"])
     if not d.get("head"):
@@ -130,6 +149,21 @@ def row_scales(d: dict, ls: list[tuple]) -> list[float]:
     return out
 
 
+def row_shift(d: dict, i: int) -> float:
+    """Metros que se corre la hilera i a lo largo (hacia el pie): el ajuste de todo el ensayo más
+    el de esa hilera."""
+    f = d.get("field") or {}
+    return float(f.get("shift") or 0) + float((f.get("shifts") or {}).get(str(i), 0) or 0)
+
+
+def set_row(d: dict, i: int, key: str) -> None:
+    """Pone la hilera i del diseño sobre otra hilera real (para separar las que están en otro lugar)."""
+    keys = list((d.get("field") or {}).get("keys") or [])
+    if 0 <= i < len(keys):
+        keys[i] = key
+        d["field"]["keys"] = keys
+
+
 def shapes(d: dict, rows_by_key: dict) -> list[dict]:
     """Los tramos de T.footprint sobre las hileras reales: cada uno con «pts» (4 esquinas en
     metros del plano del predio)."""
@@ -142,8 +176,9 @@ def shapes(d: dict, rows_by_key: dict) -> list[dict]:
     for sh in T.footprint(d):
         cx, cy, ux, uy, _L = ls[sh["row"]]
         k = ks[sh["row"]]
+        mv = row_shift(d, sh["row"])
         px, py = uy, -ux                                            # perpendicular
-        p = lambda u, s: (cx + ux * u * k + px * w * s, cy + uy * u * k + py * w * s)   # noqa: E731
+        p = lambda u, s: (cx + ux * (u * k + mv) + px * w * s, cy + uy * (u * k + mv) + py * w * s)   # noqa: E731
         sh = dict(sh, pts=[p(sh["u0"], -1), p(sh["u1"], -1), p(sh["u1"], 1), p(sh["u0"], 1)],
                   field_key=d["field"]["keys"][sh["row"]])
         out.append(sh)
@@ -156,7 +191,8 @@ def from_south(d: dict, rows_by_key: dict, row_i: int, a: float, b: float) -> tu
     ls = lines(d, rows_by_key)
     if ls:
         k = row_scales(d, ls)[row_i]
-        a, b = a * k, b * k
+        mv = row_shift(d, row_i)
+        a, b = a * k + mv, b * k + mv
     r = rows_by_key[d["field"]["keys"][row_i]]
     (cx, cy), (px, py) = _ends(r, d["field"].get("head") or "N")
     south = (r["x0"], r["y0"]) if r["y0"] <= r["y1"] else (r["x1"], r["y1"])

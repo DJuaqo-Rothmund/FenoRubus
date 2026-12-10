@@ -113,3 +113,30 @@ def test_web_row_renumber_bundle_reaches_app(tmp_path):
     got = {r["key"]: r for r in db.field_rows("AM")}
     assert got[a["key"]]["n"] == 9001 and got[b["key"]]["n"] == 9002
     assert got[b["key"]]["nota"] == "revisada"
+
+
+def test_auto_place_shift_and_separate_rows():
+    """Ubicación automática por sector y equipo; correr el ensayo a lo largo; y poner una hilera
+    del diseño sobre otra hilera real (está en otro lugar)."""
+    rows = P.load_field("AM")["rows"]
+    by_key = {r["key"]: r for r in rows}
+    d = _canas()
+    assert F.auto_option(d, rows) is None                       # sin sector ni equipo: a mano
+    d.update(sector="3", riego="1")
+    o = F.auto_option(d, rows)
+    assert o and (o["s"], o["e"]) == (3, 1)
+    F.link(d, o, "AM", "N")
+    sh0 = F.shapes(d, by_key)
+    d["field"]["shift"] = 2.0
+    sh1 = F.shapes(d, by_key)
+    a, b = sh0[0]["pts"][0], sh1[0]["pts"][0]
+    assert abs(math.dist(a, b) - 2.0) < .01
+    lo0, _ = F.from_south(dict(d, field=dict(d["field"], shift=0)), by_key, 0, 0, 5)
+    lo1, _ = F.from_south(d, by_key, 0, 0, 5)
+    assert abs(abs(lo0 - lo1) - 2.0) < .01
+    # la hilera 3 del diseño va sobre otra hilera real
+    other = next(r for r in rows if r["n"] == 700 and r["key"] not in d["field"]["keys"])
+    F.set_row(d, 2, other["key"])
+    sh2 = F.shapes(d, by_key)
+    p = next(s for s in sh2 if s["row"] == 2)
+    assert p["field_key"] == other["key"]
