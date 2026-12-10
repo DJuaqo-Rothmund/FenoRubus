@@ -272,7 +272,7 @@ async function showPredio(p) {
   // los diseños sin ubicar con sector y equipo anotados se ubican solos sobre sus hileras
   for (const e of X.entries()) {
     const d = e.d;
-    if (d.geo || d.field || d.source === "plantas" || !Object.keys(rbk).length) continue;
+    if (d.geo || d.field || d.map_off || d.source === "plantas" || !Object.keys(rbk).length) continue;
     if (!inPredio(d, p) && d.place) continue;
     if (!((d.sector && d.riego) || (d.rows || []).some((r) => r.sector || r.riego))) continue;   // sin dónde: a mano
     if (!segmentOptions(d, Object.values(rbk)).length) continue;
@@ -423,7 +423,9 @@ function info(e = null, sh = null) {
   if (d.source === "plantas") h += `<p class="muted small">Ensayo del módulo Plantas (se edita en la app: Plantas).</p>`;
   else h += `<div class="dsadd">${opts.length ? `<button class="primary" id="dsmapfield">${d.field ? "Cambiar hileras" : "Ubicar por hileras"}</button>` : ""}
     <button class="ghost" id="dsmapplace">${d.geo || d.field ? "✥ Ajustar a mano" : "📍 Ubicar a mano"}</button>
-    <button class="ghost" id="dsmapopen">Abrir plano</button></div>`;
+    <button class="ghost" id="dsmapopen">Abrir plano</button></div>
+    <div class="dsadd"><button class="ghost" id="dsmapauto">Reposicionar por sector y equipo</button>
+    ${d.geo || d.field ? `<button class="ghost danger" id="dsmapoff">Quitar del mapa</button>` : ""}</div>`;
   if (d.field && d.source !== "plantas") {
     h += `<div class="label" style="margin-top:10px">AJUSTAR SOBRE LAS HILERAS</div>
       <p class="muted small">${d.field.auto ? "Se ubicó solo por su sector y equipo. " : ""}Corrido ${fmt(+d.field.shift || 0)} m hacia el pie.
@@ -441,6 +443,24 @@ function info(e = null, sh = null) {
     info(e);
   }));
   if ($("dsmaprows")) $("dsmaprows").onclick = () => rowsUi(e);
+  if ($("dsmapauto")) $("dsmapauto").onclick = async () => {
+    const fp = fps.get(d.uid) || await footprint(d);
+    const o = autoOption(d, Object.values(rbk), Math.max(0, ...fp.shapes.map((sh) => sh.u1)));
+    if (!o) { $("dsmapmsg").textContent = "Anote su sector y equipo de riego (en el diseño) para ubicarlo solo"; return; }
+    delete d.geo; delete d.map_off;
+    d.field = { predio: predio.code, keys: [...o.keys], head: d.head || "N", shift: 0, shifts: {}, auto: true };
+    draw(e); paintAll();
+    try { await X.save(e); $("dsmapmsg").textContent = "Ubicado de nuevo según su sector y equipo ✓"; } catch (er) { $("dsmapmsg").textContent = er.message; }
+    select(e);
+  };
+  if ($("dsmapoff")) $("dsmapoff").onclick = async () => {
+    if (!confirm(`¿Quitar «${d.name}» del mapa? El diseño no se borra; queda sin ubicar.`)) return;
+    delete d.geo; d.field = null; d.map_off = true;
+    const l = layers.get(d.uid);
+    if (l) { l.group.remove(); layers.delete(d.uid); }
+    try { await X.save(e); $("dsmapmsg").textContent = "Quitado del mapa"; } catch (er) { $("dsmapmsg").textContent = er.message; }
+    sel = null; draw(e); paintAll(); info();
+  };
   $("dsmapall").onclick = () => { sel = null; paintAll(); fitAll(); info(); };
   if ($("dsmapfield")) $("dsmapfield").onclick = () => fieldUi(e);
   if ($("dsmapplace")) $("dsmapplace").onclick = () => startPlace(e);
@@ -520,6 +540,7 @@ function fieldUi(e) {
     $("dsfcancel").onclick = () => info(d.geo || d.field ? e : null);
     $("dsfok").onclick = async () => {
       const same = JSON.stringify((d.field || {}).keys) === JSON.stringify(pick_.keys);
+      delete d.map_off;
       d.field = { predio: predio.code, keys: [...pick_.keys], head, shift: same ? +d.field.shift || 0 : 0, shifts: same ? { ...(d.field.shifts || {}) } : {} };
       if (!d.rows.some((r) => r.sector || r.riego)) { d.sector = String(pick_.s); d.riego = String(pick_.e); }
       if (!d.head) d.head = head;
@@ -632,6 +653,7 @@ function placeUi() {
   $("dsmapsave").onclick = async () => {
     p.entry.d.geo = { ...p.geo, bearing: (p.geo.bearing + 360) % 360 };
     delete p.entry.d.field;                   // a mano: ya no sigue las hileras reales
+    delete p.entry.d.map_off;
     p.entry.d.row_gap = p.rowGap;
     placing = null;
     try { await X.save(p.entry); $("dsmapmsg").textContent = "Ubicación guardada ✓"; } catch (er) { $("dsmapmsg").textContent = er.message; }

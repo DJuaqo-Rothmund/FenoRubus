@@ -261,7 +261,7 @@ class TrialMapScreen(PlScreen):
     def _auto_place(self, d):
         """Diseño sin ubicar con sector y equipo anotados: se ubica solo sobre sus hileras reales
         (después se puede ajustar). Se intenta una vez por diseño."""
-        if d.get("geo") or d.get("field") or not self.rbk:
+        if d.get("geo") or d.get("field") or not self.rbk or d.get("map_off"):
             return d
         o = F.auto_option(d, list(self.rbk.values()))
         if not o:
@@ -416,6 +416,8 @@ class TrialMapScreen(PlScreen):
             box.add_widget(buttons([("Ajustar a mano" if (d.get("geo") or d.get("field")) else "Ubicar a mano",
                                      lambda: self.start_place(d), "g"),
                                     ("Abrir plano", lambda: self.open_plan(d["uid"]), "g")], 44))
+            box.add_widget(buttons([("Reposicionar por sector y equipo", lambda: self.reposition(d), "g"),
+                                    ("Quitar del mapa", lambda: self.remove_from_map(d), "g")], 42))
         box.add_widget(buttons([("Ver todos los ensayos", self.show_all, "g")], 40))
 
     def _trial_row(self, d, other=False):
@@ -461,6 +463,7 @@ class TrialMapScreen(PlScreen):
             if not st["opt"]:
                 return False
             dd = _store().get(d["uid"]) or d
+            dd.pop("map_off", None)
             F.link(dd, st["opt"], self.p["code"], st["head"])
             _store().save(T.normalize(dd))
             from ui.design_ui import sync_now
@@ -469,6 +472,44 @@ class TrialMapScreen(PlScreen):
             self.load_trials()
             self.on_pick(dd["uid"], None)
         form_dialog("Ubicar por hileras", box, ok, ok_text="UBICAR")
+
+    def reposition(self, d):
+        """Vuelve a ubicarlo solo, según su sector y equipo (y los de cada hilera), sin los ajustes."""
+        dd = _store().get(d["uid"]) or d
+        o = F.auto_option(dd, list(self.rbk.values())) if self.rbk else None
+        if not o:
+            app().toast("Anote su sector y equipo de riego (en el diseño) para ubicarlo solo")
+            return
+        dd.pop("geo", None)
+        dd.pop("map_off", None)
+        dd["field"] = None
+        F.link(dd, o, self.p["code"], dd.get("head") or "N")
+        dd["field"]["auto"] = True
+        _store().save(T.normalize(dd))
+        from ui.design_ui import sync_now
+        sync_now()
+        app().toast("Ubicado de nuevo según su sector y equipo")
+        self.load_trials()
+        self.on_pick(dd["uid"], None)
+
+    def remove_from_map(self, d):
+        """Lo saca del mapa (queda sin ubicar y no se vuelve a ubicar solo)."""
+        from ui.common import confirm
+
+        def go():
+            dd = _store().get(d["uid"]) or d
+            dd.pop("geo", None)
+            dd["field"] = None
+            dd["map_off"] = True
+            _store().save(T.normalize(dd))
+            from ui.design_ui import sync_now
+            sync_now()
+            self.map.chosen = ""
+            self.load_trials()
+            self.show_all()
+            app().toast("Ensayo quitado del mapa")
+        confirm("Quitar del mapa", f"«{d['name']}» queda sin ubicar (el diseño no se borra). Puede volver a "
+                "ubicarlo cuando quiera.", [("Quitar", go)])
 
     def shift_field(self, d, m):
         dd = _store().get(d["uid"]) or d
@@ -706,6 +747,7 @@ class TrialMapScreen(PlScreen):
         d = _store().get(p["d"]["uid"]) or p["d"]
         d["geo"] = dict(p["geo"])
         d.pop("field", None)                    # a mano: ya no sigue las hileras reales
+        d.pop("map_off", None)
         d["row_gap"] = p["d"].get("row_gap", T.ROW_GAP)
         _store().save(T.normalize(d))
         self.placing = None
