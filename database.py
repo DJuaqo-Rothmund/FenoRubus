@@ -890,10 +890,8 @@ class Database:
     def pheno_pick(self) -> dict:
         """{uid de la parcela: plantas a evaluar («3, 7, 12» o «»)}. Vacío = todas las parcelas.
         Solo cuenta sin fenología unificada."""
-        if self.unified_pheno:
-            return {}
         raw = self.get_setting("pheno_pick", None)
-        if not isinstance(raw, dict):
+        if not isinstance(raw, dict) or not raw or self.unified_pheno:
             return {}
         have = {v["uid"] for v in self.query("SELECT uid FROM varieties WHERE pheno_unit=0 AND active=1")}
         return {str(k): str(v or "").strip() for k, v in raw.items() if str(k) in have}

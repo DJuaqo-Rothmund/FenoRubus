@@ -3898,7 +3898,7 @@ def test_week_overview_same_as_one_by_one_with_few_queries(db, tmp_path):
     before = perf.counts().get("sql.consultas", 0)
     got = db.week_overview(week_id)
     assert got == expected
-    assert perf.counts()["sql.consultas"] - before <= 4          # antes: 2 por variedad
+    assert perf.counts()["sql.consultas"] - before <= 5          # antes: 2 por variedad (+1: parcelas elegidas)
 
 
 def test_report_photos_reused_from_cache(db, tmp_path):
