@@ -55,3 +55,29 @@ def test_apply_creates_trial(tmp_path):
     assert DT.apply(db2, p2)["parcels"] == 14
     names = {v["name"] for v in db2.query("SELECT * FROM varieties WHERE active=1")}
     assert "Santa Eduvina · Rep. I" in names
+
+
+def test_parcel_map_linked_and_manual():
+    """Vista «Plano»: cada parcela del diseño apunta a su registro, con el ensayo convertido o
+    armado a mano (tratamientos por su significado)."""
+    import design_trial as DT
+    d = T.normalize({"name": "Bloqueadores solares", "spacing": 0.7, "treatments": [
+        {"code": "ST", "name": "Suntec"}, {"code": "TE", "name": "Testigo"}],
+        "reps": [{"name": "Rep. 1"}, {"name": "Rep. 2"}],
+        "rows": [{"name": "Hilera 1", "items": [
+            {"t": "plot", "code": "ST", "rep": 0, "plants": 5, "holes": 5},
+            {"t": "plot", "code": "TE", "rep": 0, "plants": 5, "holes": 5},
+            {"t": "gap", "kind": "libre", "holes": 3},
+            {"t": "plot", "code": "ST", "rep": 1, "plants": 5, "holes": 5},
+            {"t": "plot", "code": "TE", "rep": 1, "plants": 5, "holes": 5}]}]})
+    assert DT.find_design([{"name": "Otro"}, d], "BS", "bloqueadores  SOLARES") is d
+    assert DT.find_design([d], "XX", "Nada") is None
+    # a mano: T0 = Testigo, T1 = Suntec
+    vs = [{"id": 10 + t * 2 + r, "treatment": t, "rep": r, "name": ""} for t in (0, 1) for r in (1, 2)]
+    m = DT.parcel_map(d, "BS", vs, {0: "Testigo", 1: "Suntec"})
+    assert m == {("TE", 0): 11, ("TE", 1): 12, ("ST", 0): 13, ("ST", 1): 14}
+    # convertido: los números del plan (ST = 1, TE = 2)
+    d2 = dict(d, ws="BS")
+    vs2 = [{"id": t * 10 + r, "treatment": t, "rep": r, "name": ""} for t in (1, 2) for r in (1, 2)]
+    m2 = DT.parcel_map(d2, "BS", vs2, {})
+    assert m2 == {("ST", 0): 11, ("ST", 1): 12, ("TE", 0): 21, ("TE", 1): 22}

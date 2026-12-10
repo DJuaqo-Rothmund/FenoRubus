@@ -228,6 +228,7 @@ class SamplingTab(MDBoxLayout):
                 row.thumb_src = src
                 fast_clear(row.ids.thumb_box)
                 row.ids.thumb_box.add_widget(thumb_widget(src or None, icon="sprout-outline"))
+        self._plan_view(rows, only_img, counts, box)
         total = max(1, len(rows))
         self.ids.progress.value = complete / total
         self.ids.progress_text.text = f"{complete}/{len(rows)} completas"
@@ -239,7 +240,8 @@ class SamplingTab(MDBoxLayout):
         if skipped:
             self.ids.week_kicker.text += " · NO MUESTREADA"
             self.ids.progress_text.text = "omitida"
-        box.opacity = .45 if skipped else 1
+        if not box.disabled:
+            box.opacity = .45 if skipped else 1
         # Semana recién completada (pasó de incompleta a completa mientras se registraba):
         # serpentinas y «SEMANA x · COMPLETADA». Abrir una semana ya completa no lo repite.
         done = bool(rows) and complete == len(rows) and not skipped
@@ -250,6 +252,84 @@ class SamplingTab(MDBoxLayout):
             Clock.schedule_once(lambda *_: celebrate.week_completed(
                 str(ph.iso_week(_dt.date.fromisoformat(week["start_date"]))[0])), .25)
         state[key] = done
+
+    # ---------------------------------------------------------------- vista «Plano»
+    def _design(self):
+        """El diseño de este ensayo (si tiene), con su relación parcela → registro."""
+        a = app()
+        ws = getattr(a, "workspace", None) or {}
+        if ws.get("profile") == "predio" or not ws:
+            return None
+        try:
+            from ui.design_ui import store
+            import design_trial as DT
+            d = DT.find_design(store().all(), ws.get("code", ""), ws.get("name", ""))
+        except Exception:
+            return None
+        return d
+
+    @staticmethod
+    def _show_list(box, show: bool):
+        box.adaptive_height = show
+        if not show:
+            box.height = 0
+        box.opacity, box.disabled = (1 if show else 0), not show
+
+    def set_view(self, mode: str):
+        self._mode = mode
+        self.refresh()
+
+    def _plan_view(self, rows, only_img, counts, box):
+        from ui.plantas_ui import pill
+        a = app()
+        tog, pbox = self.ids.view_toggle, self.ids.plan_box
+        d = self._design() if rows else None
+        fast_clear(tog)
+        fast_clear(pbox)
+        if d is None:
+            tog.width, tog.opacity = 0, 0
+            self._show_list(box, True)
+            return
+        mode = getattr(self, "_mode", "lista")
+        tog.opacity = 1
+        tog.width = dp(170)
+        tog.add_widget(pill("Lista", lambda *_: self.set_view("lista"), mode == "lista", width=80, height=32))
+        tog.add_widget(pill("Plano", lambda *_: self.set_view("plano"), mode == "plano", width=80, height=32))
+        self._show_list(box, mode != "plano")     # la lista se esconde sin destruirla
+        if mode != "plano":
+            return
+        import design_trial as DT
+        import trial_design as T
+        from ui.plan_sampling import PlanSampling
+        varieties = [r["variety"] for r in rows]
+        mapping = DT.parcel_map(d, (a.workspace or {}).get("code", ""), varieties,
+                                a.db.treatment_names() if a.db.is_trial else {})
+        done = {}
+        for r in rows:
+            v, obs = r["variety"], r["observation"]
+            n = len(r["photos"])
+            if only_img:
+                n = counts.get(v["id"], n)
+                done[v["id"]] = n >= 1
+            else:
+                done[v["id"]] = bool(obs and obs["bbch_code"] is not None and n >= 1)
+        n_ok = sum(1 for vid in set(mapping.values()) if done.get(vid))
+        pbox.add_widget(MDLabel(
+            text=(f"{d['name']} · {n_ok}/{len(set(mapping.values()))} parcelas completas · toque una parcela "
+                  "para registrar"), font_style="Caption", adaptive_height=True,
+            theme_text_color="Custom", text_color=c(theme.MUTED)))
+        week_id = a.week["id"]
+        plan = PlanSampling(d, mapping, done, lambda vid: a.open_observation(vid, week_id),
+                            width=max(dp(200), self.width - dp(32)))
+        pbox.add_widget(plan)
+        legend = MDLabel(markup=True, adaptive_height=True, font_style="Caption",
+                         theme_text_color="Custom", text_color=c(theme.MUTED))
+        from ui.plantas_ui import ic
+        legend.text = (f"{ic('check-circle', '#2E7D5B', 12)} Completa (color lleno)    "
+                       f"{ic('checkbox-blank-outline', '#A8184A', 12)} Pendiente (color suave)")
+        if len(mapping) < sum(len(T.groups(row)) for row in T.normalize(d)["rows"]):
+            legend.text += "    Gris: sin parcela en el ensayo"
+        pbox.add_widget(legend)
 
     def set_skipped(self, active: bool):
         """Marca/desmarca la semana como «no muestreada»: se excluye de los informes de

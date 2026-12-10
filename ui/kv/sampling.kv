@@ -161,14 +161,30 @@
                         pos_hint: {"center_y": .5}
                         theme_text_color: "Custom"
                         text_color: c(theme.INK)
-            SectionLabel:
-                id: rows_caption
-                text: "VARIEDADES · toque para registrar"
+            MDBoxLayout:
+                adaptive_height: True
+                spacing: dp(6)
+                SectionLabel:
+                    id: rows_caption
+                    text: "VARIEDADES · toque para registrar"
+                    pos_hint: {"center_y": .5}
+                MDBoxLayout:
+                    id: view_toggle
+                    size_hint: None, None
+                    width: 0
+                    height: dp(34)
+                    spacing: dp(4)
+                    opacity: 0
             MDBoxLayout:
                 id: rows
                 orientation: "vertical"
                 adaptive_height: True
                 spacing: dp(8)
+            MDBoxLayout:
+                id: plan_box
+                orientation: "vertical"
+                adaptive_height: True
+                spacing: dp(6)
 
 <WorkspaceBanner>:
     size_hint_y: None

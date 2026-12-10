@@ -133,3 +133,71 @@ def apply(db, p: dict) -> dict:
             db.update_variety(vid, notes=x["detail"], active=1)
         made += 1
     return {"parcels": made}
+
+
+# ------------------------------------------------------------------ vista «Plano» del muestreo
+def _norm(s: str) -> str:
+    import unicodedata
+    s = unicodedata.normalize("NFD", str(s or "")).encode("ascii", "ignore").decode().lower()
+    return " ".join("".join(ch if ch.isalnum() else " " for ch in s).split())
+
+
+def find_design(designs: list[dict], ws_code: str, ws_name: str) -> dict | None:
+    """El diseño de un ensayo: el que se convirtió en él (d["ws"]) o, si no, el de igual nombre."""
+    code = (ws_code or "").upper()
+    for d in designs:
+        if code and (d.get("ws") or "").upper() == code:
+            return d
+    n = _norm(ws_name)
+    for d in designs:
+        if n and _norm(d.get("name", "")) == n:
+            return d
+    return None
+
+
+def parcel_map(d: dict, ws_code: str, varieties: list[dict], trt_names: dict | None = None) -> dict:
+    """{(código del diseño, repetición del diseño): id de la parcela del ensayo}.
+    Si el ensayo salió del diseño, por número; si se armó a mano, por el significado del
+    tratamiento («Testigo»), su código («T2») o, al final, por el orden."""
+    p = plan(d)
+    nd = T.normalize(d)
+    rep_i = {}                                   # repetición del ensayo (1…n) → índice en el diseño
+    used = sorted({g["rep"] for row in nd["rows"] for g in T.groups(row)})
+    for n, ri in enumerate(used, start=1):
+        rep_i[n] = ri
+    out = {}
+    if p["kind"] == "variedades":
+        by_name = {_norm(v["name"]): v["id"] for v in varieties}
+        for x in p["parcels"]:
+            t = next(t for t in p["treatments"] if t["code"] == x["code"])
+            base = t["name"] or t["code"]
+            for nm in ((f"{base} · {x['rep_name']}" if p["n_r"] > 1 else base), base, t["code"]):
+                vid = by_name.get(_norm(nm))
+                if vid is not None:
+                    out[(x["code"], rep_i[x["r"]])] = vid
+                    break
+        return out
+    trial = [v for v in varieties if (v.get("treatment") is not None and v["treatment"] >= 0)]
+    nums = sorted({v["treatment"] for v in trial})
+    names = {k: _norm(v) for k, v in (trt_names or {}).items()}
+    tnum = {}
+    linked = (d.get("ws") or "").upper() == (ws_code or "").upper() and ws_code
+    for i, t in enumerate(p["treatments"]):
+        if linked:
+            tnum[t["code"]] = t["num"]
+            continue
+        hit = [k for k, nm in names.items() if nm and nm in (_norm(t["name"]), _norm(t["code"]), _norm(t["label"]))]
+        m = CODE_RE.match(t["code"])
+        if hit:
+            tnum[t["code"]] = hit[0]
+        elif m and int(m.group(1)) in nums:
+            tnum[t["code"]] = int(m.group(1))
+        elif len(nums) == len(p["treatments"]):
+            tnum[t["code"]] = nums[i]
+    by_tr = {(v["treatment"], v["rep"]): v["id"] for v in trial}
+    for x in p["parcels"]:
+        t = tnum.get(x["code"])
+        vid = by_tr.get((t, x["r"])) if t is not None else None
+        if vid is not None:
+            out[(x["code"], rep_i[x["r"]])] = vid
+    return out
