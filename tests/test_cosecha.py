@@ -249,3 +249,12 @@ def test_kg_ha_uses_weighed_plants():
     K.set_pass_kg(s, p2["uid"], "total", kg=10.44)
     ser = K.harvest_series(s, None)
     assert ser[1]["plants"] == 1044 and ser[1]["kg_ha"] == 46.7 and ser[1]["acc_kg_ha"] == 113.4
+
+
+def test_move_pass():
+    s = K.new_site("X")
+    a = K.add_pass(s, "2026-12-07")
+    K.add_pass(s, "2026-12-09")
+    assert not K.move_pass(s, a["uid"], "2026-12-09")            # ya hay una ese día
+    assert K.move_pass(s, a["uid"], "2026-12-08")
+    assert [d.isoformat() for d in K.pass_dates(s)] == ["2026-12-08", "2026-12-09"]

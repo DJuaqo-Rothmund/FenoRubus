@@ -298,47 +298,49 @@ class DayCell(ButtonBehavior, Widget):
         lb = self._lbl
         lb.text = str(self.day.day) if self.day else ""
         lb.size = (self.width, dp(18))
-        lb.pos = (self.x, self.top - dp(20))
+        lb.pos = (self.x, self.top - dp(22))
         if not self.day:
             return
         today = self.day == _dt.date.today()
         nexts = [col for col, k in self.marks if k == "next"]
         done = [(col, k) for col, k in self.marks if k in ("pass", "maybe")]
         lb.bold = today
+        x, y, w, h = self.x + dp(1.5), self.y + dp(1.5), self.width - dp(3), self.height - dp(3)
         with self.canvas.before:
-            Color(*c("#FFFFFF", .55))
-            RoundedRectangle(pos=(self.x + dp(1.5), self.y + dp(1.5)), size=(self.width - dp(3), self.height - dp(3)),
-                             radius=[dp(8)])
-            if self.off:              # sin cosecha: gris (no cuenta para la próxima pasada)
-                Color(*c("#D9D3C6", .9))
-                RoundedRectangle(pos=(self.x + dp(1.5), self.y + dp(1.5)),
-                                 size=(self.width - dp(3), self.height - dp(3)), radius=[dp(8)])
-                Color(*c("#8A8275"))
-                Line(points=[self.x + dp(10), self.y + dp(12), self.right - dp(10), self.top - dp(22)], width=dp(1.2))
-            # le toca: franjas suaves al fondo, una por ensayo
-            if nexts:
-                h = (self.height - dp(26)) / len(nexts)
-                for i, col in enumerate(nexts):
-                    Color(*c(col, .26))
-                    Rectangle(pos=(self.x + dp(3), self.y + dp(4) + i * h), size=(self.width - dp(6), h - dp(1)))
-            # pasó la máquina: puntos llenos
-            r = dp(7)
+            Color(*c("#EAE6DD" if self.off else "#FFFFFF", .95))
+            RoundedRectangle(pos=(x, y), size=(w, h), radius=[dp(9)])
+            Color(*c("#EFE7D8"))
+            Line(rounded_rectangle=(x, y, w, h, dp(9)), width=1)
+            if self.off:              # sin cosecha: rayado suave
+                Color(*c("#B9B2A3", .7))
+                step = dp(8)
+                i = 0.0
+                while i < w + h:
+                    x1, y1 = x + max(0, i - h), y + min(i, h)
+                    x2, y2 = x + min(i, w), y + max(0, i - w)
+                    Line(points=[x1, y1, x2, y2], width=1)
+                    i += step
+            # le toca: franjas finas, una por ensayo (como en la web)
+            for i, col in enumerate(nexts[:4]):
+                Color(*c(col, .45))
+                RoundedRectangle(pos=(x + dp(4), y + dp(22) + i * dp(5)), size=(w - dp(8), dp(3.5)), radius=[dp(2)])
+            # pasó la máquina (lleno) / posible pasada (tenue y punteado)
+            r = dp(9)
             n = len(done)
-            r = dp(8)
-            for i, (col, k) in enumerate(done):
-                cx = self.center_x - (n - 1) * (r + dp(3)) / 2 + i * (r + dp(3))
-                if k == "maybe":       # posible pasada: color tenue y borde punteado
+            for i, (col, k) in enumerate(done[:4]):
+                cx = self.center_x - (min(n, 4) - 1) * (r + dp(3)) / 2 + i * (r + dp(3))
+                cy = y + dp(6) + r / 2
+                if k == "maybe":
                     Color(*c(col, .3))
-                    Ellipse(pos=(cx - r / 2, self.y + dp(8)), size=(r, r))
+                    Ellipse(pos=(cx - r / 2, cy - r / 2), size=(r, r))
                     Color(*c(col))
-                    Line(circle=(cx, self.y + dp(8) + r / 2, r / 2), width=1, dash_length=dp(2), dash_offset=dp(1.5))
+                    Line(circle=(cx, cy, r / 2), width=1, dash_length=dp(2), dash_offset=dp(1.5))
                 else:
                     Color(*c(col))
-                    Ellipse(pos=(cx - r / 2, self.y + dp(8)), size=(r, r))
+                    Ellipse(pos=(cx - r / 2, cy - r / 2), size=(r, r))
             if today:
                 Color(*c(GREEN))
-                Line(rounded_rectangle=(self.x + dp(1.5), self.y + dp(1.5), self.width - dp(3), self.height - dp(3), dp(8)),
-                     width=dp(1.6))
+                Line(rounded_rectangle=(x, y, w, h, dp(9)), width=dp(1.6))
 
 
 def month_widget(sites, year, month, on_day):
@@ -350,7 +352,7 @@ def month_widget(sites, year, month, on_day):
         head.add_widget(Label(text=dname, font_size=sp(11), bold=True, color=c(theme.MUTED)))
     box.add_widget(head)
     weeks = K.month_grid(year, month)
-    grid = GridLayout(cols=7, size_hint_y=None, height=dp(54) * len(weeks), spacing=dp(2))
+    grid = GridLayout(cols=7, size_hint_y=None, height=dp(60) * len(weeks), spacing=dp(3))
     for wk in weeks:
         for d in wk:
             cell = DayCell(day=d, marks=[(colors.get(u, "#888888"), k) for u, k in marks.get(d, [])],
@@ -389,16 +391,17 @@ class HarvestHome(PlScreen):
             print("ensayos al calendario:", exc)
         sites = store().all()
         today = _dt.date.today()
-        k = card()
-        k.add_widget(lbl("Calendario de cosecha", 21, True, GREEN))
-        k.add_widget(lbl("Anote el día que pasa la máquina por cada ensayo: la app calcula la próxima pasada "
-                         "(cada 2 a 3 días) y avisa en el mapa del predio.", 12.5, False, theme.MUTED))
-        body.add_widget(k)
+        tab = getattr(self, "tab", "cal")
+        body.add_widget(pills_row([("Calendario", lambda: self.set_tab("cal"), tab == "cal", None, GREEN),
+                                   ("Hoy y kilos", lambda: self.set_tab("hoy"), tab == "hoy", None, GREEN)], 40))
         if not sites:
             e = card()
             e.add_widget(lbl("Todavía no hay ensayos en el calendario.", 14, True))
             e.add_widget(buttons([("+  Agregar ensayo", lambda: edit_site(None, self.refresh), "d")], height=48))
             body.add_widget(e)
+            return
+        if tab == "cal":
+            self._calendar(body, sites)
             return
         # ---------------------------------------------------------- hoy
         h = card()
@@ -419,6 +422,20 @@ class HarvestHome(PlScreen):
                                     ("Posible…", lambda s=s: maybe_dialog(s, self.refresh), bool(st.get("maybe")),
                                      96, s["color"])], 34))
         body.add_widget(h)
+        k = card()
+        k.add_widget(lbl("Toque un ensayo para ver sus pasadas, anotar los kilos (por ensayo, tratamiento o parcela) "
+                         "y su curva. Los kilos son los mismos que se ven en Datos de cada ensayo.", 12.5, False,
+                         theme.MUTED))
+        body.add_widget(k)
+        body.add_widget(notify_block(self.refresh))
+        body.add_widget(buttons([("+  Agregar ensayo", lambda: edit_site(None, self.refresh), "g")], height=46))
+
+    def set_tab(self, t):
+        self.tab = t
+        self.refresh()
+
+    def _calendar(self, body, sites):
+        """El mes (como en la web): toque un día para anotar, corregir o quitar."""
         # ---------------------------------------------------------- mes
         y, m = self.month
         cal = card()
@@ -432,12 +449,18 @@ class HarvestHome(PlScreen):
         leg.add_widget(lbl(f"{ic('circle', '#6E7E75', 11)} pasó la máquina    {ic('circle-outline', '#6E7E75', 11)} posible pasada"
                            f"    {ic('square-rounded', '#C9CFC8', 11)} le toca (2 a 3 días después)"
                            f"    {ic('weather-pouring', '#8A8275', 11)} sin cosecha (no cuenta)", 11.5, False, theme.MUTED))
+        names = GridLayout(cols=2, size_hint_y=None, spacing=(dp(6), dp(2)))
+        names.bind(minimum_height=names.setter("height"))
         for s in sites:
-            leg.add_widget(lbl(f"{ic('square-rounded', s['color'], 14)}  {s['name']}", 13, True))
+            names.add_widget(lbl(f"{ic('square-rounded', s['color'], 13)} {s['name']}", 12, False, theme.INK))
+        leg.add_widget(names)
         cal.add_widget(leg)
         body.add_widget(cal)
-        body.add_widget(notify_block(self.refresh))
-        body.add_widget(buttons([("+  Agregar ensayo", lambda: edit_site(None, self.refresh), "g")], height=46))
+        tip = card()
+        tip.add_widget(lbl("Toque un día: anotar que pasó la máquina, marcar una posible pasada o un día sin "
+                           "cosecha (lluvia, orden de jefatura). Si ya está anotada, tóquela para cambiar la fecha, "
+                           "anotar los kilos o quitarla.", 12, False, theme.MUTED))
+        body.add_widget(tip)
 
     def shift(self, step):
         y, m = self.month
@@ -450,24 +473,17 @@ class HarvestHome(PlScreen):
         self.refresh()
 
     def day_dialog(self, day):
-        """Un día del calendario: qué pasó y qué tocaba; anotar una pasada ese día."""
+        """Un día del calendario: una fila por ensayo con «Pasó» y «Posible»; si ya pasó, tocarlo
+        abre sus opciones (kilos, cambiar fecha, quitar). Arriba, si ese día no hubo cosecha."""
+        from kivy.uix.scrollview import ScrollView
         sites = store().all()
-        box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(6))
-        any_ = False
-        for s in sites:
-            did = day in K.pass_dates(s)
-            maybe = day in K.maybe_dates(s)
-            w = K.next_window(s)
-            due = bool(w and w[0] <= day <= w[1])
-            if did or due or maybe:
-                any_ = True
-                box.add_widget(lbl(f"{ic('square-rounded', s['color'], 14)}  [b]{s['name']}[/b]: "
-                                   + ("pasó la máquina" if did else "posible pasada" if maybe else "le toca pasar"), 13.5))
-        if not any_:
-            box.add_widget(lbl("Sin pasadas ni pendientes este día.", 13, False, theme.MUTED))
-        # día sin cosecha (para todos los ensayos): la próxima pasada se corre
-        box.add_widget(section("¿Trabajan las máquinas este día?"))
+        today = _dt.date.today()
+        box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(4))
         dlg = {}
+
+        def close():
+            if dlg.get("d"):
+                dlg["d"].dismiss()
 
         def set_off(reason):
             st_ = store()
@@ -477,44 +493,101 @@ class HarvestHome(PlScreen):
             sync_now()
             app().toast(f"{_long(day).capitalize()}: sin cosecha ({reason.lower()}) · se corrió la próxima pasada"
                         if on else f"{_long(day).capitalize()}: vuelve a contar")
+            close()
             self.refresh()
-            if dlg.get("d"):
-                dlg["d"].dismiss()
         if K.is_off(day):
             why = K.off_reason(day)
             box.add_widget(lbl(f"{ic('weather-pouring', '#8A8275', 14)} [b]Sin cosecha[/b]" + (f" · {why}" if why else "")
                                + " · no cuenta para la próxima pasada", 13))
-            box.add_widget(pills_row([("Quitar: sí trabajan", lambda: set_off(""), False, None, GREEN)], 36))
+            box.add_widget(wrap_pills([("Quitar: sí trabajan", lambda: set_off(""), False, GREEN)]))
         else:
-            box.add_widget(pills_row([(r, lambda r=r: set_off(r), False, None, "#8A8275") for r in K.OFF_REASONS], 36))
-        box.add_widget(section("Anotar que pasó la máquina este día"))
+            box.add_widget(lbl("¿No trabajan las máquinas este día?", 12, False, theme.MUTED))
+            box.add_widget(wrap_pills([(r, lambda r=r: set_off(r), False, "#8A8275") for r in K.OFF_REASONS], 32))
+        box.add_widget(section("Ensayos"))
 
         def mark(s):
+            close()
             record_pass(s, day, self.refresh)
-            if dlg.get("d"):
-                dlg["d"].dismiss()
-        if day <= _dt.date.today():
-            box.add_widget(wrap_pills([(s["name"], lambda s=s: mark(s), False, s["color"]) for s in sites]))
-        else:
-            box.add_widget(lbl("Es un día futuro: puede marcarlo como posible.", 12, False, theme.MUTED))
-        box.add_widget(section("Posible pasada este día (borde punteado)"))
 
         def maybe(s):
             cur = store().get(s["uid"]) or s
             had = [p for p in cur["passes"] if p.get("maybe") and not p["deleted"] and p["date"] == day.isoformat()]
-            if had:
-                for p in had:
-                    K.remove_pass(cur, p["uid"])
-            else:
+            for p in had:
+                K.remove_pass(cur, p["uid"])
+            if not had:
                 K.add_maybe(cur, [day])
             store().save(cur)
             sync_now()
+            close()
             self.refresh()
-            if dlg.get("d"):
-                dlg["d"].dismiss()
-        box.add_widget(wrap_pills([(s["name"], lambda s=s: maybe(s), day in K.maybe_dates(s), s["color"])
-                                   for s in sites]))
-        dlg["d"] = form_dialog(_long(day).capitalize(), box, lambda _: True, ok_text="CERRAR")
+
+        def actions(s):
+            close()
+            p = next((x for x in s["passes"] if not x["deleted"] and not x.get("maybe") and x["date"] == day.isoformat()), None)
+            if p:
+                pass_actions(s, p, self.refresh)
+
+        for s in sites:
+            did = day in K.pass_dates(s)
+            isq = day in K.maybe_dates(s)
+            w = K.next_window(s)
+            due = bool(w and w[0] <= day <= w[1]) and not did
+            row = MDBoxLayout(size_hint_y=None, height=dp(38), spacing=dp(6))
+            row.add_widget(lbl(f"{ic('square-rounded', s['color'], 13)} {s['name']}"
+                               + (f"  [color=#B7791F]· le toca[/color]" if due else ""), 12.5, did))
+            if did:
+                b = pill("Ya pasó", lambda s=s: actions(s), True, 84, s["color"], 32, 12)
+            elif day <= today:
+                b = pill("Pasó", lambda s=s: mark(s), False, 84, s["color"], 32, 12)
+            else:
+                b = None
+            if b is not None:
+                row.add_widget(b)
+            if not did:
+                row.add_widget(pill("Posible", lambda s=s: maybe(s), isq, 88, s["color"], 32, 12))
+            else:
+                row.add_widget(MDBoxLayout(size_hint_x=None, width=dp(88)))
+            box.add_widget(row)
+        sv = ScrollView(size_hint_y=None, do_scroll_x=False)
+        sv.add_widget(box)
+        from kivy.core.window import Window
+        box.bind(height=lambda *_: setattr(sv, "height", min(box.height, Window.height * .62)))
+        sv.height = min(box.height or dp(300), Window.height * .62)
+        dlg["d"] = form_dialog(_long(day).capitalize(), sv, lambda _: True, ok_text="CERRAR")
+
+
+def pass_actions(s: dict, p: dict, done=None):
+    """Una pasada ya anotada: anotar o corregir los kilos, cambiarle la fecha o quitarla."""
+    d = _dt.date.fromisoformat(p["date"])
+    kg = K.pass_kg(p)
+
+    def kilos():
+        weight_dialog(s, p["uid"], done)
+
+    def move():
+        def got(nd):
+            cur = store().get(s["uid"]) or s
+            if K.move_pass(cur, p["uid"], nd):
+                store().save(cur)
+                sync_now()
+                app().toast(f"Pasada movida al {_long(nd)}")
+            else:
+                app().toast("Ese día ya tiene una pasada anotada")
+            if done:
+                done()
+        pick_day(f"Nueva fecha de la pasada ({s['name']})", got, d)
+
+    def quitar():
+        cur = store().get(s["uid"]) or s
+        K.remove_pass(cur, p["uid"])
+        store().save(cur)
+        sync_now()
+        app().toast(f"Pasada del {_long(d)} quitada")
+        if done:
+            done()
+    confirm(f"{s['name']} · {_long(d)}",
+            ("Kilos: " + (f"{T_fmt(kg)} kg" if kg is not None else "sin pesar")) + "\n¿Qué quiere hacer con esta pasada?",
+            [("Kilos", kilos), ("Cambiar fecha", move), ("Quitar", quitar)])
 
 
 # ============================================================================ ficha del ensayo
@@ -572,9 +645,7 @@ class HarvestSite(PlScreen):
         body.add_widget(buttons([("Eliminar del calendario", self.delete, "g")], height=44))
 
     def pass_menu(self, x):
-        confirm(_long(_dt.date.fromisoformat(x["date"])).capitalize(), "¿Qué quiere hacer con esta pasada?",
-                [("Anotar kilos", lambda: weight_dialog(store().get(self.uid), x["uid"], self.refresh)),
-                 ("Quitar pasada", lambda: self.remove(x))])
+        pass_actions(store().get(self.uid), x, self.refresh)
 
     def yield_card(self, s, des, pl):
         """Rendimiento de la temporada: acumulado (ensayo y tratamientos), la curva por fecha y exportar."""

@@ -170,6 +170,20 @@ def maybe_dates(s: dict) -> list[_dt.date]:
                    and (last is None or _date(p["date"]) > last)})
 
 
+def move_pass(s: dict, puid: str, day) -> bool:
+    """Cambia la fecha de una pasada (False si ese día ya tiene otra)."""
+    d = _date(day)
+    if any(p["date"] == d.isoformat() and not p["deleted"] and not p.get("maybe") and p["uid"] != puid
+           for p in s["passes"]):
+        return False
+    for p in s["passes"]:
+        if p["uid"] == puid:
+            p["date"], p["updated"] = d.isoformat(), now()
+    s["passes"].sort(key=lambda p: (p["date"], p["updated"]))
+    s["updated"] = now()
+    return True
+
+
 def remove_pass(s: dict, puid: str) -> None:
     for p in s["passes"]:
         if p["uid"] == puid:

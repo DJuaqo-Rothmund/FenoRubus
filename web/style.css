@@ -893,3 +893,5 @@ main#cosecha { max-width: 1300px; }
 .cooffbox { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; padding: 8px 10px; margin-bottom: 6px;
   border: 1px dashed #CFC8B8; border-radius: 10px; background: #FAF8F3; }
 .cooffbox button { padding: 4px 10px; }
+.copassmenu { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; padding: 6px 8px;
+  background: #F6F3EC; border-radius: 10px; margin: -2px 0 4px; }

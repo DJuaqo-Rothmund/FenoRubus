@@ -146,6 +146,13 @@ export function addMaybe(s, dates) {
   s.updated = now();
   return out;
 }
+export function movePass(s, puid, date) {           // = cosecha.move_pass
+  if (s.passes.some((p) => p.date === date && !p.deleted && !p.maybe && p.uid !== puid)) return false;
+  for (const p of s.passes) if (p.uid === puid) { p.date = date; p.updated = now(); }
+  s.passes.sort((a, b) => (a.date + a.updated).localeCompare(b.date + b.updated));
+  s.updated = now();
+  return true;
+}
 export function removePass(s, puid) {
   for (const p of s.passes) if (p.uid === puid) { p.deleted = true; p.updated = now(); }
   s.updated = now();
@@ -436,13 +443,20 @@ function detail(e) {
     r.className = "copass";
     const k = passKg(p), kh = kgHa(k, passPlants(p, pl), s.plants_ha);
     r.innerHTML = `<span><b></b> <small class="muted"></small><br><em class="cokg"></em></span>
-      <span><button class="ghost cokgbtn">Kilos</button> <button class="ghost codel">Quitar</button></span>`;
+      <span><button class="ghost cokgbtn">Kilos</button> <label class="codate" title="Cambiar la fecha de esta pasada">Fecha <input type="date" class="comove"></label> <button class="ghost codel">Quitar</button></span>`;
     r.querySelector("b").textContent = long(p.date);
     r.querySelector("small").textContent = prev ? `· ${diff(p.date, prev)} día${diff(p.date, prev) === 1 ? "" : "s"} después` : "";
     r.querySelector(".cokg").textContent = k !== null && k !== undefined
       ? `${fkg(k)} kg${kh !== null ? ` · ${fkg(kh)} kg/ha` : ""}${{ trat: " · por tratamiento", parcela: " · por parcela" }[p.level] || ""}` : "sin pesar";
     prev = p.date;
     r.querySelector(".cokgbtn").onclick = () => weightDialog(e, p.uid);
+    const mv = r.querySelector(".comove");
+    mv.value = p.date; mv.max = todayIso();
+    mv.onchange = async () => {
+      if (!mv.value || mv.value === p.date) return;
+      if (!movePass(s, p.uid, mv.value)) { alert("Ese día ya tiene una pasada anotada."); mv.value = p.date; return; }
+      render(); await save(e); render();
+    };
     r.querySelector(".codel").onclick = async () => {
       if (!confirm(`¿Quitar la pasada del ${long(p.date)}?`)) return;
       removePass(s, p.uid); render(); await save(e); render();
@@ -694,9 +708,12 @@ function dayDialog(d) {
     b.style.setProperty("--c", s.color);
     b.innerHTML = `<i></i><span></span>`;
     b.querySelector("span").textContent = `${s.name}${did ? " · pasó ✓" : due ? " · le toca" : ""}`;
-    b.title = did ? "Ya anotada" : "Anotar que pasó la máquina este día";
-    b.disabled = did || d > todayIso();
-    b.onclick = async () => { dlg.close(); await mark(e, d); };
+    b.title = did ? "Kilos, cambiar fecha o quitar esta pasada" : "Anotar que pasó la máquina este día";
+    b.disabled = !did && d > todayIso();
+    b.onclick = async () => {
+      if (did) { passMenu(e, s.passes.find((p) => !p.deleted && !p.maybe && p.date === d), b.parentElement); return; }
+      dlg.close(); await mark(e, d);
+    };
     const wrap = document.createElement("div");
     wrap.className = "codayrow";
     wrap.appendChild(b);
@@ -718,6 +735,28 @@ function dayDialog(d) {
   }
   if (!sites.length) body.innerHTML = `<p class="muted">Sin ensayos.</p>`;
   dlg.showModal();
+}
+
+// Una pasada ya anotada: kilos, otra fecha o quitarla (se abre debajo de su botón).
+function passMenu(e, p, host) {
+  if (!p) return;
+  host.parentElement.querySelectorAll(".copassmenu").forEach((x) => x.remove());
+  const m = document.createElement("div");
+  m.className = "copassmenu";
+  m.innerHTML = `<button class="ghost" data-a="kg">Kilos</button>
+    <label class="codate">Cambiar fecha <input type="date" value="${p.date}" max="${todayIso()}"></label>
+    <button class="ghost danger" data-a="rm">Quitar pasada</button>`;
+  m.querySelector('[data-a="kg"]').onclick = () => { $("coday").close(); weightDialog(e, p.uid); };
+  m.querySelector('[data-a="rm"]').onclick = async () => {
+    $("coday").close(); removePass(e.s, p.uid); render(); await save(e); render();
+  };
+  m.querySelector("input").onchange = async (ev) => {
+    const nd = ev.target.value;
+    if (!nd || nd === p.date) return;
+    if (!movePass(e.s, p.uid, nd)) { alert("Ese día ya tiene una pasada anotada."); return; }
+    $("coday").close(); render(); await save(e); render();
+  };
+  host.after(m);
 }
 
 async function setOffDay(d, reason, dlg) {
