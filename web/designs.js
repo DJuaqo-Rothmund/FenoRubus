@@ -44,7 +44,94 @@ function normalize(d) {
   d.reps.forEach((r, i) => { r.name ||= REP_NAMES[i] || `Rep. ${i + 1}`; r.style ||= ["solid", "dashed", "dotted"][i % 3]; r.color ||= REP_COLORS[i % REP_COLORS.length]; });
   d.treatments.forEach((t, i) => { t.color ||= PALETTE[i % PALETTE.length]; t.name ??= ""; });
   d.rows ||= [];
+  // por sectores: cada parcela es un sector completo (= trial_design.normalize)
+  d.layout = d.layout === "sectores" ? "sectores" : "hileras";
+  d.density = num(d.density) || 4666;
+  d.blocks = (d.blocks || []).filter((b) => b && b.sid).map((b) => ({ ...b, sid: String(b.sid), code: String(b.code || ""),
+    rep: Math.max(0, parseInt(b.rep) || 0), ha: Math.max(0, num(b.ha) || 0), name: String(b.name || b.sid),
+    plants: b.plants !== undefined && b.plants !== null && b.plants !== "" ? parseInt(b.plants) : Math.round((num(b.ha) || 0) * d.density) }));
   return d;
+}
+const isSectors = (d) => d && d.layout === "sectores";
+const secKey = (sid) => { const m = /E(\d+)-S(\d+)/.exec(sid || ""); return m ? [+m[1], +m[2]] : [0, 0]; };
+function setBlock(d, sec, code, rep) {
+  d.blocks = d.blocks.filter((b) => b.sid !== sec.id);
+  d.blocks.push({ sid: sec.id, name: sec.nombre || sec.id, ha: +sec.ha || 0, code, rep });
+  d.blocks.sort((a, b) => { const [ea, sa] = secKey(a.sid), [eb, sb] = secKey(b.sid); return ea - eb || sa - sb; });
+  normalize(d);
+}
+const planCache = new Map();
+async function predioPlan(code) {
+  code = String(code || "AM").toUpperCase();
+  if (!planCache.has(code)) {
+    const r = await fetch(`maps/${code}.json`).catch(() => null);
+    planCache.set(code, r && r.ok ? await r.json() : null);
+  }
+  return planCache.get(code);
+}
+let secSel = null;
+// El mapa de sectores del predio con los del ensayo pintados (en vez del plano de hileras).
+async function drawSectors() {
+  const d = cur, plan = await predioPlan(d.place);
+  const box = $("dsplan");
+  if (!plan) { box.innerHTML = `<p class="warn small">No hay mapa de sectores del predio «${esc(d.place || "")}». Anote el código del predio (p. ej. AM) en «Lugar o predio».</p>`; return; }
+  const H = plan.h, cols = Object.fromEntries(d.treatments.map((t) => [t.code, t.color]));
+  const byId = Object.fromEntries(d.blocks.map((b) => [b.sid, b]));
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const s of plan.sectors) for (const part of s.parts) for (let i = 0; i < part.length; i += 2) {
+    x0 = Math.min(x0, part[i]); x1 = Math.max(x1, part[i]); y0 = Math.min(y0, part[i + 1]); y1 = Math.max(y1, part[i + 1]);
+  }
+  const pad = Math.max(x1 - x0, y1 - y0) * 0.03, fs = Math.max(x1 - x0, y1 - y0) / 45;
+  let svg = `<svg viewBox="${x0 - pad} ${H - y1 - pad} ${x1 - x0 + 2 * pad} ${y1 - y0 + 2 * pad}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;cursor:pointer">`;
+  for (const s of plan.sectors) {
+    const b = byId[s.id];
+    let big = s.parts[0];
+    for (const part of s.parts) {
+      if (part.length > big.length) big = part;
+      const p = part.reduce((acc, v, i) => acc + (i % 2 ? `,${(H - v).toFixed(1)}` : `${i ? "L" : "M"}${v.toFixed(1)}`), "") + "Z";
+      svg += `<path d="${p}" fill="${b ? cols[b.code] || "#888" : "#E6E8E3"}" stroke="${secSel === s.id ? "#A8184A" : "#FFFFFF"}"
+        stroke-width="${secSel === s.id ? fs / 3 : fs / 10}" data-id="${s.id}"><title>${esc(s.nombre)}</title></path>`;
+    }
+    let cx = 0, cy = 0;
+    for (let i = 0; i < big.length; i += 2) { cx += big[i]; cy += big[i + 1]; }
+    cx /= big.length / 2; cy /= big.length / 2;
+    const multi = d.reps.length > 1;
+    const t = b ? `${b.code}${multi ? " R" + (b.rep + 1) : ""}` : `${s.equipo}-${s.sector}`;
+    svg += `<text x="${cx}" y="${H - cy}" text-anchor="middle" dominant-baseline="middle" font-size="${fs * .75}"
+      font-weight="${b ? 700 : 400}" fill="${b ? "#fff" : "#6E7E75"}" pointer-events="none">${esc(t)}</text>`;
+  }
+  box.innerHTML = svg + "</svg>";
+  box.querySelectorAll("path").forEach((p) => (p.onclick = () => { secSel = p.dataset.id; renderSectorsPanel(); drawSectors(); }));
+}
+async function renderSectorsPanel() {
+  const d = cur, plan = await predioPlan(d.place);
+  const sec = plan && plan.sectors.find((s) => s.id === secSel);
+  const pick = $("dssecpick");
+  if (!sec) { pick.innerHTML = ""; }
+  else if (!d.treatments.length) { pick.innerHTML = `<p class="warn small">Primero agregue los ${esc(term(d, true).toLowerCase())}.</p>`; }
+  else {
+    const b = d.blocks.find((x) => x.sid === sec.id);
+    const st = { code: b ? b.code : d.treatments[0].code, rep: b ? b.rep : 0 };
+    const paint = () => {
+      pick.innerHTML = `<div class="sepbox"><div class="sephead"><b>${esc(sec.nombre)}</b> · ${String(sec.ha ?? "?").replace(".", ",")} ha · ${sec.hileras ?? "?"} hileras</div>
+        <div class="cochips">${d.treatments.map((t) => `<button class="chip${t.code === st.code ? " on" : ""}" style="--c:${t.color}" data-c="${esc(t.code)}"><span>${esc(t.code)}${t.name ? " · " + esc(t.name) : ""}</span></button>`).join("")}</div>
+        ${d.reps.length > 1 ? `<div class="cochips">${d.reps.map((r, i) => `<button class="chip${i === st.rep ? " on" : ""}" style="--c:#1F3B2D" data-r="${i}"><span>${esc(r.name)}</span></button>`).join("")}</div>` : ""}
+        <div class="dsadd">${b ? `<button class="ghost danger" id="dssecdel">Quitar del ensayo</button>` : ""}<button class="primary" id="dssecok">Guardar</button></div></div>`;
+      pick.querySelectorAll("[data-c]").forEach((x) => (x.onclick = () => { st.code = x.dataset.c; paint(); }));
+      pick.querySelectorAll("[data-r]").forEach((x) => (x.onclick = () => { st.rep = +x.dataset.r; paint(); }));
+      $("dssecok").onclick = () => { setBlock(d, sec, st.code, st.rep); secSel = null; changed(); };
+      if ($("dssecdel")) $("dssecdel").onclick = () => { d.blocks = d.blocks.filter((x) => x.sid !== sec.id); secSel = null; changed(); };
+    };
+    paint();
+  }
+  const multi = d.reps.length > 1;
+  const ha = {};
+  for (const x of d.blocks) ha[x.code] = (ha[x.code] || 0) + x.ha;
+  $("dsseclist").innerHTML = d.blocks.length ? d.blocks.map((x) => {
+    const t = trat(x.code) || { color: "#888" };
+    return `<div class="maptr"><i style="background:${t.color}"></i><b>${esc(x.code)}</b><span>${multi ? esc((d.reps[x.rep] || {}).name || "") + " · " : ""}${esc(x.name)}</span><em>${fmt(x.ha)} ha</em></div>`;
+  }).join("") + `<p class="muted small">${Object.entries(ha).map(([c, v]) => `${esc(c)}: ${fmt(v)} ha`).join(" · ")} · ${fmt(d.density)} plantas/ha</p>`
+    : `<p class="muted small">Todavía no hay sectores en el ensayo.</p>`;
 }
 const itemLen = (it, sp) => (it.t === "drain" ? num(it.m) : (parseInt(it.holes) || 0) * sp);
 const rowLen = (r, sp) => r.items.reduce((a, it) => a + itemLen(it, sp), 0);
@@ -190,6 +277,17 @@ function strip(d, r, frac = 1, sel = -1) {
 function newDesign() {
   const name = prompt("Nombre del ensayo (p. ej. «La Esperanza LE2»):");
   if (!name) return;
+  if (confirm("¿El ensayo es POR SECTORES COMPLETOS (cada sector y equipo de riego es una parcela)?\n\nAceptar = por sectores · Cancelar = por hileras")) {
+    const place = (prompt("Código del predio (p. ej. AM = El Amanecer):", "AM") || "AM").trim().toUpperCase();
+    const reps = Math.max(1, Math.min(6, parseInt(prompt("¿Cuántas repeticiones?", "2")) || 1));
+    const d = normalize({ uid: uid(), name: name.trim(), place, spacing: .7, color_by: "trat", notes: "", term: "trat", unit: "plantas",
+      per_polin: 13, treatments: [], reps: Array.from({ length: reps }, () => ({})), rows: [], layout: "sectores", blocks: [] });
+    const e = { d, id: null };
+    designs.unshift(e);
+    save(e, true).catch(() => {});
+    edit(e);
+    return;
+  }
   const n = Math.max(1, Math.min(30, parseInt(prompt("¿Cuántas hileras?", "2")) || 2));
   const sp = num(prompt("Distancia entre hoyos (m):", "0,35")) || 0.35;
   const reps = Math.max(1, Math.min(6, parseInt(prompt("¿Cuántas repeticiones?", "2")) || 1));
@@ -221,6 +319,8 @@ function changed() { renderEditor(); saveSoon(); drawSoon(); }
 
 function renderEditor() {
   const d = cur;
+  $("dssecbox").hidden = !isSectors(d); $("dsrowbox").hidden = isSectors(d);
+  if (isSectors(d)) renderSectorsPanel();
   $("dsname").value = d.name; $("dsplace").value = d.place || "";
   $("dssector").value = d.sector || ""; $("dsriego").value = d.riego || ""; $("dssp").value = fmt(d.spacing);
   $("dsnotes").value = d.notes || "";
@@ -247,11 +347,12 @@ function renderEditor() {
     code.onchange = () => {
       const old = t.code; t.code = code.value.trim() || old;
       d.rows.forEach((row) => row.items.forEach((it) => { if (it.t === "plot" && it.code === old) it.code = t.code; }));
+      d.blocks.forEach((b) => { if (b.code === old) b.code = t.code; });
       changed();
     };
     nm.onchange = () => { t.name = nm.value.trim(); changed(); };
     del.onclick = () => {
-      if (d.rows.some((row) => row.items.some((it) => it.t === "plot" && it.code === t.code))) { alert("Ese tratamiento tiene parcelas: cámbielas primero."); return; }
+      if (d.blocks.some((b) => b.code === t.code) || d.rows.some((row) => row.items.some((it) => it.t === "plot" && it.code === t.code))) { alert("Ese tratamiento tiene parcelas: cámbielas primero."); return; }
       d.treatments.splice(i, 1); changed();
     };
     tb.appendChild(r);
@@ -410,6 +511,7 @@ function addItem(kind) {
 function drawSoon() { clearTimeout(drawTimer); drawTimer = setTimeout(draw, 500); }
 async function draw() {
   if (!cur) return;
+  if (isSectors(cur)) { await drawSectors(); if ($("dslegend")) $("dslegend").hidden = true; return; }
   const seq = ++drawSeq;
   const box = $("dsplan");
   if (!box.innerHTML) box.innerHTML = `<p class="muted small">Preparando el dibujo (la primera vez tarda un poco)…</p>`;
@@ -592,6 +694,7 @@ async function exportPng() {
 }
 
 async function exportPdf() {
+  if (isSectors(cur)) { $("dsmsg").textContent = "En los ensayos por sectores use «⬇ Imagen»"; return; }
   $("dsmsg").textContent = "Armando el PDF…";
   try {
     const b64 = await py("design_pdf", [JSON.stringify(cur)]);

@@ -317,7 +317,7 @@ function draw(e) {
   const mine = placing?.entry === e;
   const geo = mine ? placing.geo : d.geo;
   const shapes = [];
-  const polys = fp && (!mine && d.field ? fieldPolys(d, fp) : null)
+  const polys = d.layout === "sectores" ? sectorPolys(d) : fp && (!mine && d.field ? fieldPolys(d, fp) : null)
     || (geo && fp ? fp.shapes.map((sh) => ({ sh, poly: [[sh.u0, sh.v0], [sh.u1, sh.v0], [sh.u1, sh.v1], [sh.u0, sh.v1]]
       .map(([u, v]) => toLatLon(geo, u, v)) })) : null);
   if (polys && polys.length) {
@@ -348,6 +348,19 @@ function draw(e) {
   layers.set(d.uid, { group, shapes, entry: e });
 }
 const repTag = (d, r) => (d.reps.length > 1 ? `R${r + 1}` : "");
+// Diseño por sectores: cada parcela es el sector completo del mapa del predio.
+function sectorPolys(d) {
+  const out = [];
+  (d.blocks || []).forEach((b, i) => {
+    const sec = (predio.plan.sectors || []).find((s) => s.id === b.sid);
+    if (!sec || !sec.parts?.length) return;
+    const ring = sec.parts.reduce((a, x) => (x.length > a.length ? x : a));
+    const poly = [];
+    for (let k = 0; k + 1 < ring.length; k += 2) poly.push(ll(predio.plan, ring[k], ring[k + 1]));
+    out.push({ sh: { kind: "plot", code: b.code, rep: b.rep, row: i, item: 0, block: b, plants: b.plants, row_name: b.name }, poly });
+  });
+  return out;
+}
 function paintAll() { for (const { entry } of layers.values()) draw(entry); }
 
 function select(e) {
@@ -394,12 +407,21 @@ function info(e = null, sh = null) {
   const d = e.d;
   const hv = harvestOf(d);
   const tot = {};
-  for (const s of fps.get(d.uid)?.shapes || []) if (s.kind === "plot") (tot[s.code] ||= { plants: 0, n: 0 }).plants += s.plants;
+  for (const s of (d.layout === "sectores" ? d.blocks : fps.get(d.uid)?.shapes) || []) {
+    if (d.layout === "sectores" || s.kind === "plot") (tot[s.code] ||= { plants: 0, n: 0 }).plants += s.plants;
+  }
   let h = `<div class="dsmapback"><button class="ghost" id="dsmapall">‹ Todos</button></div>
     <h3>${esc(d.name)}</h3><div class="muted small">${esc([d.place, d.sector && `sector ${d.sector}`, d.riego && `equipo ${d.riego}`,
-      `${d.rows.length} hileras`].filter(Boolean).join(" · "))}</div>`;
+      d.layout === "sectores" ? `${d.blocks.length} sectores completos` : `${d.rows.length} hileras`].filter(Boolean).join(" · "))}</div>`;
   if (hv) h += `<div class="mapharv">🚜 Cosecha: ${esc(harvestText(hv))}</div>`;
-  if (sh && sh.kind === "plot") {
+  if (sh && sh.block) {
+    const b = sh.block, t = d.treatments.find((x) => x.code === b.code) || { color: "#888", name: "" };
+    const same = d.blocks.filter((x) => x.code === b.code);
+    h += `<div class="plotcard" style="--c:${t.color}"><div class="pc-head"><b>${esc(b.code)}</b> ${esc(t.name || "")}<span>${esc((d.reps[b.rep] || {}).name || "")}</span></div>
+      <div class="pc-grid"><div><small>Sector</small><b>${esc(b.name)}</b></div><div><small>Superficie</small><b>${fmt(b.ha)} ha</b></div>
+        <div><small>Plantas (aprox.)</small><b>${b.plants}</b></div></div>
+      <div class="pc-sub">Todo ${esc(b.code)}: ${same.length} sector(es) · ${fmt(same.reduce((a, x) => a + x.ha, 0))} ha · ${fmt(d.density || 4666)} plantas/ha</div></div>`;
+  } else if (sh && sh.kind === "plot") {
     const i = plotInfo(d, sh);
     h += `<div class="plotcard" style="--c:${i.color}"><div class="pc-head"><b>${esc(i.code)}</b> ${esc(i.name)}<span>${esc(i.rep)}</span></div>
       <div class="pc-grid">
@@ -423,6 +445,8 @@ function info(e = null, sh = null) {
       <span>${esc(t.name)}</span><em>${tot[t.code].plants}</em></div>`).join("");
   const opts = d.source === "plantas" ? [] : segmentOptions(d, Object.values(rbk));
   if (d.source === "plantas") h += `<p class="muted small">Ensayo del módulo Plantas (se edita en la app: Plantas).</p>`;
+  else if (d.layout === "sectores") h += `<p class="muted small">Ensayo por sectores completos: se marca en el diseño, tocando cada sector.</p>
+    <div class="dsadd"><button class="primary" id="dsmapopen">Abrir el diseño</button></div>`;
   else h += `<div class="dsadd">${opts.length ? `<button class="primary" id="dsmapfield">${d.field ? "Cambiar hileras" : "Ubicar por hileras"}</button>` : ""}
     <button class="${opts.length ? "ghost" : "primary"}" id="dsmappick">Elegir sus hileras reales…</button>
     <button class="ghost" id="dsmapplace">${d.geo || d.field ? "✥ Ajustar a mano" : "📍 Ubicar a mano"}</button>

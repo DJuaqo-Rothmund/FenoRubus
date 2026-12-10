@@ -280,3 +280,24 @@ def test_footprint_on_real_map():
     assert info["total_plants"] == 146 and info["total_plots"] == 11 and info["reps"] == 11
     out = json.loads(T.footprint_json(json.dumps(d)))
     assert out["bearing"] == 180.0 and out["side"] == -1 and out["geo"] is None
+
+
+def test_sector_design_blocks_totals_and_trial_plan():
+    """Diseño por sectores: cada sector completo es una parcela; plantas = ha × 4.666; el plan
+    del ensayo trae cada sector con su equipo y sector."""
+    import design_trial as DT
+    d = T.normalize({"name": "Bioestimulante por sector", "layout": "sectores",
+                     "treatments": [{"code": "T0", "name": "Testigo"}, {"code": "T1", "name": "Bio"}],
+                     "reps": [{}, {}]})
+    T.set_block(d, {"id": "E4-S3", "nombre": "Equipo 4 · Sector 3", "ha": 2.0}, "T1", 0)
+    T.set_block(d, {"id": "E4-S2", "nombre": "Equipo 4 · Sector 2", "ha": 1.5}, "T0", 0)
+    T.set_block(d, {"id": "E4-S2", "nombre": "Equipo 4 · Sector 2", "ha": 1.5}, "T0", 1)   # cambia, no duplica
+    d = T.normalize(d)
+    assert [b["sid"] for b in d["blocks"]] == ["E4-S2", "E4-S3"]
+    assert T.totals(d)["T1"]["plants"] == 9332 and T.totals(d)["T0"]["reps"] == {1: 6999}
+    p = DT.plan(d)
+    assert len(p["parcels"]) == 2
+    x = next(v for v in p["parcels"] if v["code"] == "T0")
+    assert x["sector"] == "2" and x["irrigation"] == "4" and "Equipo 4 · Sector 2 completo" in x["detail"]
+    T.remove_block(d, "E4-S3")
+    assert [b["sid"] for b in d["blocks"]] == ["E4-S2"]

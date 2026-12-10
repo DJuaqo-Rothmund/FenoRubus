@@ -208,6 +208,14 @@ export function plantsOf(site, design) {
       trat[it.code] = (trat[it.code] || 0) + n;
       parc[`${it.code}|${rp}`] = (parc[`${it.code}|${rp}`] || 0) + n;
     }
+    // diseño por sectores: cada sector completo (plantas = ha × plantas por ha)
+    for (const b of design.blocks || []) {
+      const n = b.plants !== undefined && b.plants !== null && b.plants !== "" ? parseInt(b.plants) || 0
+        : Math.round((parseFloat(b.ha) || 0) * (parseFloat(design.density) || 4666));
+      const rp = parseInt(b.rep) || 0;
+      trat[b.code] = (trat[b.code] || 0) + n;
+      parc[`${b.code}|${rp}`] = (parc[`${b.code}|${rp}`] || 0) + n;
+    }
     const order = (design.treatments || []).map((t) => t.code).filter((c) => c in trat);
     return { total: Object.values(trat).reduce((a, b) => a + b, 0), trat: Object.fromEntries(order.map((c) => [c, trat[c]])), parcela: parc,
       names: Object.fromEntries((design.treatments || []).map((t) => [t.code, t.name || ""])),

@@ -30,7 +30,7 @@ from kivymd.uix.boxlayout import MDBoxLayout
 import trial_design as T
 from ui import theme
 from ui.common import confirm, form_dialog
-from ui.plantas_ui import (PlRow, PlScreen, app, buttons, card, field, lbl, pill, pills_row, section,
+from ui.plantas_ui import (PlRow, PlScreen, app, buttons, card, field, ic, lbl, pill, pills_row, section,
                            swatch, _num, _screen)
 from ui.theme import c
 
@@ -223,6 +223,50 @@ class DesignsHome(PlScreen):
         return box
 
     def new(self):
+        from ui.common import pick_dialog
+        pick_dialog("¿Cómo es el ensayo?", [
+            ("Por hileras", "Parcelas dentro de las hileras (tratamientos o variedades por tramos)", self.new_rows),
+            ("Por sectores completos", "Cada sector y equipo de riego es una parcela (p. ej. Equipo 4 · Sector 2 = T1)",
+             self.new_sectors)])
+
+    def new_sectors(self):
+        from ui.trial_map_ui import predios
+        preds = predios()
+        if not preds:
+            app().toast("No hay predios con mapa de sectores en el teléfono")
+            return
+        box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(6))
+        f_name = field("Nombre del ensayo (p. ej. «Bioestimulante por sector»)")
+        f_reps = field("¿Cuántas repeticiones?", "2", "int")
+        box.add_widget(f_name)
+        st = {"p": preds[0]["code"], "term": "trat"}
+        pbox = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(6))
+        box.add_widget(pbox)
+        box.add_widget(f_reps)
+
+        def draw():
+            pbox.clear_widgets()
+            pbox.add_widget(section("Predio"))
+            pbox.add_widget(pills_row([(x["name"], lambda k=x["code"]: (st.update(p=k), draw()), st["p"] == x["code"], None, GREEN)
+                                       for x in preds], 38))
+            pbox.add_widget(section("El ensayo compara"))
+            pbox.add_widget(pills_row([("Tratamientos", lambda: (st.update(term="trat"), draw()), st["term"] == "trat", 140, GREEN),
+                                       ("Variedades", lambda: (st.update(term="var"), draw()), st["term"] == "var", 130, GREEN)], 38))
+        draw()
+
+        def ok(_):
+            name = f_name.text.strip()
+            if not name:
+                app().toast("Póngale un nombre al ensayo")
+                return False
+            d = T.new_design(name, st["p"], .7, 0)
+            d.update(layout="sectores", term=st["term"],
+                     reps=[{} for _ in range(max(1, min(6, _num(f_reps.text, int) or 1)))])
+            d = store().save(T.normalize(d))
+            open_editor(d["uid"], tab="trat")
+        form_dialog("Nuevo ensayo por sectores", box, ok, ok_text="CREAR")
+
+    def new_rows(self):
         box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(6))
         f_name = field("Nombre del ensayo (p. ej. «La Esperanza LE2»)")
         f_place = field("Lugar o predio (opcional)")
@@ -335,10 +379,19 @@ class DesignEditor(PlScreen):
     def refresh(self):
         body = self.clear()
         tabs = MDBoxLayout(size_hint_y=None, height=dp(42), spacing=dp(6))
-        for key, text in (("hileras", "Hileras"), ("trat", T.term(self.d, True)), ("plano", "Plano")):
+        if T.is_sectors(self.d):            # por sectores: el mapa del predio en vez de hileras y plano
+            if self.tab not in ("sectores", "trat"):
+                self.tab = "sectores"
+            keys = (("sectores", "Sectores"), ("trat", T.term(self.d, True)))
+        else:
+            if self.tab == "sectores":
+                self.tab = "plano"
+            keys = (("hileras", "Hileras"), ("trat", T.term(self.d, True)), ("plano", "Plano"))
+        for key, text in keys:
             tabs.add_widget(pill(text, lambda k=key: self.go_tab(k), self.tab == key, None, GREEN, 42, 14))
         body.add_widget(tabs)
-        {"hileras": self._rows_tab, "trat": self._trat_tab, "plano": self._plan_tab}[self.tab](body)
+        {"hileras": self._rows_tab, "trat": self._trat_tab, "plano": self._plan_tab,
+         "sectores": self._sectors_tab}[self.tab](body)
         self._legend()
 
     def go_tab(self, key):
@@ -354,6 +407,89 @@ class DesignEditor(PlScreen):
         if self.tab == "plano" and self.d:
             self._leg = FloatingLegend(self.d)
             self.add_widget(self._leg)
+
+    # ---------------------------------------------------------------- sectores completos
+    def _sectors_tab(self, body):
+        from kivy.core.window import Window
+        from ui.sector_map import SectorMap, load_map
+        d = self.d
+        plan = load_map(d.get("place") or "AM")
+        if not plan:
+            body.add_widget(Factory.Muted(text=f"No hay mapa de sectores del predio «{d.get('place')}» en el teléfono."))
+            return
+        if not d["treatments"]:
+            body.add_widget(Factory.Muted(text=f"Primero agregue los {T.term(d, True).lower()} (pestaña de al lado)."))
+        k = card()
+        k.add_widget(lbl(f"[b]{plan.get('name', d.get('place'))}[/b] · toque un sector para darle su "
+                         f"{T.term(d).lower()} y repetición (otra vez, para cambiarlo o quitarlo).", 13))
+        cols = {t["code"]: t["color"] for t in d["treatments"]}
+        mp = SectorMap(plan, on_select=self.pick_sector, size_hint_y=None, height=max(dp(300), Window.height * .5),
+                       zoomable=True)
+        mp.satellite = bool(plan.get("geo"))
+        mp.fill = {b["sid"]: c(cols.get(b["code"], "#888888"))[:3] for b in d["blocks"]}
+        multi = len(d["reps"]) > 1
+        mp.fill_text = {b["sid"]: f"{b['code']}{(' · ' + d['reps'][b['rep']]['name']) if multi and b['rep'] < len(d['reps']) else ''}"
+                        for b in d["blocks"]}
+        k.add_widget(mp)
+        body.add_widget(k)
+        if not d["blocks"]:
+            body.add_widget(Factory.Muted(text="Todavía no hay sectores en el ensayo."))
+            return
+        tot = T.totals(d)
+        k2 = card()
+        k2.add_widget(section("Sectores del ensayo"))
+        for b in d["blocks"]:
+            t = T.treatment(d, b["code"]) or {"color": "#888888", "name": ""}
+            line = MDBoxLayout(size_hint_y=None, height=dp(34), spacing=dp(6))
+            rn = d["reps"][b["rep"]]["name"] if b["rep"] < len(d["reps"]) else f"Rep. {b['rep'] + 1}"
+            line.add_widget(lbl(f"{ic('square-rounded', t['color'], 16)} [b]{b['code']}[/b] · {rn} · {b['name']} · {str(round(b['ha'], 2)).replace('.', ',')} ha", 13))
+            line.add_widget(pill("Cambiar", lambda sid=b["sid"]: self.pick_sector(sid), False, 80, GREEN, 30, 12))
+            k2.add_widget(line)
+        k2.add_widget(lbl("  ·  ".join(f"[b]{code}[/b] {sum(b['ha'] for b in d['blocks'] if b['code'] == code):.2f} ha".replace('.', ',')
+                                         for code in tot), 12, False, theme.MUTED))
+        body.add_widget(k2)
+
+    def pick_sector(self, sid):
+        from ui.sector_map import load_map
+        d = self.d
+        plan = load_map(d.get("place") or "AM") or {}
+        sec = next((x for x in plan.get("sectors", []) if x["id"] == sid), None)
+        if sec is None:
+            return
+        if not d["treatments"]:
+            app().toast(f"Primero agregue los {T.term(d, True).lower()}")
+            self.go_tab("trat")
+            return
+        cur = next((b for b in d["blocks"] if b["sid"] == sid), None)
+        st = {"code": cur["code"] if cur else d["treatments"][0]["code"], "rep": cur["rep"] if cur else 0}
+        box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(6))
+
+        def draw():
+            box.clear_widgets()
+            box.add_widget(lbl(f"{str(sec.get('ha', '')).replace('.', ',')} ha · {sec.get('hileras', '?')} hileras", 12, False, theme.MUTED))
+            box.add_widget(section(T.term(d)))
+            box.add_widget(pills_row([(f"{t['code']}" + (f" · {t['name']}" if t.get("name") else ""),
+                                       lambda code=t["code"]: (st.update(code=code), draw()), st["code"] == t["code"], None,
+                                       t["color"]) for t in d["treatments"]], 36))
+            if len(d["reps"]) > 1:
+                box.add_widget(section("Repetición"))
+                box.add_widget(pills_row([(r["name"], lambda i=i: (st.update(rep=i), draw()), st["rep"] == i, None, GREEN)
+                                          for i, r in enumerate(d["reps"])], 36))
+            if cur:
+                box.add_widget(buttons([("Quitar este sector del ensayo", lambda: remove(), "g")], 40))
+        dlg = {}
+
+        def remove():
+            T.remove_block(self.d, sid)
+            if dlg.get("d"):
+                dlg["d"].dismiss()
+            self.save()
+
+        def ok(_):
+            T.set_block(self.d, sec, st["code"], st["rep"])
+            self.save()
+        draw()
+        dlg["d"] = form_dialog(sec.get("nombre") or sid, box, ok, ok_text="GUARDAR")
 
     # ---------------------------------------------------------------- hileras
     def _rows_tab(self, body):
@@ -788,6 +924,9 @@ class DesignEditor(PlScreen):
                         for it in row["items"]:
                             if it["t"] == "plot" and it["code"] == old:
                                 it["code"] = code
+                    for b in d.get("blocks") or []:
+                        if b["code"] == old:
+                            b["code"] = code
             self.d = store().save(T.normalize(d))
             if done:
                 done(code)
@@ -797,7 +936,7 @@ class DesignEditor(PlScreen):
         self._dlg_t = form_dialog((("Nueva " if d["term"] == "var" else "Nuevo ") + nt.lower()) if t is None else nt, box, ok)
 
     def _del_trat(self, t):
-        used = sum(1 for r in self.d["rows"] for it in r["items"] if it["t"] == "plot" and it["code"] == t["code"])
+        used = sum(1 for r in self.d["rows"] for it in r["items"] if it["t"] == "plot" and it["code"] == t["code"]) + sum(1 for b in self.d["blocks"] if b["code"] == t["code"])
         if used:
             app().toast(f"Está en {used} parcela(s): cámbielas o elimínelas primero")
             return

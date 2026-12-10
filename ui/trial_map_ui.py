@@ -83,6 +83,17 @@ def to_latlon(plan, x, y):
 
 
 # ============================================================================ el mapa
+def _fill_poly(pts):
+    """Relleno de un polígono (cóncavo también) con el teselador de Kivy."""
+    from kivy.graphics.tesselator import Tesselator, WINDING_ODD, TYPE_POLYGONS
+    tess = Tesselator()
+    tess.add_contour([v for p in pts for v in p])
+    if not tess.tesselate(WINDING_ODD, TYPE_POLYGONS):
+        return
+    for vertices, indices in tess.meshes:
+        Mesh(vertices=vertices, indices=indices, mode="triangle_fan")
+
+
 class TrialMap(SectorMap):
     """El satélite (modo limpio) con los ensayos encima. trials: [(diseño, geo)]."""
     trials = ListProperty()
@@ -102,7 +113,19 @@ class TrialMap(SectorMap):
 
     def _rebuild(self, *_):
         self._shapes = []
+        secs = {x["id"]: x for x in self.plan.get("sectors", [])}
         for d, geo in self.trials:
+            if T.is_sectors(d):                            # por sectores: el sector completo
+                for i, b in enumerate(d.get("blocks") or []):
+                    sec = secs.get(b["sid"])
+                    if not sec or not sec.get("parts"):
+                        continue
+                    ring = max(sec["parts"], key=len)
+                    poly = [(ring[k], ring[k + 1]) for k in range(0, len(ring) - 1, 2)]
+                    sh = {"kind": "plot", "code": b["code"], "rep": b["rep"], "row": i, "item": 0, "sid": b["sid"],
+                          "block": b, "row_name": b["name"]}
+                    self._shapes.append((d["uid"], sh, poly, d))
+                continue
             if d.get("field") and self.rows_by_key:        # sobre sus hileras reales
                 fs = F.shapes(d, self.rows_by_key)
                 if fs:
@@ -142,15 +165,22 @@ class TrialMap(SectorMap):
             same = plot and bool(pk) and pk[0] == uid and pk[3] == sh.get("code")
             pts = [ts(x, y) for x, y in poly]
             Color(*c(col, (.82 if focus else .62) if plot else (.6 if focus else .38)))
-            Mesh(vertices=[v for p in pts for v in (p[0], p[1], 0, 0)], indices=[0, 1, 2, 3], mode="triangle_fan")
+            if len(pts) == 4:
+                Mesh(vertices=[v for p in pts for v in (p[0], p[1], 0, 0)], indices=[0, 1, 2, 3], mode="triangle_fan")
+            else:                                          # un sector completo: polígono cualquiera
+                _fill_poly(pts)
             Color(*c("#FFFFFF" if sel else col if plot else "#8E9A82"))
             Line(points=[v for p in pts for v in p], close=True, width=dp(2.4) if sel else dp(1.3) if same else dp(.8))
             if plot:          # el código, si cabe
-                w = math.dist(pts[0], pts[1])
-                h = math.dist(pts[1], pts[2])
+                if len(pts) == 4:
+                    w = math.dist(pts[0], pts[1])
+                    h = math.dist(pts[1], pts[2])
+                else:
+                    w = max(p[0] for p in pts) - min(p[0] for p in pts)
+                    h = max(p[1] for p in pts) - min(p[1] for p in pts)
                 tex = self._tex(f"{sh['code']}{'R%d' % (sh['rep'] + 1) if len(d['reps']) > 1 else ''}")
                 if max(w, h) > tex.width + dp(4) and min(w, h) > tex.height * .9:
-                    cx, cy = sum(p[0] for p in pts) / 4, sum(p[1] for p in pts) / 4
+                    cx, cy = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
                     Color(1, 1, 1, .85)
                     RoundedRectangle(pos=(cx - tex.width / 2 - dp(3), cy - tex.height / 2), size=(tex.width + dp(6), tex.height),
                                      radius=[dp(4)])
@@ -259,6 +289,8 @@ class TrialMapScreen(PlScreen):
         return out
 
     def _auto_place(self, d):
+        if T.is_sectors(d):
+            return d
         """Diseño sin ubicar con sector y equipo anotados: se ubica solo sobre sus hileras reales
         (después se puede ajustar). Se intenta una vez por diseño."""
         if d.get("geo") or d.get("field") or not self.rbk or d.get("map_off"):
@@ -286,7 +318,7 @@ class TrialMapScreen(PlScreen):
             if self.placing and self.placing["d"]["uid"] == d["uid"]:
                 d = dict(self.placing["d"], field=None)       # a mano: manda la ubicación nueva
             trials.append((d, geo))
-            if not geo and not d.get("field"):
+            if not geo and not d.get("field") and not T.is_sectors(d):
                 w = T.where(d)
                 sid = f"E{w[0]}-S{w[1]}"
                 if sid in self.map._labels:
@@ -352,13 +384,25 @@ class TrialMapScreen(PlScreen):
         k = card()
         k.add_widget(lbl(d["name"], 19, True, GREEN))
         k.add_widget(lbl(" · ".join(x for x in (d.get("place"), d.get("sector") and f"sector {d['sector']}",
-                                                 d.get("riego") and f"equipo {d['riego']}", f"{len(d['rows'])} hileras") if x),
+                                                 d.get("riego") and f"equipo {d['riego']}", (f"{len(d['blocks'])} sectores completos" if T.is_sectors(d) else f"{len(d['rows'])} hileras")) if x),
                          12.5, False, theme.MUTED))
         hv = harvest_text(d)
         if hv:
             k.add_widget(lbl(f"{ic('tractor', '#B9770E', 14)} Cosecha: {hv}", 13, True, "#7A5A12"))
         box.add_widget(k)
-        if sh and sh["kind"] == "plot":
+        if sh and sh.get("block"):                        # un sector completo del ensayo
+            b = sh["block"]
+            t = T.treatment(d, b["code"]) or {"color": "#888888", "name": ""}
+            rn = d["reps"][b["rep"]]["name"] if b["rep"] < len(d["reps"]) else f"Rep. {b['rep'] + 1}"
+            pc = card()
+            pc.add_widget(lbl(f"{ic('square-rounded', t['color'], 18)} [b]{b['code']}[/b]  {t.get('name', '')}   ·   {rn}", 16, False, GREEN))
+            pc.add_widget(lbl(f"{b['name']} completo · {str(round(b['ha'], 2)).replace('.', ',')} ha · ~{b['plants']} plantas "
+                              f"({int(d['density'])} por ha)", 13, False, theme.INK))
+            same = [x for x in d["blocks"] if x["code"] == b["code"]]
+            pc.add_widget(lbl(f"Todo {b['code']}: {len(same)} sector(es) · "
+                              f"{str(round(sum(x['ha'] for x in same), 2)).replace('.', ',')} ha", 12.5, False, theme.MUTED))
+            box.add_widget(pc)
+        elif sh and sh["kind"] == "plot":
             i = T.plot_info(d, sh)
             pc = card()
             pc.add_widget(lbl(f"{ic('square-rounded', i['color'], 18)} [b]{i['code']}[/b]  {i['name']}   ·   {i['rep']}", 16, False, GREEN))
@@ -396,6 +440,9 @@ class TrialMapScreen(PlScreen):
         box.add_widget(tk)
         if d.get("source") == "plantas":
             box.add_widget(buttons([("Abrir en Plantas", lambda: self.open_plantas(d), "d")], 44))
+        elif T.is_sectors(d):
+            box.add_widget(lbl("Ensayo por sectores completos: se marca en el diseño, tocando cada sector.", 12, False, theme.MUTED))
+            box.add_widget(buttons([("Abrir el diseño", lambda: self.open_plan(d["uid"]), "d")], 44))
         else:
             opts = F.segment_options(d, list(self.rbk.values())) if self.rbk else []
             if opts:

@@ -138,8 +138,52 @@ def normalize(d: dict) -> dict:
         row["items"] = items
         rows.append(row)
     d["rows"] = rows
+    # Diseño por sectores: cada parcela es un sector completo (sector × equipo de riego)
+    d["layout"] = "sectores" if d.get("layout") == "sectores" else "hileras"
+    d["density"] = float(d.get("density") or DENSITY)          # plantas por hectárea
+    blocks = []
+    for b in d.get("blocks") or []:
+        b = dict(b)
+        if not b.get("sid"):
+            continue
+        b["sid"] = str(b["sid"])
+        b["code"] = str(b.get("code") or "")
+        b["rep"] = max(0, int(b.get("rep") or 0))
+        b["ha"] = max(0.0, float(b.get("ha") or 0))
+        b["name"] = str(b.get("name") or b["sid"])
+        b["plants"] = int(b["plants"]) if b.get("plants") not in (None, "") else round(b["ha"] * d["density"])
+        blocks.append(b)
+    d["blocks"] = blocks
     _infer_reps(d)
     return d
+
+
+DENSITY = 4666          # plantas por hectárea (para el rendimiento de un diseño por sectores)
+
+
+def is_sectors(d: dict) -> bool:
+    return (d or {}).get("layout") == "sectores"
+
+
+def sector_where(sid: str) -> tuple:
+    """«E4-S2» → (equipo 4, sector 2)."""
+    import re
+    m = re.match(r"E(\d+)-S(\d+)", str(sid or ""))
+    return (int(m.group(1)), int(m.group(2))) if m else (None, None)
+
+
+def set_block(d: dict, sector: dict, code: str, rep: int) -> None:
+    """Pone un sector completo del predio (de su mapa: {id, nombre, ha}) como parcela de un
+    tratamiento y repetición (o lo cambia si ya estaba)."""
+    d["blocks"] = [b for b in d.get("blocks") or [] if b.get("sid") != sector["id"]]
+    d["blocks"].append({"sid": sector["id"], "name": sector.get("nombre") or sector["id"],
+                        "ha": float(sector.get("ha") or 0), "code": code, "rep": int(rep)})
+    order = {sid: i for i, sid in enumerate(sorted((b["sid"] for b in d["blocks"]), key=lambda x: tuple(v or 0 for v in sector_where(x))))}
+    d["blocks"].sort(key=lambda b: order[b["sid"]])
+
+
+def remove_block(d: dict, sid: str) -> None:
+    d["blocks"] = [b for b in d.get("blocks") or [] if b.get("sid") != sid]
 
 
 def rename_code(d: dict, old: str, new: str) -> bool:
@@ -152,6 +196,9 @@ def rename_code(d: dict, old: str, new: str) -> bool:
         for it in row.get("items", []):
             if it.get("t") == "plot" and it.get("code") == old:
                 it["code"] = new
+    for b in d.get("blocks") or []:
+        if b.get("code") == old:
+            b["code"] = new
     if isinstance(d.get("ws_map"), dict) and old in d["ws_map"]:
         d["ws_map"][new] = d["ws_map"].pop(old)
     return True
@@ -250,12 +297,12 @@ def row_stats(row: dict, spacing: float) -> dict:
 def totals(d: dict) -> dict:
     """Plantas por tratamiento (y por repetición) en todo el ensayo."""
     out: dict[str, dict] = {}
-    for row in d["rows"]:
-        for it in row["items"]:
-            if it["t"] == "plot":
-                t = out.setdefault(it["code"], {"plants": 0, "reps": {}})
-                t["plants"] += it["plants"]
-                t["reps"][it["rep"]] = t["reps"].get(it["rep"], 0) + it["plants"]
+    items = [it for row in d["rows"] for it in row["items"] if it["t"] == "plot"]
+    items += d.get("blocks") or []                     # diseño por sectores: cada sector es una parcela
+    for it in items:
+        t = out.setdefault(it["code"], {"plants": 0, "reps": {}})
+        t["plants"] += it["plants"]
+        t["reps"][it["rep"]] = t["reps"].get(it["rep"], 0) + it["plants"]
     return out
 
 

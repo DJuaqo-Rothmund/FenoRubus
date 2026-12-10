@@ -57,6 +57,12 @@ def plan(d: dict) -> dict:
                                                           "sector": se_r, "irrigation": eq_r})
             p["plants"] += plants
             p["where"].append({"row": row["name"], "a": round(a, 2), "b": round(b, 2), "plants": plants})
+    for b in d.get("blocks") or []:                     # diseño por sectores: el sector completo
+        eq, se = T.sector_where(b["sid"])
+        p = parcels.setdefault((b["code"], b["rep"]), {"code": b["code"], "rep_i": b["rep"], "plants": 0, "where": [],
+                                                      "sector": str(se or ""), "irrigation": str(eq or "")})
+        p["plants"] += b["plants"]
+        p["where"].append({"sector_name": b["name"], "ha": b["ha"], "plants": b["plants"]})
     order = [t["code"] for t in d["treatments"] if any(k[0] == t["code"] for k in parcels)]
     order += sorted({k[0] for k in parcels} - set(order))
     names = {t["code"]: t.get("name", "") for t in d["treatments"]}
@@ -92,7 +98,9 @@ def plan(d: dict) -> dict:
 
 def detail(where: list[dict], plants: int) -> str:
     """«Hilera 669: 63,6–72,7 m · 13 plantas» (una línea por tramo) y el total."""
-    parts = [f"{w['row']}: {T.fmt_m(w['a'])}–{T.fmt_m(w['b'])} m desde la cabecera ({w['plants']} plantas)" for w in where]
+    parts = [(f"{w['sector_name']} completo ({str(round(w['ha'], 2)).replace('.', ',')} ha, ~{w['plants']} plantas)"
+              if "sector_name" in w else
+              f"{w['row']}: {T.fmt_m(w['a'])}–{T.fmt_m(w['b'])} m desde la cabecera ({w['plants']} plantas)") for w in where]
     return " · ".join(parts) + (f" · total {plants} plantas" if len(where) > 1 else "")
 
 
