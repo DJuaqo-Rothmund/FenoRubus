@@ -424,6 +424,7 @@ function info(e = null, sh = null) {
   const opts = d.source === "plantas" ? [] : segmentOptions(d, Object.values(rbk));
   if (d.source === "plantas") h += `<p class="muted small">Ensayo del módulo Plantas (se edita en la app: Plantas).</p>`;
   else h += `<div class="dsadd">${opts.length ? `<button class="primary" id="dsmapfield">${d.field ? "Cambiar hileras" : "Ubicar por hileras"}</button>` : ""}
+    <button class="${opts.length ? "ghost" : "primary"}" id="dsmappick">Elegir sus hileras reales…</button>
     <button class="ghost" id="dsmapplace">${d.geo || d.field ? "✥ Ajustar a mano" : "📍 Ubicar a mano"}</button>
     <button class="ghost" id="dsmapopen">Abrir plano</button></div>
     <div class="dsadd"><button class="ghost" id="dsmapauto">Reposicionar por sector y equipo</button>
@@ -482,6 +483,7 @@ function info(e = null, sh = null) {
   };
   $("dsmapall").onclick = () => { sel = null; paintAll(); fitAll(); info(); };
   if ($("dsmapfield")) $("dsmapfield").onclick = () => fieldUi(e);
+  if ($("dsmappick")) $("dsmappick").onclick = () => pickRowsUi(e);
   if ($("dsmapplace")) $("dsmapplace").onclick = () => startPlace(e);
   if ($("dsmapopen")) $("dsmapopen").onclick = () => X.openDesign(d.uid);
 }
@@ -556,6 +558,67 @@ function rowsUi(e) {
       draw(e); paintAll();
       try { await X.save(e); $("dsmapmsg").textContent = "Guardado ✓"; } catch (er) { $("dsmapmsg").textContent = er.message; }
       info(e);
+    };
+  };
+  paint();
+}
+
+// Elegir a mano la hilera real de cada hilera del diseño (sirve aunque sus nombres no sean los
+// números reales, p. ej. «Hilera 1…4»): al elegir una, las siguientes sin elegir se llenan con las
+// correlativas del mismo sector, equipo y tramo.
+function pickRowsUi(e) {
+  const d = e.d, f = d.field || {};
+  const keys = d.rows.map((_, i) => (f.keys || [])[i] || null);
+  let head = f.head || d.head || "N";
+  const manual = new Set();
+  const all = Object.values(rbk).filter((r) => !r.hidden);
+  const label = (k) => { const r = rbk[k]; return r ? `${r.n}${r.ns ? " " + r.ns : ""} · S${r.s} E${r.e} · ${Math.round(+r.L || 0)} m` : "sin elegir"; };
+  const paint = (msg = "") => {
+    $("dsmapinfo").innerHTML = `<h3>«${esc(d.name)}» · sus hileras reales</h3>
+      <p class="muted small">Escriba el número de la hilera real de cada hilera del diseño y elija cuál (sector, equipo y tramo).
+        Al elegir una, las siguientes se llenan con las correlativas; cámbielas si alguna está en otra parte.</p>
+      <div class="rfrows">${d.rows.map((r, i) => `<div class="sepbox">
+        <div class="sephead"><b>${esc(r.name)}</b> → ${esc(label(keys[i]))}</div>
+        <div class="sepctl"><span>Hilera real n.º</span><input type="number" placeholder="n.º" data-n="${i}" class="short"></div>
+        <div class="cochips" data-pick="${i}"></div></div>`).join("")}</div>
+      <div class="label" style="margin-top:10px">LA CABECERA QUEDA AL</div>
+      <div class="cochips">${[["N", "Norte"], ["S", "Sur"], ["E", "Este"], ["O", "Oeste"]].map(([k, n]) =>
+        `<button class="chip${k === head ? " on" : ""}" style="--c:#1F3B2D" data-h="${k}"><span>${n}</span></button>`).join("")}</div>
+      ${msg ? `<p class="small" style="color:#A8184A">${esc(msg)}</p>` : ""}
+      <div class="dsadd"><button class="ghost" id="dspcancel">Cancelar</button><button class="primary" id="dspok">Ubicar</button></div>`;
+    document.querySelectorAll("#dsmapinfo [data-h]").forEach((b) => (b.onclick = () => { head = b.dataset.h; paint(); }));
+    document.querySelectorAll("#dsmapinfo [data-n]").forEach((inp) => (inp.oninput = () => {
+      const i = +inp.dataset.n, n = +inp.value, box = document.querySelector(`#dsmapinfo [data-pick="${i}"]`);
+      const hits = all.filter((r) => r.n === n).slice(0, 8);
+      box.innerHTML = hits.length ? hits.map((r) => `<button class="chip" style="--c:#1F3B2D" data-k="${esc(r.key)}"><span>${esc(label(r.key))}</span></button>`).join("")
+        : (inp.value ? `<span class="muted small">No hay una hilera ${n} en este predio.</span>` : "");
+      box.querySelectorAll("[data-k]").forEach((b) => (b.onclick = () => {
+        const r0 = rbk[b.dataset.k];
+        keys[i] = r0.key; manual.add(i);
+        const step = (r0.n >= ((rbk[keys[i - 1]] || {}).n ?? -Infinity)) ? 1 : -1;
+        for (let j = i + 1, n2 = r0.n + step; j < keys.length; j++, n2 += step) {
+          if (manual.has(j)) break;                                  // ya elegida a mano en esta ventana
+          const nx = all.find((r) => r.n === n2 && r.s === r0.s && r.e === r0.e && (r.ns || "") === (r0.ns || ""));
+          if (!nx) break;
+          keys[j] = nx.key;
+        }
+        paint();
+      }));
+    }));
+    $("dspcancel").onclick = () => info(d.geo || d.field ? e : null);
+    $("dspok").onclick = async () => {
+      if (keys.some((k) => !k)) { paint("Falta elegir la hilera real de: " + d.rows.filter((_, i) => !keys[i]).map((r) => r.name).join(", ")); return; }
+      const same = JSON.stringify(f.keys) === JSON.stringify(keys);
+      delete d.geo; delete d.map_off;
+      d.field = { predio: predio.code, keys: [...keys], head, shift: same ? +f.shift || 0 : 0, shifts: same ? { ...(f.shifts || {}) } : {},
+        ...(f.size ? { size: f.size } : {}), ...(same && f.sizes ? { sizes: { ...f.sizes } } : {}) };
+      if (!d.head) d.head = head;
+      if (!fps.has(d.uid)) fps.set(d.uid, await footprint(d));
+      const l = layers.get(d.uid);
+      if (l) { l.group.remove(); layers.delete(d.uid); }
+      try { await X.save(e); $("dsmapmsg").textContent = "Ubicado sobre sus hileras ✓"; } catch (er) { $("dsmapmsg").textContent = er.message; }
+      draw(e); paintAll();
+      select(e);
     };
   };
   paint();

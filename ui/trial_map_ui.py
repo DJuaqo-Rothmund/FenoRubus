@@ -401,6 +401,8 @@ class TrialMapScreen(PlScreen):
             if opts:
                 box.add_widget(buttons([("Ubicar por hileras" if not d.get("field") else "Cambiar hileras",
                                          lambda: self.field_dialog(d), "d")], 44))
+            box.add_widget(buttons([("Elegir sus hileras reales…", lambda: self.pick_rows_dialog(d),
+                                     "g" if opts else "d")], 44))
             if d.get("field"):
                 f = d["field"]
                 aj = card()
@@ -526,6 +528,119 @@ class TrialMapScreen(PlScreen):
         sync_now()
         self.load_trials()
         self.info(dd["uid"])
+
+    def pick_rows_dialog(self, d):
+        """La hilera real de cada hilera del diseño, a mano (sirve aunque se llamen «Hilera 1…4»).
+        Al elegir una, las siguientes se llenan con las correlativas del mismo sector, equipo y tramo."""
+        from ui.common import form_dialog
+        from kivy.uix.scrollview import ScrollView
+        dd = _store().get(d["uid"]) or d
+        f = dd.get("field") or {}
+        allr = [r for r in self.rbk.values() if not r.get("hidden")]
+        st = {"keys": [(f.get("keys") or [None] * len(dd["rows"]))[i] if i < len(f.get("keys") or []) else None
+                       for i in range(len(dd["rows"]))],
+              "head": f.get("head") or dd.get("head") or "N", "manual": set()}
+        box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(4))
+
+        def label(k):
+            r = self.rbk.get(k) if k else None
+            if not r:
+                return "sin elegir"
+            return f"{r.get('n')}{(' ' + r['ns']) if r.get('ns') else ''} · S{r.get('s')} E{r.get('e')} · {round(float(r.get('L') or 0))} m"
+
+        def draw():
+            box.clear_widgets()
+            box.add_widget(lbl("Elija la hilera real de cada hilera del diseño. Al elegir una, las siguientes se "
+                               "llenan con las correlativas; cámbielas si alguna está en otra parte.", 12, False, theme.MUTED))
+            for i, row in enumerate(dd["rows"]):
+                line = MDBoxLayout(size_hint_y=None, height=dp(36), spacing=dp(4))
+                line.add_widget(lbl(f"[b]{row['name']}[/b] {ic('arrow-right', '#5B6B60', 12)} {label(st['keys'][i])}", 12))
+                line.add_widget(pill("Elegir", lambda i=i: choose(i), False, 66, GREEN, 32, 12))
+                box.add_widget(line)
+            box.add_widget(lbl("[b]La cabecera queda al[/b]", 12, False, GREEN))
+            box.add_widget(pills_row([(n, lambda h=h: head(h), st["head"] == h, 70, GREEN)
+                                      for h, n in (("N", "Norte"), ("S", "Sur"), ("E", "Este"), ("O", "Oeste"))], 32))
+
+        def head(h):
+            st["head"] = h
+            draw()
+
+        def choose(i):
+            from ui.common import form_dialog as fd
+            fld = field("Número de la hilera real", "", "int")
+            b2 = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(4))
+            b2.add_widget(fld)
+            res = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(4))
+            b2.add_widget(res)
+            dlg = {}
+
+            def find(*_):
+                res.clear_widgets()
+                try:
+                    n = int(fld.text)
+                except ValueError:
+                    return
+                hits = [r for r in allr if r["n"] == n][:8]
+                if not hits:
+                    res.add_widget(lbl(f"No hay una hilera {n} en este predio.", 12, False, theme.MUTED))
+                for r in hits:
+                    res.add_widget(pills_row([(label(r["key"]), lambda k=r["key"]: pick(k), False, None, GREEN)], 34))
+
+            def pick(k):
+                r0 = self.rbk[k]
+                st["keys"][i] = k
+                st["manual"].add(i)
+                prev = self.rbk.get(st["keys"][i - 1]) if i > 0 and st["keys"][i - 1] else None
+                step = 1 if prev is None or r0["n"] >= prev["n"] else -1
+                n2 = r0["n"] + step
+                for j in range(i + 1, len(st["keys"])):
+                    if j in st["manual"]:
+                        break
+                    nx = next((r for r in allr if r["n"] == n2 and r.get("s") == r0.get("s") and r.get("e") == r0.get("e")
+                               and (r.get("ns") or "") == (r0.get("ns") or "")), None)
+                    if nx is None:
+                        break
+                    st["keys"][j] = nx["key"]
+                    n2 += step
+                draw()
+                if dlg.get("d"):
+                    dlg["d"].dismiss()
+            fld.bind(text=find)
+            dlg["d"] = fd(f"{dd['rows'][i]['name']}: ¿qué hilera real es?", b2, lambda _: True, ok_text="CERRAR")
+
+        draw()
+        sv = ScrollView(size_hint_y=None, do_scroll_x=False)
+        sv.add_widget(box)
+        from kivy.core.window import Window
+        box.bind(height=lambda *_: setattr(sv, "height", min(box.height, Window.height * .6)))
+        sv.height = min(box.height or dp(300), Window.height * .6)
+
+        def ok(_):
+            missing = [dd["rows"][i]["name"] for i, k in enumerate(st["keys"]) if not k]
+            if missing:
+                app().toast("Falta elegir la hilera real de: " + ", ".join(missing))
+                return False
+            cur = _store().get(d["uid"]) or dd
+            old = cur.get("field") or {}
+            same = old.get("keys") == st["keys"]
+            nf = {"predio": self.p["code"], "keys": list(st["keys"]), "head": st["head"],
+                  "shift": float(old.get("shift") or 0) if same else 0,
+                  "shifts": dict(old.get("shifts") or {}) if same else {}}
+            if old.get("size"):
+                nf["size"] = old["size"]
+            if same and old.get("sizes"):
+                nf["sizes"] = old["sizes"]
+            cur["field"] = nf
+            cur.pop("geo", None)
+            cur.pop("map_off", None)
+            if not cur.get("head"):
+                cur["head"] = st["head"]
+            _store().save(T.normalize(cur))
+            from ui.design_ui import sync_now
+            sync_now()
+            self.load_trials()
+            self.info(cur["uid"])
+        form_dialog(f"«{dd['name']}» · sus hileras reales", sv, ok)
 
     def size_field(self, d, k):
         """Tamaño a mano de todo el ensayo sobre sus hileras (1 = vuelve al 100 %)."""
