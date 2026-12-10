@@ -194,6 +194,7 @@ class SamplingTab(MDBoxLayout):
             "SELECT o.variety_id, COUNT(*) AS n FROM photos p JOIN observations o ON o.id = p.observation_id "
             "WHERE o.week_id=? GROUP BY o.variety_id", (week["id"],))} if only_img else {}
         names = a.db.bbch_names()
+        pick = a.db.pheno_pick()
         trt_names = a.db.treatment_names() if a.db.is_trial else {}
         from ui.common import _crop
         primo = a.db.primo_week_codes(a.week["id"]) if _crop().id == "frambuesa" else {}
@@ -207,6 +208,8 @@ class SamplingTab(MDBoxLayout):
             row.title, row.kicker = a.db.parcel_labels(v, trt_names)
             if ph.is_unit(v):   # predio: la variedad (y su año) grande; equipo y sector, chico
                 row.title, row.kicker = ph.unit_main(v), ph.unit_place(v)
+            if pick.get(v.get("uid")):          # fenología solo en algunas plantas de la parcela
+                row.kicker = f"{row.kicker} · plantas {pick[v['uid']]}".strip(" ·")
             row.subtitle = (obs["bbch_label"] or ph.bbch_label(code, names)) if code is not None \
                 else ("Foto sin estado asignado" if n else "Pendiente de registro")
             row.photos, row.photo_tag = n, ("SIN FOTOS" if not n else f"{n} FOTO" + ("S" if n > 1 else ""))
@@ -328,7 +331,8 @@ class SamplingTab(MDBoxLayout):
         legend.text = (f"{ic('check-circle', '#2E7D5B', 12)} Completa (color lleno)    "
                        f"{ic('checkbox-blank-outline', '#A8184A', 12)} Pendiente (color suave)")
         if len(mapping) < sum(len(T.groups(row)) for row in T.normalize(d)["rows"]):
-            legend.text += "    Gris: sin parcela en el ensayo"
+            legend.text += ("    Gris: sin fenología (solo mediciones)" if a.db.pheno_pick()
+                            else "    Gris: sin parcela en el ensayo")
         pbox.add_widget(legend)
 
     def set_skipped(self, active: bool):

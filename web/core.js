@@ -215,8 +215,19 @@ export function phenoUnitName(scope, names, t, i) {   // = Database._unit_name
 }
 // Lo que se registra en el muestreo y muestran la matriz y la ficha: los puntos de la
 // fenología unificada o cada variedad/sector/parcela.
+export function phenoPick(state) {                 // = Database.pheno_pick
+  if (unified(state)) return {};
+  const raw = setting(state, "pheno_pick", null);
+  if (!raw || typeof raw !== "object") return {};
+  const have = new Set(rows(state, "varieties").filter((v) => v.active !== 0 && !v.pheno_unit).map((v) => v.uid));
+  return Object.fromEntries(Object.entries(raw).filter(([k]) => have.has(k)).map(([k, v]) => [k, String(v ?? "").trim()]));
+}
 export function phenoUnits(state) {
-  if (!unified(state)) return varieties(state);
+  if (!unified(state)) {
+    const pick = phenoPick(state);
+    const vs = varieties(state);
+    return Object.keys(pick).length ? vs.filter((v) => v.uid in pick) : vs;
+  }
   return rows(state, "varieties").filter((v) => v.active !== 0 && v.pheno_unit)
     .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0) || (a.name || "").localeCompare(b.name || "", "es"));
 }

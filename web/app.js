@@ -796,7 +796,8 @@ function renderSampling() {
       <div><div class="place"></div><div class="name"></div><div class="sub"></div></div>
       <div class="badges"><span class="badge${imgs && photos.length ? " bbch" : ""}">${photos.length ? photos.length + " FOTO" + (photos.length > 1 ? "S" : "") : "SIN FOTOS"}</span>
       ${imgs ? "" : `<span class="badge ${obs?.bbch_code != null ? "bbch" : "none"}">BBCH ${obs?.bbch_code != null ? C.codeStr(obs.bbch_code) : "—"}</span>${primoBadge(v)}`}</div>`;
-    el.querySelector(".place").textContent = C.unitPlace(v);
+    const plantsPick = C.phenoPick(S.state)[v.uid];
+    el.querySelector(".place").textContent = [C.unitPlace(v), plantsPick ? `plantas ${plantsPick}` : ""].filter(Boolean).join(" · ");
     el.querySelector(".name").textContent = C.unitMain(v);
     el.querySelector(".sub").textContent = sub + (obs?.notes ? ` · ${obs.notes}` : "");
     el.onclick = () => { if (longFired) { longFired = false; return; } openDetail(v); };

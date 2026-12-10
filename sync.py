@@ -98,7 +98,7 @@ PATH_COLUMNS = {"photos": "path", "primo_photos": "path", "variety_attachments":
                 "plant_photos": "path"}
 # Ajustes del ensayo que también viajan (semana de referencia, primera semana fijada…).
 SETTING_PREFIXES = ("season_start:", "first_week:", "treatment_", "trial_", "reportcfg", "share_",
-                    "measure_schedule:", "sheet_legend", "sheet_marks:")
+                    "measure_schedule:", "sheet_legend", "sheet_marks:", "pheno_pick")
 
 _NOW = "strftime('%Y-%m-%dT%H:%M:%f', 'now')"
 

@@ -4327,3 +4327,27 @@ def test_drive_sync_ignores_bundles_of_other_workspace(tmp_path):
     assert all(v["name"] != "Glen Lyon" for v in nv.list_varieties())
     pam = popen(pws.by_code("AM"))
     assert any(v["name"] == "Glen Lyon" for v in pam.list_varieties())   # en el predio sí llega
+
+
+def test_pheno_pick_some_parcels(tmp_path):
+    """Fenología solo en algunas parcelas (y plantas): las demás quedan para mediciones."""
+    from workspaces import Workspaces
+    wss = Workspaces(str(tmp_path / "data"))
+    db = wss.open(wss.create("id", "tratamientos", "Cañas", "CP"))
+    db.setup_trial(3, 4)
+    vs = db.list_varieties()
+    assert len(db.pheno_units()) == 12 and db.pheno_pick() == {}
+    pick = {v["uid"]: ("3, 7" if v["treatment"] == 1 else "") for v in vs if v["rep"] in (1, 2) and v["treatment"] != 2}
+    db.set_pheno_pick(pick)
+    units = db.pheno_units()
+    assert len(units) == 4 and {(u["treatment"], u["rep"]) for u in units} == {(1, 1), (1, 2), (3, 1), (3, 2)}
+    assert db.pick_plants(units[0]) == "3, 7"
+    w = db.current_week(dt.date(2026, 10, 5))
+    assert len(db.week_overview(w["id"])) == 4
+    assert len(db.list_varieties()) == 12                     # mediciones: todas
+    db.set_unified_pheno(True)                                # la unificada manda
+    assert db.pheno_pick() == {} and len(db.pheno_units()) == 1
+    db.set_unified_pheno(False)
+    assert len(db.pheno_units()) == 4
+    db.set_pheno_pick({})
+    assert len(db.pheno_units()) == 12

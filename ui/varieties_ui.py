@@ -275,9 +275,17 @@ class VarietiesTab(MDScreen):
         seg = MDBoxLayout(adaptive_height=True, spacing=dp(8))
         b_all = SegButton(text="Para todo\nel ensayo", height=dp(50), shorten=False, font_size="13sp")
         b_trt = SegButton(text="En cada\ntratamiento", height=dp(50), shorten=False, font_size="13sp")
+        b_pick = SegButton(text="Solo algunas\nparcelas", height=dp(50), shorten=False, font_size="13sp")
         seg.add_widget(b_all)
         seg.add_widget(b_trt)
+        seg.add_widget(b_pick)
         form.add_widget(seg)
+        # «Solo algunas parcelas»: elegir qué T×R se evalúan y, si se quiere, qué plantas.
+        pick_box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(6))
+        form.add_widget(pick_box)
+        st["pick"] = dict(db.get_setting("pheno_pick", None) or {}) if isinstance(
+            db.get_setting("pheno_pick", None), dict) else {}
+        st["pick_fields"] = {}
         f_n = Factory.Field(hint_text="N.º de puntos (plantas o grupos)", input_filter="int",
                             text=str(len(cfg["names"])))
         form.add_widget(f_n)
@@ -353,11 +361,85 @@ class VarietiesTab(MDScreen):
             info.text = (f"{total} registro(s) de fenología por semana" + detail
                          + f". Las mediciones siguen en las {nt * nr} parcelas ({nt} tratamientos × {nr} repeticiones).")
 
+        hide = [on_row, f_n, scroll, counts_box, info]
+
+        def show(w, on):
+            if not hasattr(w, "_h0"):
+                w._h0 = (w.size_hint_y, w.height)
+            if on:
+                w.size_hint_y, w.height = w._h0 if w is not scroll else (None, w.height)
+                w.opacity, w.disabled = 1, False
+            else:
+                w.size_hint_y, w.height, w.opacity, w.disabled = None, 0, 0, True
+
+        def read_pick():
+            for uid, f in st["pick_fields"].items():
+                if uid in st["pick"]:
+                    st["pick"][uid] = f.text.strip()
+
+        def pick_ui():
+            read_pick()
+            fast_clear(pick_box)
+            st["pick_fields"] = {}
+            if st["scope"] != "pick":
+                return
+            from ui.plantas_ui import pill
+            parcels = [v for v in db.list_varieties() if v.get("treatment") is not None and v["treatment"] >= 0]
+            reps = sorted({v["rep"] for v in parcels})
+            names = db.treatment_names()
+            pick_box.add_widget(MDLabel(
+                text="Toque las parcelas donde se registra la fenología (las demás siguen para mediciones y "
+                     "rendimiento). Si no elige ninguna, se evalúan todas.", font_style="Caption",
+                adaptive_height=True, theme_text_color="Custom", text_color=c(theme.LEAF_DARK)))
+            grid = MDGridLayout(cols=len(reps) + 1, adaptive_height=True, spacing=dp(4))
+            grid.add_widget(MDLabel(text="", size_hint_y=None, height=dp(20)))
+            for r in reps:
+                grid.add_widget(MDLabel(text=f"R{r}", halign="center", font_style="Caption", size_hint_y=None,
+                                        height=dp(20)))
+            for t in sorted({v["treatment"] for v in parcels}):
+                grid.add_widget(MDLabel(text=f"[b]T{t}[/b]", markup=True, font_style="Caption",
+                                        size_hint_y=None, height=dp(34), shorten=True,
+                                        text_size=(dp(40), None)))
+                for r in reps:
+                    v = next((x for x in parcels if x["treatment"] == t and x["rep"] == r), None)
+                    if v is None:
+                        grid.add_widget(Widget(size_hint_y=None, height=dp(34)))
+                        continue
+                    on = v["uid"] in st["pick"]
+
+                    def tog(v=v):
+                        read_pick()
+                        if v["uid"] in st["pick"]:
+                            st["pick"].pop(v["uid"])
+                        else:
+                            st["pick"][v["uid"]] = ""
+                        pick_ui()
+                    b = pill(f"T{t}R{r}" if len(reps) <= 5 else "", tog, on, None, theme.LEAF_DARK, 34, 12)
+                    b.size_hint_x = 1
+                    grid.add_widget(b)
+            pick_box.add_widget(grid)
+            chosen = [v for v in parcels if v["uid"] in st["pick"]]
+            if chosen:
+                pick_box.add_widget(MDLabel(text=f"{len(chosen)} parcela(s) con fenología · plantas a evaluar "
+                                                 "(opcional, p. ej. «3, 7, 12»):", font_style="Caption",
+                                            adaptive_height=True, theme_text_color="Custom",
+                                            text_color=c(theme.MUTED)))
+                g2 = MDGridLayout(cols=2, adaptive_height=True, spacing=dp(6))
+                for v in chosen:
+                    f = Factory.Field(hint_text=f"T{v['treatment']}R{v['rep']} · plantas", text=st["pick"].get(v["uid"], ""))
+                    g2.add_widget(f)
+                    st["pick_fields"][v["uid"]] = f
+                pick_box.add_widget(g2)
+
         def set_scope(scope):
             st["scope"] = scope
-            b_all.selected, b_trt.selected = scope == "trial", scope == "treatment"
-            counts_ui()
-            build()
+            b_all.selected, b_trt.selected, b_pick.selected = scope == "trial", scope == "treatment", scope == "pick"
+            for w in hide:
+                show(w, scope != "pick")
+            if scope != "pick":
+                counts_ui()
+                build()
+            pick_ui()
 
         def n_changed(*_):
             # Cambiar «N.º de puntos» lleva a ese número a los tratamientos que lo tenían igual.
@@ -370,10 +452,23 @@ class VarietiesTab(MDScreen):
 
         b_all.bind(on_release=lambda *_: set_scope("trial"))
         b_trt.bind(on_release=lambda *_: set_scope("treatment"))
+        b_pick.bind(on_release=lambda *_: set_scope("pick"))
         f_n.bind(text=n_changed)
-        set_scope(st["scope"])
+        set_scope("pick" if db.pheno_pick() else st["scope"])
 
         def ok(_f):
+            if st["scope"] == "pick":
+                read_pick()
+                db.set_unified_pheno(False)
+                db.set_pheno_pick(st["pick"])
+                n = len(db.pheno_units())
+                a.toast(f"Fenología en {n} parcela(s) por semana" if st["pick"] else
+                        "Fenología en todas las parcelas")
+                self.refresh()
+                if a.home is not None:
+                    a.refresh_home()
+                return
+            db.set_pheno_pick({})
             names = [f.text.strip() for f in st["fields"]] or [""]
             counts = read_counts() if st["scope"] == "treatment" else {}
             if on_cb.active and st["scope"] == "treatment" and counts and not any(counts.values()):
@@ -467,7 +562,11 @@ class VarietiesTab(MDScreen):
         cfg = db.pheno_config()
         n = len(cfg["names"])
         labels = ", ".join(x or f"Punto {i}" for i, x in enumerate(cfg["names"], 1))
-        if not on:
+        pick = db.pheno_pick()
+        if not on and pick:
+            state = (f"[b]Solo algunas parcelas[/b]: la fenología se registra en {len(pick)} parcela(s); "
+                     "las demás quedan para mediciones y rendimiento.")
+        elif not on:
             state = "[b]Por parcela[/b]: el estado BBCH se registra en cada tratamiento y repetición."
         elif cfg["scope"] == "treatment":
             cnt = db.unit_counts(cfg)

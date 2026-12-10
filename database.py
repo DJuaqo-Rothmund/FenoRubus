@@ -880,7 +880,34 @@ class Database:
             if not units and not include_archived:
                 units = self.sync_pheno_units()
             return units
-        return self.list_varieties(include_archived=include_archived)
+        units = self.list_varieties(include_archived=include_archived)
+        pick = self.pheno_pick()
+        if pick:              # fenología solo en algunas parcelas (las demás, solo mediciones)
+            units = [v for v in units if v.get("uid") in pick]
+        return units
+
+    # ----------------------------------------- fenología solo en parcelas elegidas
+    def pheno_pick(self) -> dict:
+        """{uid de la parcela: plantas a evaluar («3, 7, 12» o «»)}. Vacío = todas las parcelas.
+        Solo cuenta sin fenología unificada."""
+        if self.unified_pheno:
+            return {}
+        raw = self.get_setting("pheno_pick", None)
+        if not isinstance(raw, dict):
+            return {}
+        have = {v["uid"] for v in self.query("SELECT uid FROM varieties WHERE pheno_unit=0 AND active=1")}
+        return {str(k): str(v or "").strip() for k, v in raw.items() if str(k) in have}
+
+    def set_pheno_pick(self, pick: dict | None) -> None:
+        """Parcelas donde se registra la fenología ({uid: plantas}); None o {} = todas."""
+        pick = {str(k): " ".join(str(v or "").split())[:120] for k, v in (pick or {}).items()}
+        self.set_setting("pheno_pick", pick)
+        self.log("update", "settings", None,
+                 f"Fenología en {len(pick)} parcela(s)" if pick else "Fenología en todas las parcelas")
+
+    def pick_plants(self, v: dict) -> str:
+        """Plantas a evaluar de una parcela elegida («» si son todas)."""
+        return self.pheno_pick().get(v.get("uid"), "")
 
     def get_variety(self, variety_id: int) -> dict | None:
         return self.query_one("SELECT * FROM varieties WHERE id=?", (variety_id,))
