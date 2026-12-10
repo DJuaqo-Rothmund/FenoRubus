@@ -64,6 +64,10 @@
     </div>
     <dialog id="coday"><h3 id="codaytitle"></h3><p class="muted small">Toque un ensayo para anotar que pasó la máquina este día.</p>
       <div id="codaybody" class="cochips"></div><div class="dsadd"><button id="codayclose" class="ghost">Cerrar</button></div></dialog>
+    <dialog id="coweight"><form id="coweightform" class="coform">
+      <h3>Kilos cosechados</h3><div id="coweightbody"></div>
+      <div class="dsadd"><button type="button" id="coweightskip" class="ghost">Después</button><button class="primary">Guardar</button></div>
+    </form></dialog>
     <dialog id="coedit"><form id="coform" class="coform">
       <h3 id="coedittitle">Ensayo</h3>
       <label>Nombre del ensayo <input id="co_name" required></label>
@@ -73,6 +77,8 @@
         <label>Equipo de riego <input id="co_riego" class="short"></label></div>
       <div class="dsline"><label>Vuelve cada <input id="co_every_min" type="number" min="1" class="short"></label>
         <label>a <input id="co_every_max" type="number" min="1" class="short"> días</label></div>
+      <div class="dsline"><label>Plantas por hectárea <input id="co_plants_ha" class="short" value="4666"></label>
+        <label>Plantas del ensayo (sin diseño) <input id="co_plants" type="number" min="0" class="short"></label></div>
       <div class="label">COLOR EN EL CALENDARIO</div><div id="co_colors" class="cocolors"></div>
       <div class="dsadd"><button type="button" id="coeditclose" class="ghost">Cancelar</button><button class="primary">Guardar</button></div>
     </form></dialog>

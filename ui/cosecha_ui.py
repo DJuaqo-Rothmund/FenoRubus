@@ -442,7 +442,7 @@ class HarvestSite(PlScreen):
         prev = None
         for x in ps:
             d = _dt.date.fromisoformat(x["date"])
-            gap = f" · {(d - prev).days} días después" if prev else ""
+            gap = f" · {(d - prev).days} día{'' if (d - prev).days == 1 else 's'} después" if prev else ""
             prev = d
             kg = K.pass_kg(x)
             kh = K.kg_ha(kg, pl["total"], s["plants_ha"]) if kg is not None else None

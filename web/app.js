@@ -3040,7 +3040,8 @@ async function openCosecha() {
   ["sync", "ws", "profiles"].forEach((id) => ($(id).hidden = true));
   $("cropbtn").textContent = "Calendario de cosecha ▾";
   $("cropbtn").hidden = false;
-  await HV.open({ api, list, folder, download, upload, updateFile, status, moduleRoot });
+  DS.all(dsCtx()).then(() => HV.refresh()).catch(() => []);   // las plantas de cada diseño (para el kg/ha)
+  await HV.open({ api, list, folder, download, upload, updateFile, status, moduleRoot, designsCached: DS.cached });
 }
 
 async function openDesign(uid) {

@@ -383,10 +383,19 @@ def test_cosecha_web_matches_app(tmp_path):
     K.add_pass(a, "2026-12-03")
     K.add_pass(b, "2026-12-04")
     src, out = tmp_path / "in.json", tmp_path / "out.json"
-    src.write_text(json.dumps({"sites": sites, "today": "2026-12-10", "a": a, "b": b}))
+    import trial_design as T
+    d = T.normalize(json.load(open(os.path.join(ROOT, "assets", "disenos", "CANAS.json"), encoding="utf-8")))
+    ys = K.new_site("Kilos", design=d["uid"])
+    for day, lvl, kw in (("2026-12-01", "total", {"kg": 40}), ("2026-12-04", "trat", {"kg_by": {"T1": 14.6, "T3": 3}}),
+                         ("2026-12-07", "parcela", {"kg_by": {"T1|0": 1.3, "T2|4": 0.9}})):
+        p = K.add_pass(ys, day)
+        K.set_pass_kg(ys, p["uid"], lvl, **kw)
+    ys = K.normalize(ys)
+    src.write_text(json.dumps({"sites": sites, "today": "2026-12-10", "a": a, "b": b, "ysite": ys, "design": d}))
     subprocess.run([NODE, os.path.join(ROOT, "tests", "web_cosecha.mjs"), str(src), str(out)], check=True)
     res = json.loads(out.read_text())
     today = dt.date(2026, 12, 10)
     assert res["status"] == [K.status(s, today)["kind"] for s in sites]
     assert res["next"] == [[d.isoformat() for d in w] if w else None for w in map(K.next_window, sites)]
     assert res["merged"] == [d.isoformat() for d in K.pass_dates(K.merge(a, b))]
+    assert res["series"] == K.harvest_series(ys, d)          # kilos y kg/ha: iguales en web y app
