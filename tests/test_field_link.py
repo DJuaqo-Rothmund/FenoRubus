@@ -1,0 +1,70 @@
+import json
+import math
+
+import field_link as F
+import plantas as P
+import trial_design as T
+
+
+def _canas():
+    d = json.load(open("assets/disenos/CANAS.json", encoding="utf-8"))
+    return T.normalize(d)
+
+
+def test_segment_options_real_rows():
+    """Las hileras 669-672 están en El Amanecer en el equipo 1, sectores 3 y 8, tramos N y S."""
+    rows = P.load_field("AM")["rows"]
+    opts = F.segment_options(_canas(), rows)
+    labels = {(o["s"], o["e"], o["ns"]) for o in opts}
+    assert {(3, 1, "N"), (3, 1, "S"), (8, 1, "N"), (8, 1, "S")} <= labels
+    assert all(len(o["keys"]) == 4 for o in opts)
+    # con sector y equipo anotados, esa opción va primero
+    d = _canas()
+    d.update(sector="8", riego="1")
+    assert (F.segment_options(d, rows)[0]["s"], F.segment_options(d, rows)[0]["e"]) == (8, 1)
+
+
+def test_shapes_follow_real_rows():
+    rows = P.load_field("AM")["rows"]
+    by_key = {r["key"]: r for r in rows}
+    d = _canas()
+    opt = next(o for o in F.segment_options(d, rows) if (o["s"], o["ns"]) == (3, "S"))
+    F.link(d, opt, "AM", "N")
+    sh = F.shapes(d, by_key)
+    assert sh and all(len(s["pts"]) == 4 for s in sh)
+    # el primer tramo de la hilera 669 parte en el extremo norte de su hilera real
+    r669 = by_key[opt["keys"][0]]
+    north = max((r669["x0"], r669["y0"]), (r669["x1"], r669["y1"]), key=lambda p: p[1])
+    first = next(s for s in sh if s["row"] == 0 and s["u0"] == 0)
+    mid = ((first["pts"][0][0] + first["pts"][3][0]) / 2, (first["pts"][0][1] + first["pts"][3][1]) / 2)
+    assert math.dist(mid, north) < .01
+    # el ancho dibujado: menos que la distancia entre hileras (≈3 m)
+    w = math.dist(first["pts"][0], first["pts"][3])
+    assert 1 < w < 3
+    # metros desde la cabecera (norte) → desde el sur, como Plantas
+    L = math.dist((r669["x0"], r669["y0"]), (r669["x1"], r669["y1"]))
+    lo, hi = F.from_south(d, by_key, 0, 10, 20)
+    assert abs(lo - (L - 20)) < .01 and abs(hi - (L - 10)) < .01
+
+
+def test_plant_trial_and_parcel_data(tmp_path):
+    """El ensayo de Plantas (Nuevas variedades) como diseño sobre sus hileras, y los datos de las
+    plantas de una parcela (eventos y mediciones)."""
+    pdb = P.PlantDB(str(tmp_path))
+    tid = pdb.import_trial("assets/plantas/NV.json")
+    trial = pdb.trial(tid)
+    by_key = {r["key"]: r for r in P.load_field("AM")["rows"]}
+    d = F.plant_trial_design(pdb, trial, by_key)
+    assert d and d["source"] == "plantas" and d["field"]["head"] == "S"
+    sh = F.shapes(d, by_key)
+    plot = next(s for s in sh if s["kind"] == "plot")
+    lo, hi = F.from_south(d, by_key, plot["row"], plot["group_a"], plot["group_b"])
+    row = pdb.rows_of(tid)[plot["row"]]
+    some = [p for p in pdb.plants_of(row["id"]) if lo <= p["pos"] <= hi and p["kind"] == "planta"][:2]
+    pdb.add_event(some[0]["id"], "enfermedad", "Botrytis", 2)
+    pdb.add_event(some[1]["id"], "enfermedad", "Botrytis", 1)
+    pdb.set_measure(some[0]["id"], "2026-12-01", canas=10)
+    pdb.set_measure(some[1]["id"], "2026-12-01", canas=14)
+    info = F.plants_data(pdb, row["field_key"], lo, hi)
+    assert info["plants"] >= 2 and info["events"][0]["name"] == "Botrytis" and info["events"][0]["n"] == 2
+    assert info["avg"]["canas"] == 12.0

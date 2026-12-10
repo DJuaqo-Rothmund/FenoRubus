@@ -17,6 +17,7 @@ from kivy.metrics import dp, sp
 from kivy.properties import DictProperty, ListProperty, StringProperty
 from kivymd.uix.boxlayout import MDBoxLayout
 
+import field_link as F
 import trial_design as T
 from ui import theme
 from ui.plantas_ui import (PlRow, PlScreen, app, buttons, card, field, ic, lbl, pills_row, section, swatch,
@@ -61,6 +62,8 @@ def _norm(s):
 
 def in_predio(d: dict, p: dict) -> bool:
     plan = p["plan"]
+    if (d.get("field") or {}).get("predio") == p["code"]:
+        return True
     if d.get("geo"):
         x, y = to_plan(plan, d["geo"]["lat"], d["geo"]["lon"])
         return 0 <= x <= plan["w"] and 0 <= y <= plan["h"]
@@ -86,6 +89,7 @@ class TrialMap(SectorMap):
     picked = ListProperty([])          # [uid, hilera, tramo, código]
     chosen = StringProperty("")        # ensayo elegido
     pins = DictProperty()              # uid -> (x, y) en metros del plano (sin ubicar)
+    rows_by_key = DictProperty()       # hileras reales del predio (Plantas): ubicar por hileras
 
     def __init__(self, plan, on_pick, **kw):
         super().__init__(plan, on_select=None, zoomable=True, **kw)
@@ -99,6 +103,11 @@ class TrialMap(SectorMap):
     def _rebuild(self, *_):
         self._shapes = []
         for d, geo in self.trials:
+            if d.get("field") and self.rows_by_key:        # sobre sus hileras reales
+                fs = F.shapes(d, self.rows_by_key)
+                if fs:
+                    self._shapes += [(d["uid"], sh, sh["pts"], d) for sh in fs]
+                    continue
             if not geo:
                 continue
             for sh in T.footprint_geo(d, geo):
@@ -206,11 +215,13 @@ class TrialMapScreen(PlScreen):
             return
         p = self.preds[min(self.predio_i, len(self.preds) - 1)]
         self.p = p
+        self.rbk = field_rows(p["code"])
         if len(self.preds) > 1:
             body.add_widget(pills_row([(x["name"], lambda i=i: self.set_predio(i), x is p, None, GREEN)
                                        for i, x in enumerate(self.preds)], 34))
         from kivy.core.window import Window
         self.map = TrialMap(p["plan"], self.on_pick, size_hint_y=None, height=max(dp(320), Window.height * .58))
+        self.map.rows_by_key = self.rbk
         body.add_widget(self.map)
         self.panel = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(8))
         body.add_widget(self.panel)
@@ -223,7 +234,25 @@ class TrialMapScreen(PlScreen):
         self.build()
 
     def designs(self):
-        return [d for d in _store().all() if in_predio(d, self.p)]
+        """Los diseños de este predio y los ensayos de Plantas (sobre sus hileras reales)."""
+        out = [d for d in _store().all() if in_predio(d, self.p)]
+        self.extra = {}
+        try:
+            from ui.plantas_ui import db as plant_db
+            pdb = plant_db()
+            for t in pdb.trials():
+                if (t.get("predio") or "").upper() != self.p["code"].upper():
+                    continue
+                d = F.plant_trial_design(pdb, t, self.rbk)
+                if d:
+                    self.extra[d["uid"]] = d
+                    out.append(d)
+        except Exception as exc:  # noqa: BLE001 (sin Plantas: solo los diseños)
+            print("ensayos de Plantas:", exc)
+        return out
+
+    def _design(self, uid):
+        return (getattr(self, "extra", {}) or {}).get(uid) or _store().get(uid)
 
     def load_trials(self):
         mine = self.designs()
@@ -232,9 +261,9 @@ class TrialMapScreen(PlScreen):
         for d in mine:
             geo = (self.placing or {}).get("geo") if self.placing and self.placing["d"]["uid"] == d["uid"] else d.get("geo")
             if self.placing and self.placing["d"]["uid"] == d["uid"]:
-                d = self.placing["d"]
+                d = dict(self.placing["d"], field=None)       # a mano: manda la ubicación nueva
             trials.append((d, geo))
-            if not geo:
+            if not geo and not d.get("field"):
                 w = T.where(d)
                 sid = f"E{w[0]}-S{w[1]}"
                 if sid in self.map._labels:
@@ -245,7 +274,7 @@ class TrialMapScreen(PlScreen):
         self.map.trials = trials
 
     def show_all(self, animate=True):
-        boxes = [self.map.bounds_of(d["uid"]) for d, g in self.map.trials if g]
+        boxes = [self.map.bounds_of(d["uid"]) for d, _g in self.map.trials]
         boxes = [b for b in boxes if b]
         if boxes:
             pad = 30
@@ -294,7 +323,7 @@ class TrialMapScreen(PlScreen):
             k.add_widget(lbl("Toque un ensayo para acercarse; toque una parcela para ver sus datos.", 12, False, theme.MUTED))
             box.add_widget(k)
             return
-        d = _store().get(uid)
+        d = self._design(uid)
         if not d:
             return
         k = card()
@@ -324,6 +353,9 @@ class TrialMapScreen(PlScreen):
                               f"parcelas ({i['reps']} repeticiones) · hileras "
                               + ", ".join(r.replace("Hilera ", "") for r in i["rows"]), 12.5, False, theme.INK))
             box.add_widget(pc)
+            pl = self.plants_card(d, sh)
+            if pl:
+                box.add_widget(pl)
         elif sh:
             pc = card()
             pc.add_widget(lbl(f"[b]{KIND.get(sh['kind'], ('', sh['kind']))[1]}[/b] · {sh['row_name']}", 15, False, GREEN))
@@ -339,17 +371,113 @@ class TrialMapScreen(PlScreen):
                 tk.add_widget(lbl(f"{ic('square-rounded', t['color'], 14)} [b]{t['code']}[/b]  {t['name']}   "
                                   f"[color=#6E7E75]{tot[t['code']]['plants']} plantas[/color]", 13))
         box.add_widget(tk)
-        box.add_widget(buttons([("Ajustar ubicación" if d.get("geo") else "Ubicar en el mapa", lambda: self.start_place(d), "d"),
-                                ("Abrir plano", lambda: self.open_plan(d["uid"]), "g")], 44))
+        if d.get("source") == "plantas":
+            box.add_widget(buttons([("Abrir en Plantas", lambda: self.open_plantas(d), "d")], 44))
+        else:
+            opts = F.segment_options(d, list(self.rbk.values())) if self.rbk else []
+            if opts:
+                box.add_widget(buttons([("Ubicar por hileras" if not d.get("field") else "Cambiar hileras",
+                                         lambda: self.field_dialog(d), "d")], 44))
+            box.add_widget(buttons([("Ajustar a mano" if (d.get("geo") or d.get("field")) else "Ubicar a mano",
+                                     lambda: self.start_place(d), "g"),
+                                    ("Abrir plano", lambda: self.open_plan(d["uid"]), "g")], 44))
         box.add_widget(buttons([("Ver todos los ensayos", self.show_all, "g")], 40))
 
     def _trial_row(self, d, other=False):
         col = d["treatments"][0]["color"] if d["treatments"] else "#2E7D5B"
-        row = PlRow(title=d["name"], subtitle=(d.get("place") or "sin predio") if other else
-                    ("en el mapa" if d.get("geo") else "sin ubicar · toque para ubicar"),
-                    value="Ubicar" if other or not d.get("geo") else "Ver ›", swatch=swatch(col))
-        row.bind(on_release=lambda *_: self.start_place(d) if other or not d.get("geo") else self.on_pick(d["uid"], None))
+        placed = bool(d.get("geo") or d.get("field"))
+        sub = ((d.get("place") or "sin predio") if other else
+               "ensayo de Plantas · sobre sus hileras" if d.get("source") == "plantas" else
+               "sobre sus hileras reales" if d.get("field") else "en el mapa" if placed else "sin ubicar · toque para ubicar")
+        row = PlRow(title=d["name"], subtitle=sub, value="Ubicar" if other or not placed else "Ver ›", swatch=swatch(col))
+        row.bind(on_release=lambda *_: self.locate(d) if other or not placed else self.on_pick(d["uid"], None))
         return row
+
+    def locate(self, d):
+        """Sin ubicar: por sus hileras si existen en el predio; si no, a mano."""
+        if self.rbk and F.segment_options(d, list(self.rbk.values())):
+            self.field_dialog(d)
+        else:
+            self.start_place(d)
+
+    # ---------------------------------------------------------------- hileras reales
+    def field_dialog(self, d):
+        """Elegir en qué hileras reales va el ensayo (sector · equipo · tramo) y su cabecera."""
+        from ui.common import form_dialog
+        opts = F.segment_options(d, list(self.rbk.values()))
+        cur = (d.get("field") or {}).get("keys")
+        st = {"opt": next((o for o in opts if o["keys"] == cur), opts[0] if opts else None),
+              "head": (d.get("field") or {}).get("head") or d.get("head") or "N"}
+        box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(6))
+        nums = ", ".join(str(F.row_number(r["name"])) for r in d["rows"])
+
+        def draw():
+            box.clear_widgets()
+            box.add_widget(lbl(f"Hileras {nums}: están en estos lugares del predio. Elija el del ensayo.", 12.5,
+                               False, theme.MUTED))
+            for o in opts:
+                box.add_widget(pills_row([(o["label"], lambda o=o: (st.update(opt=o), draw()), st["opt"] is o, None, GREEN)], 36))
+            box.add_widget(section("La cabecera (donde parte el ensayo) queda al"))
+            box.add_widget(pills_row([(n, lambda h=h: (st.update(head=h), draw()), st["head"] == h, 80, GREEN)
+                                      for h, n in (("N", "Norte"), ("S", "Sur"), ("E", "Este"), ("O", "Oeste"))], 36))
+        draw()
+
+        def ok(_):
+            if not st["opt"]:
+                return False
+            dd = _store().get(d["uid"]) or d
+            F.link(dd, st["opt"], self.p["code"], st["head"])
+            _store().save(T.normalize(dd))
+            from ui.design_ui import sync_now
+            sync_now()
+            app().toast("Ensayo ubicado sobre sus hileras")
+            self.load_trials()
+            self.on_pick(dd["uid"], None)
+        form_dialog("Ubicar por hileras", box, ok, ok_text="UBICAR")
+
+    # ---------------------------------------------------------------- Plantas
+    def plants_card(self, d, sh):
+        """Lo que Plantas sabe de las plantas de esta parcela (eventos y mediciones)."""
+        key = sh.get("field_key")
+        if not key or not self.rbk:
+            return None
+        try:
+            from ui.plantas_ui import db as plant_db
+            lo, hi = F.from_south(d, self.rbk, sh["row"], sh.get("group_a", sh["a"]), sh.get("group_b", sh["b"]))
+            data = F.plants_data(plant_db(), key, lo, hi)
+        except Exception as exc:  # noqa: BLE001
+            print("datos de Plantas:", exc)
+            return None
+        k = card()
+        k.add_widget(section("En Plantas"))
+        if not data:
+            k.add_widget(lbl("Esta hilera no tiene plantas registradas en el módulo Plantas.", 12.5, False, theme.MUTED))
+            return k
+        k.add_widget(lbl(f"[b]{data['plants']}[/b] plantas · {data['alive']} vivas"
+                         + (f" · {data['dead']} muertas" if data["dead"] else "")
+                         + (f" · {data['fails']} fallas" if data["fails"] else ""), 13.5))
+        import plantas as P
+        if data["events"]:
+            for e in data["events"][:6]:
+                k.add_widget(lbl(f"{ic('alert-circle-outline', '#8E24AA', 13)} [b]{e['name'] or P.KIND_NAME.get(e['kind'], e['kind'])}[/b]"
+                                 f" · {e['plants']} planta{'s' if e['plants'] != 1 else ''} · último {e['last'][8:10]}/{e['last'][5:7]}", 13))
+        else:
+            k.add_widget(lbl("Sin enfermedades, plagas ni daños anotados.", 12.5, False, theme.MUTED))
+        if data["avg"]:
+            names = dict(F.MEASURES)
+            k.add_widget(lbl("Promedio (última medición): " + " · ".join(f"{names[x]} {T.fmt_m(v)}" for x, v in data["avg"].items()),
+                             12.5, False, theme.INK))
+        ids = data["ids"]
+        if ids:
+            def go():
+                from ui import plantas_ui
+                plantas_ui.open_plant(ids[0])
+            k.add_widget(buttons([("Ver sus plantas en Plantas", go, "g")], 40))
+        return k
+
+    def open_plantas(self, d):
+        from ui import plantas_ui
+        plantas_ui.open_trial(d["plant_trial"])
 
     def open_plan(self, uid):
         from ui.design_ui import open_editor
@@ -451,6 +579,7 @@ class TrialMapScreen(PlScreen):
         p = self.placing
         d = _store().get(p["d"]["uid"]) or p["d"]
         d["geo"] = dict(p["geo"])
+        d.pop("field", None)                    # a mano: ya no sigue las hileras reales
         d["row_gap"] = p["d"].get("row_gap", T.ROW_GAP)
         _store().save(T.normalize(d))
         self.placing = None
@@ -458,6 +587,18 @@ class TrialMapScreen(PlScreen):
         sync_now()
         self.load_trials()
         self.on_pick(d["uid"], None)
+
+
+def field_rows(code: str) -> dict:
+    """Hileras reales del predio (con lo corregido en Plantas), por clave."""
+    try:
+        from ui.plantas_ui import db as plant_db
+        rows = plant_db().field_rows(code)
+    except Exception:  # noqa: BLE001
+        import plantas as P
+        f = P.load_field(code)
+        rows = f["rows"] if f else []
+    return {r["key"]: r for r in rows if not r.get("hidden")}
 
 
 def harvest_text(d) -> str:
