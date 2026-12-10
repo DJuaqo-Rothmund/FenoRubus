@@ -280,12 +280,17 @@ class SamplingTab(MDBoxLayout):
             return None
         return d
 
-    @staticmethod
-    def _show_list(box, show: bool):
-        box.adaptive_height = show
-        if not show:
-            box.height = 0
-        box.opacity, box.disabled = (1 if show else 0), not show
+    def _show_list(self, box, show: bool):
+        """Esconde la lista sin destruirla. Se saca del diseño (no basta con alto 0 y
+        «disabled»: sus tarjetas quedaban en su lugar, invisibles, y se tragaban los toques
+        del encabezado, como «Lista» o «Hoy»)."""
+        holder = self.ids.plan_box.parent
+        if show:
+            if box.parent is None:
+                holder.add_widget(box, index=holder.children.index(self.ids.plan_box) + 1)
+            box.opacity, box.disabled = 1, False
+        elif box.parent is not None:
+            box.parent.remove_widget(box)
 
     def set_view(self, mode: str):
         self._mode = mode

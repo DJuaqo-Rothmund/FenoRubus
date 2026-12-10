@@ -1174,9 +1174,14 @@ class FloatingLegend(MDBoxLayout):
         if p is None:
             return
         fx, fy = global_get(LEGEND_POS, None) or (1.0, 0.0)
+        top_free = dp(130)        # la barra de arriba (volver) y las pestañas quedan siempre libres
+        if self.open_ and self.height > p.height - top_free - dp(16):
+            self.open_ = False    # una leyenda muy larga parte recogida: no tapa la pantalla
+            self.build()
         self.x = min(max(dp(6), fx * p.width - (self.width if fx >= .99 else 0) - (dp(10) if fx >= .99 else 0)),
                      p.width - self.width - dp(6))
-        self.y = min(max(dp(10), fy * p.height + (dp(16) if fy <= .01 else 0)), p.height - self.height - dp(70))
+        self.y = max(0, min(max(dp(10), fy * p.height + (dp(16) if fy <= .01 else 0)),
+                            p.height - self.height - top_free))
 
     def on_touch_down(self, touch):
         if self.collide_point(*touch.pos):
@@ -1192,7 +1197,7 @@ class FloatingLegend(MDBoxLayout):
                 self._drag = (x0, y0, bx, by, True)
                 p = self.parent
                 self.x = min(max(0, bx + touch.x - x0), p.width - self.width)
-                self.y = min(max(0, by + touch.y - y0), p.height - self.height)
+                self.y = max(0, min(max(0, by + touch.y - y0), p.height - self.height - dp(130)))
             return True
         return super().on_touch_move(touch)
 
@@ -1210,6 +1215,9 @@ class FloatingLegend(MDBoxLayout):
                 self.open_ = not self.open_
                 self.build()
                 self.top = top
+                if self.parent is not None:     # sin tapar la barra de arriba ni las pestañas
+                    self.top = min(self.top, self.parent.height - dp(130))
+                    self.y = max(0, self.y)
             return True
         return super().on_touch_up(touch)
 

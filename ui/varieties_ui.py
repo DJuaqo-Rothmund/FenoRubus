@@ -364,13 +364,19 @@ class VarietiesTab(MDScreen):
         hide = [on_row, f_n, scroll, counts_box, info]
 
         def show(w, on):
-            if not hasattr(w, "_h0"):
-                w._h0 = (w.size_hint_y, w.height)
-            if on:
-                w.size_hint_y, w.height = w._h0 if w is not scroll else (None, w.height)
-                w.opacity, w.disabled = 1, False
-            else:
-                w.size_hint_y, w.height, w.opacity, w.disabled = None, 0, 0, True
+            """Esconde sacándolo del diálogo (con alto 0 sus hijos quedaban encima de otros
+            botones y se tragaban los toques) y lo devuelve a su lugar."""
+            if not hasattr(w, "_home"):
+                w._home = w.parent
+                if w.parent is not None and not hasattr(w.parent, "_order"):
+                    w.parent._order = list(w.parent.children)     # orden original (Kivy: al revés)
+            parent = w._home
+            if on and w.parent is None and parent is not None:
+                order = parent._order
+                below = order[:order.index(w)]                   # los que van debajo de él
+                parent.add_widget(w, index=sum(1 for x in below if x.parent is parent))
+            elif not on and w.parent is not None:
+                w.parent.remove_widget(w)
 
         def read_pick():
             for uid, f in st["pick_fields"].items():
