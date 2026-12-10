@@ -163,3 +163,16 @@ def test_harvest_weight_and_yield():
     q = K.add_pass(s2, "2026-12-02")
     K.set_pass_kg(s2, q["uid"], "total", kg=10)
     assert K.harvest_series(K.normalize(s2), None)[0]["kg_ha"] == 466.6
+
+
+def test_preload_trials_not_predios():
+    wss = [{"profile": "id", "kind": "variedades", "name": "Nuevas variedades", "code": "NV"},
+           {"profile": "predio", "kind": "predio", "name": "El Amanecer", "code": "AM"},
+           {"profile": "id", "kind": "imagenes", "name": "Bloqueadores solares", "code": "BS"}]
+    new = K.preload([], wss)
+    assert [s["name"] for s in new] == ["Nuevas variedades", "Bloqueadores solares"]
+    assert new[0]["uid"] == "ws-nv" and new[0]["ws"] == "NV"
+    # ya están (o uno se borró, o ya había uno con ese nombre): no se repiten
+    have = [new[0], {"uid": "ws-bs", "deleted": True}]
+    assert K.preload(have, wss) == []
+    assert K.preload([K.new_site("bloqueadores solares")], wss)[0]["name"] == "Nuevas variedades"

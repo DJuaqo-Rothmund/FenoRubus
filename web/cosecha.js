@@ -188,16 +188,28 @@ async function loadAll() {
   X.status("Leyendo el calendario de cosecha…");
   const dir = await dirId();
   const files = await X.list(`'${dir}' in parents and trashed=false`, "files(id,name)");
-  const out = [];
+  const out = [], gone = new Set();             // gone: todos los uid que hay en Drive (también borrados)
   await Promise.all(files.filter((f) => f.name.endsWith(".json")).map(async (f) => {
     try {
       const s = JSON.parse(await (await X.download(f.id)).text());
+      gone.add(s.uid);
       if (!s.deleted) out.push({ s: normalize(s), id: f.id });
     } catch { /* dañado: se ignora */ }
   }));
   out.sort((a, b) => a.s.name.localeCompare(b.s.name));
   sites = out;
   X.status("");
+  // los ensayos ya creados (no los predios) entran solos al calendario (= cosecha.preload)
+  const wss = (X.workspaces?.() || []).filter((w) => w.profile !== "predio" && w.kind !== "predio");
+  const names = new Set(out.map((e) => norm(e.s.name)));
+  for (const w of wss) {
+    const id = `ws-${String(w.code || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}`;
+    if (gone.has(id) || names.has(norm(w.name))) continue;
+    const entry = { s: normalize({ uid: id, name: w.name || w.code, ws: w.code, color: COLORS[sites.length % COLORS.length], updated: now() }), id: null };
+    sites.push(entry); names.add(norm(w.name));
+    try { await save(entry); } catch { /* se intenta la próxima vez */ }
+  }
+  sites.sort((a, b) => a.s.name.localeCompare(b.s.name));
 }
 // Guarda juntando con lo que haya en Drive (la app pudo anotar otra pasada mientras tanto).
 async function save(entry) {

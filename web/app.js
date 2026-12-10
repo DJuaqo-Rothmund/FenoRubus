@@ -3055,7 +3055,8 @@ async function openCosecha() {
   $("cropbtn").textContent = "Calendario de cosecha ▾";
   $("cropbtn").hidden = false;
   DS.all(dsCtx()).then(() => HV.refresh()).catch(() => []);   // las plantas de cada diseño (para el kg/ha)
-  await HV.open({ api, list, folder, download, upload, updateFile, status, moduleRoot, designsCached: DS.cached });
+  const wss = () => (CROP !== MODULE ? [] : S.workspaces.length ? S.workspaces : (() => { try { return JSON.parse(store.get(K("ac_wslist")) || "[]"); } catch { return []; } })());
+  await HV.open({ api, list, folder, download, upload, updateFile, status, moduleRoot, designsCached: DS.cached, workspaces: wss });
 }
 
 async function openDesign(uid) {

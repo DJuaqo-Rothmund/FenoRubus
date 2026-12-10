@@ -318,6 +318,14 @@ class HarvestHome(PlScreen):
 
     def refresh(self, *_):
         body = self.clear()
+        try:                     # los ensayos ya creados (no los predios) entran solos al calendario
+            new = K.preload(store().all(deleted=True), app().workspaces.list())
+            for s_ in new:
+                store().save(s_)
+            if new:
+                sync_now()
+        except Exception as exc:  # noqa: BLE001
+            print("ensayos al calendario:", exc)
         sites = store().all()
         today = _dt.date.today()
         k = card()

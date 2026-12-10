@@ -584,3 +584,32 @@ def set_pass_kg(s: dict, puid: str, level: str, kg=None, kg_by: dict | None = No
             p["kg_by"] = {k: _kg(v) for k, v in (kg_by or {}).items() if _kg(v) is not None} if p["level"] != "total" else {}
             p["updated"] = now()
     s["updated"] = now()
+
+
+# ------------------------------------------------------------------ ensayos ya creados
+def ws_uid(code: str) -> str:
+    """Uid fijo del ensayo (I+D) en el calendario: el mismo en la app y en la web."""
+    import re as _re
+    return "ws-" + _re.sub(r"[^a-z0-9]+", "-", str(code or "").lower()).strip("-")
+
+
+def preload(existing: list[dict], workspaces: list[dict]) -> list[dict]:
+    """Ensayos (no predios) que aún no están en el calendario: los nuevos sitios a crear. No
+    vuelve a crear uno que se borró (su marca de borrado conserva el uid)."""
+    import unicodedata
+
+    def norm(t):
+        return unicodedata.normalize("NFD", str(t or "")).encode("ascii", "ignore").decode().lower().strip()
+    uids = {s.get("uid") for s in existing}
+    names = {norm(s.get("name")) for s in existing if not s.get("deleted")}
+    out = []
+    n = len([s for s in existing if not s.get("deleted")])
+    for w in workspaces:
+        if w.get("profile") == "predio" or w.get("kind") == "predio":
+            continue
+        uid = ws_uid(w.get("code"))
+        if uid in uids or norm(w.get("name")) in names:
+            continue
+        s = new_site(w.get("name") or w.get("code"), COLORS[(n + len(out)) % len(COLORS)], uid=uid, ws=w.get("code", ""))
+        out.append(s)
+    return out
