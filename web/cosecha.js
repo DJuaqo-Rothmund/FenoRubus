@@ -48,7 +48,7 @@ export function normalize(s, i = 0) {
   s.nreps = Math.max(0, parseInt(s.nreps) || 0);
   s.pparc = Object.fromEntries(Object.entries(s.pparc || {}).filter(([, v]) => /^\d+$/.test(String(v).trim())).map(([k, v]) => [String(k), parseInt(v)]));
   s.passes = (s.passes || []).filter((p) => p && p.date).map((p) => ({ uid: p.uid || uid(), date: String(p.date).slice(0, 10),
-    note: String(p.note || ""), updated: p.updated || "", deleted: !!p.deleted,
+    note: String(p.note || ""), updated: p.updated || "", deleted: !!p.deleted, maybe: !!p.maybe,
     level: LEVELS.includes(p.level) ? p.level : "total", kg: kg(p.kg),
     kg_by: Object.fromEntries(Object.entries(p.kg_by || {}).map(([k, v]) => [k, kg(v)]).filter(([, v]) => v !== null)) }))
     .sort((a, b) => (a.date + a.updated).localeCompare(b.date + b.updated));
@@ -56,24 +56,43 @@ export function normalize(s, i = 0) {
   s.deleted = !!s.deleted;
   return s;
 }
-export const passDates = (s) => [...new Set(s.passes.filter((p) => !p.deleted).map((p) => p.date))].sort();
+export const passDates = (s) => [...new Set(s.passes.filter((p) => !p.deleted && !p.maybe).map((p) => p.date))].sort();
+// = cosecha.maybe_dates: días de la posible pasada vigente (después de la última confirmada)
+export function maybeDates(s) {
+  const d = passDates(s), last = d[d.length - 1];
+  return [...new Set(s.passes.filter((p) => p.maybe && !p.deleted && (!last || p.date > last)).map((p) => p.date))].sort();
+}
 export function nextWindow(s) {
+  const mb = maybeDates(s);
+  if (mb.length) return [addDays(mb[0], s.every_min), addDays(mb[mb.length - 1], s.every_max)];
   const d = passDates(s);
   if (!d.length) return null;
   const last = d[d.length - 1];
   return [addDays(last, s.every_min), addDays(last, s.every_max)];
 }
 export function status(s, today = todayIso()) {
+  const mb = maybeDates(s);
+  if (mb.length && today <= mb[mb.length - 1]) {
+    const days = mb.map(short).join(" o ");
+    if (today >= mb[0]) return { kind: "due", maybe: mb, text: `Posible pasada ${days}: confirme cuando pase` };
+    const n = diff(mb[0], today);
+    return { kind: n <= 1 ? "soon" : "wait", maybe: mb, text: `Posible pasada ${days} (${n === 1 ? "mañana" : `en ${n} días`})` };
+  }
   const w = nextWindow(s);
   if (!w) return { kind: "none", text: "Sin pasadas anotadas" };
-  const [a, b] = w, d = passDates(s), ago = diff(today, d[d.length - 1]);
-  const since = ago === 0 ? "hoy" : ago === 1 ? "ayer" : `hace ${ago} días`;
+  const d = passDates(s);
+  const [a, b] = w, ago = diff(today, mb.length ? mb[mb.length - 1] : d[d.length - 1]);
+  const since = (mb.length ? "posible " : "") + (ago === 0 ? "hoy" : ago === 1 ? "ayer" : `hace ${ago} días`);
   if (today > b) return { kind: "late", text: `Atrasada: debía pasar ${short(a)}–${short(b)} (última ${since})` };
   if (today >= a) return { kind: "due", text: `Toca pasar hoy${today < b ? " o mañana" : ""} (última ${since})` };
   const n = diff(a, today);
   return { kind: n <= 1 ? "soon" : "wait", text: `Próxima: ${short(a)}–${short(b)} (${n === 1 ? "mañana" : `en ${n} días`}) · última ${since}` };
 }
 export function addPass(s, date) {
+  for (const p of s.passes) {             // confirmar: se borran las posibles de esa vuelta
+    if (p.deleted || !p.maybe) continue;
+    if (p.date >= addDays(date, -s.every_max) && p.date < addDays(date, s.every_min)) { p.deleted = true; p.updated = now(); }
+  }
   const had = s.passes.find((p) => p.date === date && !p.deleted);
   if (had) return had;
   const p = { uid: uid(), date, note: "", updated: now(), deleted: false, level: "total", kg: null, kg_by: {} };
@@ -81,6 +100,18 @@ export function addPass(s, date) {
   s.passes.sort((a, b) => (a.date + a.updated).localeCompare(b.date + b.updated));
   s.updated = now();
   return p;
+}
+export function addMaybe(s, dates) {
+  const out = [];
+  for (const date of dates) {
+    const had = s.passes.find((p) => p.date === date && !p.deleted);
+    if (had) { out.push(had); continue; }
+    const p = { uid: uid(), date, note: "", updated: now(), deleted: false, maybe: true, level: "total", kg: null, kg_by: {} };
+    s.passes.push(p); out.push(p);
+  }
+  s.passes.sort((a, b) => (a.date + a.updated).localeCompare(b.date + b.updated));
+  s.updated = now();
+  return out;
 }
 export function removePass(s, puid) {
   for (const p of s.passes) if (p.uid === puid) { p.deleted = true; p.updated = now(); }
@@ -327,7 +358,8 @@ function render() {
     row.style.setProperty("--c", s.color);
     row.innerHTML = `<button class="coname"><i></i><span><b></b><small></small><em></em></span></button>
       <div class="coact"><button class="primary cotoday">Pasó hoy</button>
-        <label class="codate" title="Anotar que pasó otro día">Otro día <input type="date"></label></div>`;
+        <label class="codate" title="Anotar que pasó otro día">Otro día <input type="date"></label>
+        <button class="ghost comaybe" title="Marcar los días en que posiblemente pase la máquina">Posible…</button></div>`;
     row.querySelector("b").textContent = s.name;
     row.querySelector("small").textContent = [s.rows && `hileras ${s.rows}`, s.place, s.sector && `sector ${s.sector}`,
       s.riego && `equipo ${s.riego}`].filter(Boolean).join(" · ");
@@ -338,6 +370,7 @@ function render() {
     const inp = row.querySelector("input");
     inp.max = today;
     inp.onchange = () => inp.value && mark(e, inp.value);
+    row.querySelector(".comaybe").onclick = () => maybeDialog(e);
     row.querySelector(".coname").onclick = () => { open_ = open_ === s.uid ? null : s.uid; render(); };
     box.appendChild(row);
     if (open_ === s.uid) box.appendChild(detail(e));
@@ -349,7 +382,7 @@ function detail(e) {
   const s = e.s;
   const d = document.createElement("div");
   d.className = "codetail";
-  const ps = s.passes.filter((p) => !p.deleted);
+  const ps = s.passes.filter((p) => !p.deleted && !p.maybe);
   const des = designOf(s), pl = plantsOf(s, des);
   d.innerHTML = `<div class="muted small">La máquina vuelve cada ${s.every_min} a ${s.every_max} días.</div>`
     + (ps.length ? "" : `<p class="muted small">Aún no hay pasadas anotadas.</p>`);
@@ -386,6 +419,39 @@ function detail(e) {
   };
   d.appendChild(bar);
   return d;
+}
+
+// Posible pasada: uno o varios días (p. ej. jue o vie); la próxima se calcula desde ellos.
+function maybeDialog(e, preset = null) {
+  const s = e.s, dlg = $("coday"), today = todayIso();
+  $("codaytitle").textContent = `Posible pasada · ${s.name}`;
+  $("codayhint").hidden = true;
+  const have = new Set(maybeDates(s));
+  const sel = new Set(preset ? [preset, ...have] : have);
+  const body = $("codaybody");
+  const paint = () => {
+    body.innerHTML = `<p class="muted small" style="width:100%">Marque los días en que posiblemente pase la máquina. Se ven con un círculo tenue y punteado; al confirmar el día real, los otros se borran.</p>`;
+    for (let i = -1; i < 9; i++) {
+      const d = addDays(today, i), b = document.createElement("button");
+      b.className = "chip" + (sel.has(d) ? " on" : "");
+      b.style.setProperty("--c", s.color);
+      b.innerHTML = `<i></i><span></span>`;
+      b.querySelector("span").textContent = i === 0 ? `hoy (${short(d)})` : i === 1 ? `mañana (${short(d)})` : long(d);
+      b.onclick = () => { sel.has(d) ? sel.delete(d) : sel.add(d); paint(); };
+      body.appendChild(b);
+    }
+    const bar = document.createElement("div");
+    bar.className = "dsadd"; bar.style.width = "100%";
+    bar.innerHTML = `<button class="primary">Guardar posibles</button>`;
+    bar.querySelector("button").onclick = async () => {
+      for (const p of s.passes) if (p.maybe && !p.deleted && have.has(p.date) && !sel.has(p.date)) { p.deleted = true; p.updated = now(); }
+      addMaybe(s, [...sel].filter((d) => !have.has(d)));
+      dlg.close(); render(); await save(e); render();
+    };
+    body.appendChild(bar);
+  };
+  paint();
+  dlg.showModal();
 }
 
 async function mark(e, date) {
@@ -532,6 +598,7 @@ function renderMonth() {
   const put = (d, s, kind) => { if (!marks.has(d)) marks.set(d, []); marks.get(d).push([s, kind]); };
   for (const { s } of sites) {
     for (const d of passDates(s)) put(d, s, "pass");
+    for (const d of maybeDates(s)) put(d, s, "maybe");
     const w = nextWindow(s);
     if (w) for (let d = w[0]; d <= w[1]; d = addDays(d, 1)) put(d, s, "next");
   }
@@ -543,20 +610,23 @@ function renderMonth() {
     const cell = document.createElement("button");
     cell.className = "coday" + (inMonth ? "" : " out") + (d === today ? " today" : "");
     const ms = marks.get(d) || [];
-    const nexts = ms.filter(([, k]) => k === "next"), done = ms.filter(([, k]) => k === "pass");
+    const nexts = ms.filter(([, k]) => k === "next"), done = ms.filter(([, k]) => k === "pass" || k === "maybe");
     cell.innerHTML = `<span>${parse(d).getUTCDate()}</span>`
       + (nexts.length ? `<div class="conext">${nexts.map(([s]) => `<i style="background:${s.color}" title="Le toca: ${esc(s.name)}"></i>`).join("")}</div>` : "")
-      + (done.length ? `<div class="codone">${done.map(([s]) => `<b style="background:${s.color}" title="Pasó: ${esc(s.name)}"></b>`).join("")}</div>` : "");
+      + (done.length ? `<div class="codone">${done.map(([s, k]) => k === "maybe"
+        ? `<b class="maybe" style="background:${s.color}40;border-color:${s.color}" title="Posible pasada: ${esc(s.name)}"></b>`
+        : `<b style="background:${s.color}" title="Pasó: ${esc(s.name)}"></b>`).join("")}</div>` : "");
     cell.onclick = () => dayDialog(d);
     cal.appendChild(cell);
   }
-  $("coleg").innerHTML = `<span class="muted small"><b class="dot"></b> pasó la máquina · <i class="band"></i> le toca (2 a 3 días después)</span>`
+  $("coleg").innerHTML = `<span class="muted small"><b class="dot"></b> pasó la máquina · <b class="dot maybe"></b> posible pasada · <i class="band"></i> le toca (2 a 3 días después)</span>`
     + sites.map(({ s }) => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join("");
 }
 
 function dayDialog(d) {
   const dlg = $("coday");
   $("codaytitle").textContent = long(d)[0].toUpperCase() + long(d).slice(1);
+  $("codayhint").hidden = false;
   const body = $("codaybody");
   body.innerHTML = "";
   for (const e of sites) {
@@ -569,7 +639,24 @@ function dayDialog(d) {
     b.title = did ? "Ya anotada" : "Anotar que pasó la máquina este día";
     b.disabled = did || d > todayIso();
     b.onclick = async () => { dlg.close(); await mark(e, d); };
-    body.appendChild(b);
+    const wrap = document.createElement("div");
+    wrap.className = "codayrow";
+    wrap.appendChild(b);
+    if (!did) {
+      const isMaybe = maybeDates(s).includes(d);
+      const m = document.createElement("button");
+      m.className = "chip maybe" + (isMaybe ? " on" : "");
+      m.style.setProperty("--c", s.color);
+      m.innerHTML = `<i></i><span>${isMaybe ? "posible ✓" : "posible"}</span>`;
+      m.title = "Posiblemente pase la máquina este día";
+      m.onclick = async () => {
+        if (isMaybe) { for (const p of s.passes) if (p.maybe && !p.deleted && p.date === d) { p.deleted = true; p.updated = now(); } s.updated = now(); }
+        else addMaybe(s, [d]);
+        dlg.close(); render(); await save(e); render();
+      };
+      wrap.appendChild(m);
+    }
+    body.appendChild(wrap);
   }
   if (!sites.length) body.innerHTML = `<p class="muted">Sin ensayos.</p>`;
   dlg.showModal();

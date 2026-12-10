@@ -124,6 +124,41 @@ def pick_day(title, on_pick, day=None):
     picker.open()
 
 
+def maybe_dialog(s: dict, done=None):
+    """Posible pasada: elegir uno o varios días (jue o vie…). Se ven con borde punteado y la
+    próxima se calcula desde ellos hasta que se confirme el día real."""
+    today = _dt.date.today()
+    cur0 = store().get(s["uid"]) or s
+    have = set(K.maybe_dates(cur0))
+    sel = set(have)
+    box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(6))
+
+    def build():
+        box.clear_widgets()
+        box.add_widget(lbl("Marque los días en que posiblemente pase la máquina. Al confirmar el día real, "
+                           "los otros se borran solos.", 12.5, False, theme.MUTED))
+        days = [today + _dt.timedelta(days=i) for i in range(-1, 9)]
+        for i in range(0, len(days), 2):
+            pair = days[i:i + 2]
+            box.add_widget(pills_row([(("hoy · " if d == today else "mañana · " if d == today + _dt.timedelta(days=1) else "")
+                                       + f"{K.DAYS[d.weekday()]} {d.day}",
+                                       lambda d=d: (sel.symmetric_difference_update({d}), build()),
+                                       d in sel, None, s["color"]) for d in pair], 36))
+    build()
+
+    def ok(_):
+        cur = store().get(s["uid"]) or s
+        for p in cur["passes"]:
+            if p.get("maybe") and not p["deleted"] and _dt.date.fromisoformat(p["date"]) in have - sel:
+                K.remove_pass(cur, p["uid"])
+        K.add_maybe(cur, sorted(sel - have))
+        store().save(cur)
+        sync_now()
+        if done:
+            done()
+    form_dialog(f"Posible pasada · {s['name']}", box, ok)
+
+
 def _long(d: _dt.date) -> str:
     return f"{K.DAYS[d.weekday()]} {d.day} de {K.MONTHS[d.month - 1]}"
 
@@ -257,7 +292,7 @@ class DayCell(ButtonBehavior, Widget):
             return
         today = self.day == _dt.date.today()
         nexts = [col for col, k in self.marks if k == "next"]
-        done = [col for col, k in self.marks if k == "pass"]
+        done = [(col, k) for col, k in self.marks if k in ("pass", "maybe")]
         lb.bold = today
         with self.canvas.before:
             Color(*c("#FFFFFF", .55))
@@ -272,10 +307,17 @@ class DayCell(ButtonBehavior, Widget):
             # pasó la máquina: puntos llenos
             r = dp(7)
             n = len(done)
-            for i, col in enumerate(done):
-                cx = self.center_x - (n - 1) * (r + dp(2)) / 2 + i * (r + dp(2))
-                Color(*c(col))
-                Ellipse(pos=(cx - r / 2, self.y + dp(8)), size=(r, r))
+            r = dp(8)
+            for i, (col, k) in enumerate(done):
+                cx = self.center_x - (n - 1) * (r + dp(3)) / 2 + i * (r + dp(3))
+                if k == "maybe":       # posible pasada: color tenue y borde punteado
+                    Color(*c(col, .3))
+                    Ellipse(pos=(cx - r / 2, self.y + dp(8)), size=(r, r))
+                    Color(*c(col))
+                    Line(circle=(cx, self.y + dp(8) + r / 2, r / 2), width=1, dash_length=dp(2), dash_offset=dp(1.5))
+                else:
+                    Color(*c(col))
+                    Ellipse(pos=(cx - r / 2, self.y + dp(8)), size=(r, r))
             if today:
                 Color(*c(GREEN))
                 Line(rounded_rectangle=(self.x + dp(1.5), self.y + dp(1.5), self.width - dp(3), self.height - dp(3), dp(8)),
@@ -352,10 +394,12 @@ class HarvestHome(PlScreen):
             row.bind(on_release=lambda *_, u=s["uid"]: open_site(u))
             h.add_widget(row)
             h.add_widget(pills_row([("Pasó hoy", lambda s=s: record_pass(s, today, self.refresh), st["kind"] in ("due", "late"),
-                                     120, s["color"]),
+                                     104, s["color"]),
                                     ("Otro día…", lambda s=s: pick_day(f"¿Qué día pasó por {s['name']}?",
                                                                        lambda d, s=s: record_pass(s, d, self.refresh)),
-                                     False, 110, s["color"])], 34))
+                                     False, 100, s["color"]),
+                                    ("Posible…", lambda s=s: maybe_dialog(s, self.refresh), bool(st.get("maybe")),
+                                     96, s["color"])], 34))
         body.add_widget(h)
         # ---------------------------------------------------------- mes
         y, m = self.month
@@ -367,8 +411,8 @@ class HarvestHome(PlScreen):
         cal.add_widget(nav)
         cal.add_widget(month_widget(sites, y, m, self.day_dialog))
         leg = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(2), padding=(0, dp(6), 0, 0))
-        leg.add_widget(lbl(f"{ic('circle', '#6E7E75', 11)} pasó la máquina    {ic('square-rounded', '#C9CFC8', 11)}"
-                           " le toca (2 a 3 días después)", 11.5, False, theme.MUTED))
+        leg.add_widget(lbl(f"{ic('circle', '#6E7E75', 11)} pasó la máquina    {ic('circle-outline', '#6E7E75', 11)} posible pasada"
+                           f"    {ic('square-rounded', '#C9CFC8', 11)} le toca (2 a 3 días después)", 11.5, False, theme.MUTED))
         for s in sites:
             leg.add_widget(lbl(f"{ic('square-rounded', s['color'], 14)}  {s['name']}", 13, True))
         cal.add_widget(leg)
@@ -393,12 +437,13 @@ class HarvestHome(PlScreen):
         any_ = False
         for s in sites:
             did = day in K.pass_dates(s)
+            maybe = day in K.maybe_dates(s)
             w = K.next_window(s)
             due = bool(w and w[0] <= day <= w[1])
-            if did or due:
+            if did or due or maybe:
                 any_ = True
                 box.add_widget(lbl(f"{ic('square-rounded', s['color'], 14)}  [b]{s['name']}[/b]: "
-                                   + ("pasó la máquina" if did else "le toca pasar"), 13.5))
+                                   + ("pasó la máquina" if did else "posible pasada" if maybe else "le toca pasar"), 13.5))
         if not any_:
             box.add_widget(lbl("Sin pasadas ni pendientes este día.", 13, False, theme.MUTED))
         box.add_widget(section("Anotar que pasó la máquina este día"))
@@ -408,7 +453,27 @@ class HarvestHome(PlScreen):
             record_pass(s, day, self.refresh)
             if dlg.get("d"):
                 dlg["d"].dismiss()
-        box.add_widget(pills_row([(s["name"], lambda s=s: mark(s), False, None, s["color"]) for s in sites], 38))
+        if day <= _dt.date.today():
+            box.add_widget(pills_row([(s["name"], lambda s=s: mark(s), False, None, s["color"]) for s in sites], 38))
+        else:
+            box.add_widget(lbl("Es un día futuro: puede marcarlo como posible.", 12, False, theme.MUTED))
+        box.add_widget(section("Posible pasada este día (borde punteado)"))
+
+        def maybe(s):
+            cur = store().get(s["uid"]) or s
+            had = [p for p in cur["passes"] if p.get("maybe") and not p["deleted"] and p["date"] == day.isoformat()]
+            if had:
+                for p in had:
+                    K.remove_pass(cur, p["uid"])
+            else:
+                K.add_maybe(cur, [day])
+            store().save(cur)
+            sync_now()
+            self.refresh()
+            if dlg.get("d"):
+                dlg["d"].dismiss()
+        box.add_widget(pills_row([(s["name"], lambda s=s: maybe(s), day in K.maybe_dates(s), None, s["color"])
+                                  for s in sites], 38))
         dlg["d"] = form_dialog(_long(day).capitalize(), box, lambda _: True, ok_text="CERRAR")
 
 
@@ -440,12 +505,13 @@ class HarvestSite(PlScreen):
         k.add_widget(buttons([("Pasó hoy", lambda: record_pass(s, today, self.refresh), "p"),
                               ("Otro día…", lambda: pick_day(f"¿Qué día pasó por {s['name']}?",
                                                              lambda d: record_pass(s, d, self.refresh)), "g")], 46))
+        k.add_widget(buttons([("Posible pasada…", lambda: maybe_dialog(s, self.refresh), "g")], 42))
         body.add_widget(k)
         des = design_of(s)
         pl = K.plants_of(s, des)
         p = card()
         p.add_widget(section("Pasadas de la máquina y cosecha"))
-        ps = [x for x in s["passes"] if not x["deleted"]]
+        ps = [x for x in s["passes"] if not x["deleted"] and not x.get("maybe")]
         if not ps:
             p.add_widget(lbl("Aún no hay pasadas anotadas.", 13, False, theme.MUTED))
         prev = None

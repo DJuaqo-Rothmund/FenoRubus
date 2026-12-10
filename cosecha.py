@@ -105,6 +105,7 @@ def normalize(s: dict, i: int = 0) -> dict:
         p["note"] = str(p.get("note") or "")
         p.setdefault("updated", "")
         p["deleted"] = bool(p.get("deleted"))
+        p["maybe"] = bool(p.get("maybe"))           # posible pasada (aún sin confirmar)
         p["level"] = p.get("level") if p.get("level") in LEVELS else "total"
         p["kg"] = _kg(p.get("kg"))
         p["kg_by"] = {str(k): v for k, v in ((k, _kg(v)) for k, v in (p.get("kg_by") or {}).items()) if v is not None}
@@ -123,8 +124,15 @@ def new_site(name: str, color: str = "", **kw) -> dict:
 
 
 def add_pass(s: dict, day, note: str = "") -> dict:
-    """La máquina pasó ese día (si ya estaba anotado, no se repite)."""
+    """La máquina pasó ese día (si ya estaba anotado, no se repite). Confirma la pasada: las
+    posibles de esa vuelta (hasta antes de la siguiente) se borran."""
     d = _date(day)
+    for p in s["passes"]:
+        if p["deleted"] or not p.get("maybe"):
+            continue
+        pd = _date(p["date"])
+        if d - _dt.timedelta(days=s["every_max"]) <= pd < d + _dt.timedelta(days=s["every_min"]):
+            p["deleted"], p["updated"] = True, now()
     for p in s["passes"]:
         if p["date"] == d.isoformat() and not p["deleted"]:
             return p
@@ -133,6 +141,33 @@ def add_pass(s: dict, day, note: str = "") -> dict:
     s["passes"].sort(key=lambda p: (p["date"], p["updated"]))
     s["updated"] = now()
     return p
+
+
+def add_maybe(s: dict, days) -> list[dict]:
+    """Posible pasada: uno o varios días («jue o vie»). La próxima se calcula desde ellos hasta
+    que se confirme el día real (add_pass)."""
+    out = []
+    for day in days:
+        d = _date(day)
+        if not d:
+            continue
+        cur = next((p for p in s["passes"] if p["date"] == d.isoformat() and not p["deleted"]), None)
+        if cur is not None:
+            out.append(cur)
+            continue
+        p = {"uid": new_uid(), "date": d.isoformat(), "note": "", "updated": now(), "deleted": False, "maybe": True}
+        s["passes"].append(p)
+        out.append(p)
+    s["passes"].sort(key=lambda p: (p["date"], p["updated"]))
+    s["updated"] = now()
+    return out
+
+
+def maybe_dates(s: dict) -> list[_dt.date]:
+    """Días de la posible pasada vigente (los posteriores a la última pasada confirmada)."""
+    last = last_pass(s)
+    return sorted({_date(p["date"]) for p in s.get("passes", []) if p.get("maybe") and not p.get("deleted")
+                   and (last is None or _date(p["date"]) > last)})
 
 
 def remove_pass(s: dict, puid: str) -> None:
@@ -144,7 +179,8 @@ def remove_pass(s: dict, puid: str) -> None:
 
 
 def pass_dates(s: dict) -> list[_dt.date]:
-    return sorted({_date(p["date"]) for p in s.get("passes", []) if not p.get("deleted")})
+    """Días en que la máquina pasó (confirmados)."""
+    return sorted({_date(p["date"]) for p in s.get("passes", []) if not p.get("deleted") and not p.get("maybe")})
 
 
 def last_pass(s: dict) -> _dt.date | None:
@@ -153,6 +189,11 @@ def last_pass(s: dict) -> _dt.date | None:
 
 
 def next_window(s: dict) -> tuple[_dt.date, _dt.date] | None:
+    """Ventana de la próxima pasada: desde la última confirmada o, si hay una posible después,
+    desde el primero de sus días (+ mínimo) hasta el último (+ máximo)."""
+    mb = maybe_dates(s)
+    if mb:
+        return mb[0] + _dt.timedelta(days=s["every_min"]), mb[-1] + _dt.timedelta(days=s["every_max"])
     last = last_pass(s)
     if not last:
         return None
@@ -166,13 +207,22 @@ def _fmt(d: _dt.date) -> str:
 def status(s: dict, today: _dt.date | None = None) -> dict:
     """Qué le toca hoy: kind = none | wait | soon | due | late, y un texto corto."""
     today = today or _dt.date.today()
+    mb = maybe_dates(s)
+    if mb and today <= mb[-1]:                    # posible pasada aún por venir (o de hoy)
+        days = " o ".join(_fmt(d) for d in mb)
+        if today >= mb[0]:
+            return {"kind": "due", "start": mb[0], "end": mb[-1], "days": 0, "maybe": mb,
+                    "text": f"Posible pasada {days}: confirme cuando pase"}
+        n = (mb[0] - today).days
+        return {"kind": "soon" if n <= 1 else "wait", "start": mb[0], "end": mb[-1], "days": n, "maybe": mb,
+                "text": f"Posible pasada {days} ({'mañana' if n == 1 else f'en {n} días'})"}
     w = next_window(s)
     if not w:
         return {"kind": "none", "text": "Sin pasadas anotadas", "start": None, "end": None, "days": None}
     a, b = w
-    last = last_pass(s)
+    last = mb[-1] if mb else last_pass(s)
     ago = (today - last).days
-    since = "hoy" if ago == 0 else "ayer" if ago == 1 else f"hace {ago} días"
+    since = ("posible " if mb else "") + ("hoy" if ago == 0 else "ayer" if ago == 1 else f"hace {ago} días")
     if today > b:
         late = (today - b).days
         return {"kind": "late", "start": a, "end": b, "days": -late,
@@ -197,6 +247,9 @@ def month_marks(sites: list[dict], year: int, month: int) -> dict:
         for d in pass_dates(s):
             if first <= d <= last:
                 out.setdefault(d, []).append((s["uid"], "pass"))
+        for d in maybe_dates(s):
+            if first <= d <= last:
+                out.setdefault(d, []).append((s["uid"], "maybe"))
         w = next_window(s)
         if w:
             d = w[0]

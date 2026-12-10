@@ -881,3 +881,8 @@ main#cosecha { max-width: 1300px; }
 .cokgrid span { display: grid; line-height: 1.1; }
 .cokgrid span small, .cokgrid label small { font-weight: 400; color: var(--muted); font-size: 10.5px; }
 .cokgrid label { display: grid; gap: 1px; text-align: center; }
+.coday .codone b.maybe, .coleg b.dot.maybe { border: 1.6px dashed; box-sizing: border-box; }
+.coleg b.dot.maybe { background: #1F3B2D33; border-color: #1F3B2D; }
+.codayrow { display: flex; gap: 6px; width: 100%; align-items: center; }
+.codayrow .chip:first-child { flex: 1; }
+.chip.maybe { border-style: dashed; }

@@ -377,6 +377,11 @@ def test_cosecha_web_matches_app(tmp_path):
         for d in days:
             K.add_pass(s, dt.date(2026, 12, d))
         sites.append(s)
+    for days in (["2026-12-10", "2026-12-11"], ["2026-12-06", "2026-12-07"], ["2026-12-12"]):   # posibles pasadas
+        s = K.new_site("M")
+        K.add_pass(s, "2026-12-04")
+        K.add_maybe(s, days)
+        sites.append(s)
     a = K.new_site("A")
     K.add_pass(a, "2026-12-01")
     b = K.normalize(dict(a, passes=[dict(p) for p in a["passes"]]))

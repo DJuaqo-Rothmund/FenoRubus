@@ -183,3 +183,26 @@ def test_preload_links_design_of_converted_trial():
          "rows": [{"name": "Hilera 669"}, {"name": "Hilera 672"}]}
     new = K.preload([], [{"profile": "id", "kind": "tratamientos", "name": "Cañas (muestreo)", "code": "CPM"}], [d])
     assert new[0]["design"] == "dz" and new[0]["rows"] == "669-672" and new[0]["sector"] == "4"
+
+
+def test_maybe_pass_window_and_confirm():
+    """Posible pasada (jue o vie): la próxima se calcula desde esos días; al confirmar el día
+    real, las posibles se borran y vuelve a contar desde la real."""
+    import datetime as dt
+    s = K.new_site("Cañas", every_min=2, every_max=3)
+    K.add_pass(s, "2026-12-07")
+    assert K.next_window(s) == (dt.date(2026, 12, 9), dt.date(2026, 12, 10))
+    K.add_maybe(s, ["2026-12-10", "2026-12-11"])
+    assert K.maybe_dates(s) == [dt.date(2026, 12, 10), dt.date(2026, 12, 11)]
+    assert K.pass_dates(s) == [dt.date(2026, 12, 7)]                     # las posibles no cuentan como hechas
+    assert K.next_window(s) == (dt.date(2026, 12, 12), dt.date(2026, 12, 14))
+    st = K.status(s, dt.date(2026, 12, 9))
+    assert st["kind"] == "soon" and "Posible pasada" in st["text"] and st["maybe"]
+    assert K.status(s, dt.date(2026, 12, 10))["kind"] == "due"
+    assert K.status(s, dt.date(2026, 12, 13))["kind"] == "due"           # ventana estimada desde las posibles
+    marks = K.month_marks([s], 2026, 12)
+    assert (s["uid"], "maybe") in marks[dt.date(2026, 12, 11)]
+    K.add_pass(s, "2026-12-11")                                          # confirmada: se borran las posibles
+    assert K.maybe_dates(s) == [] and K.last_pass(s) == dt.date(2026, 12, 11)
+    assert K.next_window(s) == (dt.date(2026, 12, 13), dt.date(2026, 12, 14))
+    assert K.harvest_series(s, None) == []
