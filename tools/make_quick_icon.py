@@ -115,7 +115,8 @@ def main():
     opt = sys.argv[1] if len(sys.argv) > 1 else "a"
     im = {"a": option_a, "b": option_b, "c": option_c}[opt]()
     im = im.resize((512, 512), Image.LANCZOS)
-    out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "assets", "ui", "start_quick.png")
+    # el ícono en uso (assets/ui/start_quick.png) es la versión ilustrada de la opción c: no se pisa
+    out = sys.argv[2] if len(sys.argv) > 2 else f"propuesta_{opt}.png"
     im.save(out, optimize=True)
 
 
