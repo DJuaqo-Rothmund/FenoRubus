@@ -68,10 +68,13 @@ class PlanSampling(RelativeLayout):
     mapping: {(código, repetición del diseño): id de la parcela}; done: {id: bool};
     on_pick(id) al tocar una parcela del ensayo."""
 
-    def __init__(self, design: dict, mapping: dict, done: dict, on_pick, width: float, **kw):
+    def __init__(self, design: dict, mapping: dict, done: dict, on_pick, width: float, values=None,
+                 min_h: float | None = None, **kw):
         super().__init__(size_hint=(1, None), **kw)
         self.d = T.normalize(design)
         self.mapping, self.done, self.on_pick = mapping, done, on_pick
+        self.values = values or {}           # {id de la parcela: texto} (Registros rápidos)
+        self.min_h = min_h                   # alto mínimo del plano (ocupar la pantalla)
         self.build(width)
 
     def build(self, width: float):
@@ -121,6 +124,8 @@ class PlanSampling(RelativeLayout):
         k = dp(MIN_PLOT) / min_len if min_len else dp(3)
         k = max(k, dp(360) / act_len)
         k = min(k, dp(MAX_H) / act_len)
+        if self.min_h:                       # que ocupe al menos ese alto (pantalla completa)
+            k = max(k, (self.min_h - dp(52)) / act_len)
         ys, y = [0.0], 0.0
         for (m0, m1), on in zip(zip(cuts, cuts[1:]), active):
             y += (m1 - m0) * k if on else min((m1 - m0) * k, dp(10))
@@ -172,6 +177,8 @@ class PlanSampling(RelativeLayout):
                     label = ic("check-circle", None, 13) + "\n" + label
                 elif state == "done":
                     label = ic("check-circle", None, 11) + " " + label
+                if vid is not None and self.values.get(vid):
+                    label += ("\n" if h >= dp(30) else " ") + f"[b]{self.values[vid]}[/b]"
                 cell = PlotCell(tr.get("color", "#888888"), label, state, size_hint=(None, None),
                                 size=(w, h), pos=(x, y0))
                 if vid is not None:

@@ -525,6 +525,11 @@ class FenoRubusApp(MDApp):
         from ui import yield_ui
         yield_ui.open_home()
 
+    def open_quick(self):
+        """Registros rápidos: el plano del diseño a pantalla completa; tocar una parcela y anotar."""
+        from ui import quick_ui
+        quick_ui.open_home()
+
     def open_cosecha(self):
         """Calendario de cosecha: el día que pasa la máquina por cada ensayo y la próxima pasada."""
         from ui import cosecha_ui

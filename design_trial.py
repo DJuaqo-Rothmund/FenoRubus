@@ -164,7 +164,16 @@ def find_design(designs: list[dict], ws_code: str, ws_name: str) -> dict | None:
     for d in designs:
         if n and _norm(d.get("name", "")) == n:
             return d
+    for d in designs:                    # hecho desde el ensayo de Plantas de igual código
+        src = str(d.get("from") or "")
+        if code and (src.upper() == f"ASSET:{code}" or src.upper().endswith(f"/{code}.JSON")):
+            return d
     return None
+
+
+def name_key(s: str) -> str:
+    """Clave para enlazar por nombre en toda la app: sin acentos, mayúsculas ni signos."""
+    return re.sub(r"[^a-z0-9]+", " ", _norm(s)).strip()
 
 
 _SKIP = {"sel", "seleccion", "var", "variedad", "cv", "n", "no", "num"}
@@ -187,6 +196,10 @@ def _fuzzy_variety(t: dict, x: dict, varieties: list[dict], with_rep: bool):
         hit = bool(keys & (vk | base)) or any(
             len(a) >= 3 and len(b) >= 1 and (a.startswith(b) and len(b) >= 1 and b.isalpha() and len(b) <= 2 or b.startswith(a))
             for a in (vk | base) for b in keys)
+        if not hit:                    # números: «11» = «#11» = «Código 11» = «C11»
+            nums = {re.sub(r"\D", "", k) for k in keys if re.sub(r"\D", "", k)}
+            vnums = {re.sub(r"\D", "", k) for k in (vk | base) if re.sub(r"\D", "", k)}
+            hit = bool(nums) and any(k.isdigit() for k in keys) and bool(nums & vnums)
         if hit:
             best.append(v)
     if not best:
@@ -205,11 +218,12 @@ def parcel_map(d: dict, ws_code: str, varieties: list[dict], trt_names: dict | N
     p = plan(d)
     nd = T.normalize(d)
     rep_i = {}                                   # repetición del ensayo (1…n) → índice en el diseño
-    used = sorted({g["rep"] for row in nd["rows"] for g in T.groups(row)})
+    used = sorted({g["rep"] for row in nd["rows"] for g in T.groups(row)} | {b["rep"] for b in nd.get("blocks") or []})
     for n, ri in enumerate(used, start=1):
         rep_i[n] = ri
     out = {}
-    if p["kind"] == "variedades":
+    numbered = any(v.get("treatment") is not None and v["treatment"] >= 0 for v in varieties)
+    if p["kind"] == "variedades" or not numbered:     # ensayo de variedades (aunque el diseño diga «tratamientos»)
         by_name = {_norm(v["name"]): v["id"] for v in varieties}
         for x in p["parcels"]:
             t = next(t for t in p["treatments"] if t["code"] == x["code"])

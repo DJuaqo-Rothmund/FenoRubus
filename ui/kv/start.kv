@@ -538,6 +538,14 @@
             width: (dp(150) * 2 + dp(16)) * app.ui_k
             pos_hint: {"center_x": .5}
             on_release: app.open_cosecha()
+        # Registros rápidos: el plano del ensayo; se toca una parcela y se anota un dato.
+        ModulePill:
+            source: theme.START_QUICK
+            text: "Registros rápidos"
+            size_hint_x: None
+            width: (dp(150) * 2 + dp(16)) * app.ui_k
+            pos_hint: {"center_x": .5}
+            on_release: app.open_quick()
         Widget:
         AnchorLayout:
             size_hint_y: None

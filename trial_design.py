@@ -1426,6 +1426,7 @@ def from_plant_trial(trial: dict, codes: dict | None = None) -> dict:
     codes = codes or {}
     reps = sorted({h[4] for r in trial["rows"] for h in r["holes"] if h[4]})
     d["reps"] = [{"name": f"Bloque {b}"} for b in reps]
+    d["term"] = "var"                          # Plantas: ensayos de variedades
     d["color_by"] = "rep" if len(reps) > 1 else "trat"
     rep_ix = {b: i for i, b in enumerate(reps)}
 

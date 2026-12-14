@@ -301,3 +301,20 @@ def test_sector_design_blocks_totals_and_trial_plan():
     assert x["sector"] == "2" and x["irrigation"] == "4" and "Equipo 4 · Sector 2 completo" in x["detail"]
     T.remove_block(d, "E4-S3")
     assert [b["sid"] for b in d["blocks"]] == ["E4-S2"]
+
+
+def test_variety_trial_links_plantas_design_by_numbers_and_names():
+    """Ensayo de variedades («Código 11», «Cascade Harvest»…) y el diseño hecho desde Plantas
+    («11», «CH»…, aunque el diseño viejo diga «tratamientos»): todas las variedades se enlazan."""
+    import json
+    import design_trial as DT
+    d = T.normalize(T.from_plant_trial(json.load(open("assets/plantas/NV.json")),
+                                       {"Cascade Harvest": "CH", "Wakefield": "W", "Meeker": "M", "Lagorai": "L"}))
+    assert d["term"] == "var"
+    d["term"] = "trat"                                  # como quedaron los diseños hechos antes
+    names = ["Código 11", "Código 31", "Código 24", "Código 55", "Código 81", "Cascade Harvest", "Lagorai",
+             "Meeker", "Regina", "Wakefield"]
+    vs = [{"id": i + 1, "name": n, "code": "", "treatment": None, "rep": None} for i, n in enumerate(names)]
+    m = DT.parcel_map(d, "NV", vs, {})
+    assert {k[0] for k in m} == {t["code"] for t in d["treatments"]}
+    assert DT.find_design([dict(d, name="Otro nombre", **{"from": "asset:NV"})], "NV", "Nuevas variedades")
