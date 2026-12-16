@@ -975,3 +975,7 @@ body.dash header.bar { display: none; }
 .dashhead select { font: inherit; font-weight: 600; padding: 9px 12px; border-radius: 99px; border: 1px solid #dfe6e0; background: #fff; }
 .dashhead #dashexit { opacity: .55; }
 .dashhead #dashexit:hover { opacity: 1; }
+.conokg { font-size: 12.5px; opacity: .7; padding: 6px 10px; }
+.conokg:hover { opacity: 1; }
+.cocheck { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+.cocheck input { width: 18px; height: 18px; }

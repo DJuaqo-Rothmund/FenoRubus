@@ -89,6 +89,7 @@ def normalize(s: dict, i: int = 0) -> dict:
     s["every_min"], s["every_max"] = max(1, min(lo, hi)), max(1, lo, hi)
     s["plants_ha"] = float(s.get("plants_ha") or PLANTS_HA)
     s["plants"] = int(s.get("plants") or 0)                  # sin diseño: plantas del ensayo a mano
+    s["no_kg"] = bool(s.get("no_kg"))                        # no se pesa: solo importan las pasadas
     # sin diseño: tratamientos y repeticiones anotados a mano, con las plantas de cada parcela
     s["trats"] = [{"code": str(t.get("code") or "").strip(), "name": str(t.get("name") or "").strip()}
                   for t in (s.get("trats") or []) if str(t.get("code") or "").strip()]

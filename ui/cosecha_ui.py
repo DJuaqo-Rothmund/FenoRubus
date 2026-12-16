@@ -182,7 +182,8 @@ def record_pass(s: dict, day, done=None):
     if done:
         done()
     sync_now()
-    weight_dialog(s, p["uid"], done)
+    if not s.get("no_kg"):                    # ensayo sin kilos: solo la pasada
+        weight_dialog(s, p["uid"], done)
 
 
 def design_of(s: dict) -> dict | None:
@@ -226,31 +227,42 @@ def weight_dialog(site: dict, puid: str, done=None):
         if not pl["total"]:
             outer.add_widget(lbl("Sin plantas para el rendimiento: enlace el ensayo a su diseño o anote sus plantas "
                                  "(editar ensayo).", 11.5, False, theme.MUTED))
+        var = (d or {}).get("term") == "var" or (s.get("term") == "var")
+        rep_word = "bloque" if any("bloque" in (r or "").lower() for r in pl.get("reps") or []) else "repetición"
         levels = [("total", "Todo el ensayo")]
         if pl["trat"]:
-            levels += [("trat", "Por tratamiento"), ("parcela", "Por parcela")]
-        outer.add_widget(pills_row([(n, lambda k=k: (st.update(level=k), draw()), st["level"] == k, None, GREEN)
-                                    for k, n in levels], 36))
-        box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(4))
+            levels += [("trat", "Por variedad" if var else "Por tratamiento"),
+                       ("parcela", f"{'Var.' if var else 'Trat.'} × {'bloque' if rep_word == 'bloque' else 'rep.'}")]
+        seg = GridLayout(cols=len(levels), size_hint_y=None, height=dp(44), spacing=dp(6))
+        for k, n in levels:                 # los niveles, todos a la vista y del mismo ancho
+            seg.add_widget(pill(n, lambda k=k: (st.update(level=k), draw()), st["level"] == k, None, GREEN, 44, 12.5))
+        outer.add_widget(seg)
         if st["level"] == "total":
-            keys = [("total", f"Kilos de todo el ensayo ({pl['total']} plantas)")]
+            v = vals.get("total")
+            f = field(f"Kilos de todo el ensayo ({pl['total']} plantas)", "" if v in (None, "") else T_fmt(v))
+            fields["total"] = f
+            outer.add_widget(f)
         elif st["level"] == "trat":
-            keys = [(c, f"{c} {pl['names'].get(c, '')} · kg ({n} plantas)") for c, n in pl["trat"].items()]
+            outer.add_widget(_trat_sheet(pl, vals, fields))
         else:
-            keys = [(k, f"{K.unit_label(k, pl)} · kg ({n} plantas)") for k, n in sorted(
-                pl["parcela"].items(), key=lambda kv: (list(pl["trat"]).index(kv[0].split('|')[0]) if kv[0].split('|')[0] in pl["trat"] else 99,
-                                                        int(kv[0].split('|')[1])))]
-        for k, hint in keys:
-            v = vals.get(k)
-            f = field(hint, "" if v in (None, "") else T_fmt(v))
-            fields[k] = f
-            box.add_widget(f)
-        if len(keys) > 5:
-            sv = ScrollView(size_hint_y=None, height=dp(330), do_scroll_x=False)
-            sv.add_widget(box)
-            outer.add_widget(sv)
-        else:
-            outer.add_widget(box)
+            outer.add_widget(_parcel_sheet(pl, vals, fields))
+        nk = pill("No se registran kilos en este ensayo", no_kg, False, None, "#8A968E", 30, 11)
+        nk.size_hint_x, nk.pos_hint = None, {"right": 1}
+        nk.width = dp(230)
+        outer.add_widget(nk)
+    dlg = {}
+
+    def no_kg():
+        """Ensayo que no se pesa (no lo cosecha uno con la máquina): solo se anotan las pasadas."""
+        cur = store().get(s["uid"]) or s
+        cur["no_kg"] = True
+        store().save(K.normalize(cur))
+        sync_now()
+        if dlg.get("d"):
+            dlg["d"].dismiss()
+        app().toast(f"{s['name']}: sin kilos, solo las pasadas (se cambia al editar el ensayo)")
+        if done:
+            done()
     draw()
 
     def ok(_):
@@ -269,7 +281,94 @@ def weight_dialog(site: dict, puid: str, done=None):
         sync_now()
         if done:
             done()
-    form_dialog("Kilos cosechados", outer, ok, ok_text="GUARDAR")
+    dlg["d"] = form_dialog("Kilos cosechados", outer, ok, ok_text="GUARDAR")
+
+
+def _cell(text, hint):
+    """Casilla chica de planilla para los kilos (acepta coma decimal)."""
+    from kivy.uix.textinput import TextInput
+    t = TextInput(text=text, hint_text=hint, multiline=False, write_tab=False, font_size=sp(14),
+                  halign="center", size_hint=(None, None), size=(dp(62), dp(38)), padding=(dp(4), dp(10)),
+                  background_normal="", background_active="", background_color=(1, 1, 1, 1),
+                  foreground_color=c(theme.INK), hint_text_color=c("#A7B0AA"), cursor_color=c(GREEN),
+                  input_filter=lambda ch, undo: ch if (ch.isdigit() or ch in ",.") else "")
+
+    def frame(*_):
+        t.canvas.after.clear()
+        with t.canvas.after:
+            Color(*c("#1F3B2D" if t.focus else "#CFD8D1"))
+            Line(rounded_rectangle=(t.x, t.y, t.width, t.height, dp(6)), width=dp(1.4) if t.focus else 1)
+    t.bind(pos=frame, size=frame, focus=frame)
+    return t
+
+
+def _sheet_lbl(text, w, bold=False, color=None, halign="left"):
+    lb = Label(text=text, markup=True, bold=bold, font_size=sp(12.5), color=c(color or theme.INK),
+               size_hint=(None, None), size=(w, dp(38)), halign=halign, valign="middle", shorten=True)
+    lb.text_size = lb.size
+    return lb
+
+
+def _trat_sheet(pl, vals, fields):
+    """Por tratamiento: una fila por tratamiento (color, nombre, kilos y plantas)."""
+    from kivy.core.window import Window
+    from kivy.uix.scrollview import ScrollView
+    rows = list(pl["trat"].items())
+    name_w = max(dp(120), min(dp(210), Window.width - dp(230)))
+    g = GridLayout(cols=3, size_hint=(None, None), spacing=(dp(6), dp(5)), padding=(0, dp(2)))
+    g.add_widget(_sheet_lbl("", name_w))
+    g.add_widget(_sheet_lbl("[b]kg[/b]", dp(62), color=theme.MUTED, halign="center"))
+    g.add_widget(_sheet_lbl("[b]plantas[/b]", dp(58), color=theme.MUTED, halign="center"))
+    for code, n in rows:
+        col = (pl.get("colors") or {}).get(code) or "#888888"
+        g.add_widget(_sheet_lbl(f"{ic('square-rounded', col, 14)} [b]{code}[/b]  {pl['names'].get(code, '')}", name_w))
+        v = vals.get(code)
+        f = _cell("" if v in (None, "") else T_fmt(v), "kg")
+        fields[code] = f
+        g.add_widget(f)
+        g.add_widget(_sheet_lbl(str(n), dp(58), color=theme.MUTED, halign="center"))
+    g.width = name_w + dp(62) + dp(58) + dp(12)
+    g.height = (len(rows) + 1) * dp(38) + len(rows) * dp(5) + dp(4)
+    sv = ScrollView(size_hint=(1, None), height=min(g.height, dp(340)), do_scroll_x=False)
+    sv.add_widget(g)
+    return sv
+
+
+def _parcel_sheet(pl, vals, fields):
+    """Por tratamiento y repetición: una planilla (tratamientos en filas, repeticiones o bloques en
+    columnas) con casillas chicas; bajo cada una, las plantas de esa parcela como guía."""
+    from kivy.uix.scrollview import ScrollView
+    trats = list(pl["trat"])
+    reps = sorted({int(k.split("|")[1]) for k in pl["parcela"]})
+    names = pl.get("reps") or []
+    short = lambda r: (names[r] if r < len(names) else f"Rep. {r + 1}").replace("Repetición ", "R").replace("Rep. ", "R").replace("Bloque ", "B")
+    first_w = dp(64)
+    g = GridLayout(cols=len(reps) + 1, size_hint=(None, None), spacing=(dp(5), dp(5)), padding=(0, dp(2)))
+    g.add_widget(_sheet_lbl("", first_w))
+    for r in reps:
+        g.add_widget(_sheet_lbl(f"[b]{short(r)}[/b]", dp(62), color=theme.MUTED, halign="center"))
+    for code in trats:
+        col = (pl.get("colors") or {}).get(code) or "#888888"
+        g.add_widget(_sheet_lbl(f"{ic('square-rounded', col, 13)} [b]{code}[/b]", first_w))
+        for r in reps:
+            key = f"{code}|{r}"
+            if key not in pl["parcela"]:
+                g.add_widget(_sheet_lbl("–", dp(62), color="#C9D0CB", halign="center"))
+                continue
+            v = vals.get(key)
+            f = _cell("" if v in (None, "") else T_fmt(v), f"{pl['parcela'][key]} pl")
+            fields[key] = f
+            g.add_widget(f)
+    g.width = first_w + len(reps) * (dp(62) + dp(5))
+    g.height = (len(trats) + 1) * (dp(38) + dp(5)) + dp(4)
+    box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(4))
+    sv = ScrollView(size_hint=(1, None), height=min(g.height, dp(330)), do_scroll_x=True, do_scroll_y=True,
+                    bar_width=dp(3))
+    sv.add_widget(g)
+    box.add_widget(sv)
+    box.add_widget(lbl("Kilos por parcela. En gris, las plantas de cada parcela; «–»: esa combinación no está "
+                       "en el diseño.", 11, False, theme.MUTED))
+    return box
 
 
 def T_fmt(v) -> str:
@@ -582,6 +681,10 @@ def pass_actions(s: dict, p: dict, done=None):
         app().toast(f"Pasada del {_long(d)} quitada")
         if done:
             done()
+    if s.get("no_kg"):                       # ensayo sin kilos: solo la fecha
+        confirm(f"{s['name']} · {_long(d)}", "¿Qué quiere hacer con esta pasada?",
+                [("Cambiar fecha", move), ("Quitar", quitar)])
+        return
     confirm(f"{s['name']} · {_long(d)}",
             ("Kilos: " + (f"{T_fmt(kg)} kg" if kg is not None else "sin pesar")) + "\n¿Qué quiere hacer con esta pasada?",
             [("Kilos", kilos), ("Cambiar fecha", move), ("Quitar", quitar)])
@@ -631,14 +734,17 @@ class HarvestSite(PlScreen):
             prev = d
             kg = K.pass_kg(x)
             kh = K.kg_ha(kg, K.pass_plants(x, pl), s["plants_ha"]) if kg is not None else None
-            sub = (f"[b]{T_fmt(kg)} kg[/b]" + (f" · {T_fmt(kh)} kg/ha" if kh is not None else "")
-                   + {"trat": " · por tratamiento", "parcela": " · por parcela"}.get(x.get("level"), "")
-                   if kg is not None else "sin pesar · toque para anotar los kilos") + gap
-            row = PlRow(title=_long(d).capitalize(), subtitle=sub, value="Kilos ›", swatch=swatch(s["color"]))
+            sub = (("pasó la máquina" if s.get("no_kg") else
+                    f"[b]{T_fmt(kg)} kg[/b]" + (f" · {T_fmt(kh)} kg/ha" if kh is not None else "")
+                    + {"trat": " · por tratamiento", "parcela": " · por parcela"}.get(x.get("level"), "")
+                    if kg is not None else "sin pesar · toque para anotar los kilos") + gap)
+            row = PlRow(title=_long(d).capitalize(), subtitle=sub, value="›" if s.get("no_kg") else "Kilos ›",
+                        swatch=swatch(s["color"]))
             row.bind(on_release=lambda *_, x=x: self.pass_menu(x))
             p.add_widget(row)
         body.add_widget(p)
-        body.add_widget(self.yield_card(s, des, pl))
+        if not s.get("no_kg"):
+            body.add_widget(self.yield_card(s, des, pl))
         body.add_widget(buttons([("Eliminar del calendario", self.delete, "g")], height=44))
 
     def pass_menu(self, x):
@@ -813,6 +919,9 @@ def edit_site(s: dict | None, done=None):
     two.add_widget(f_min)
     two.add_widget(f_max)
     box.add_widget(two)
+    from ui.varieties_ui import check_row
+    nk_row, nk_cb = check_row("No se registran kilos (solo las pasadas de la máquina)", bool(s.get("no_kg")))
+    box.add_widget(nk_row)
     box.add_widget(section("Para el rendimiento (kg/ha)"))
     two2 = MDBoxLayout(size_hint_y=None, height=dp(56), spacing=dp(8))
     two2.add_widget(f_pha)
@@ -878,7 +987,8 @@ def edit_site(s: dict | None, done=None):
         cur.update(name=name, rows=f_rows.text.strip(), place=f_place.text.strip(), sector=f_sector.text.strip(),
                    riego=f_riego.text.strip(), color=s["color"], design=s.get("design", ""),
                    every_min=_num(f_min.text, int) or K.EVERY_MIN, every_max=_num(f_max.text, int) or K.EVERY_MAX,
-                   plants_ha=_num(f_pha.text) or K.PLANTS_HA, plants=_num(f_pl.text, int) or 0)
+                   plants_ha=_num(f_pha.text) or K.PLANTS_HA, plants=_num(f_pl.text, int) or 0,
+                   no_kg=bool(nk_cb.active))
         ts, nr = K.parse_trats(f_trats.text), _num(f_nreps.text, int) or 0
         pp = dict(cur.get("pparc") or {})
         ppv = _num(f_pp.text, int)

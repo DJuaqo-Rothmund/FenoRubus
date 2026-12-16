@@ -45,6 +45,7 @@ export function normalize(s, i = 0) {
   s.every_min = Math.max(1, Math.min(lo, hi)); s.every_max = Math.max(1, lo, hi);
   s.plants_ha = +s.plants_ha || PLANTS_HA;
   s.plants = parseInt(s.plants) || 0;
+  s.no_kg = !!s.no_kg;                                     // no se pesa: solo importan las pasadas
   s.trats = (s.trats || []).map((t) => ({ code: String(t.code || "").trim(), name: String(t.name || "").trim() })).filter((t) => t.code);
   s.nreps = Math.max(0, parseInt(s.nreps) || 0);
   s.pparc = Object.fromEntries(Object.entries(s.pparc || {}).filter(([, v]) => /^\d+$/.test(String(v).trim())).map(([k, v]) => [String(k), parseInt(v)]));
@@ -454,10 +455,11 @@ function detail(e) {
       <span><button class="ghost cokgbtn">Kilos</button> <label class="codate" title="Cambiar la fecha de esta pasada">Fecha <input type="date" class="comove"></label> <button class="ghost codel">Quitar</button></span>`;
     r.querySelector("b").textContent = long(p.date);
     r.querySelector("small").textContent = prev ? `· ${diff(p.date, prev)} día${diff(p.date, prev) === 1 ? "" : "s"} después` : "";
-    r.querySelector(".cokg").textContent = k !== null && k !== undefined
+    if (s.no_kg) r.querySelector(".cokgbtn").remove();
+    r.querySelector(".cokg").textContent = s.no_kg ? "pasó la máquina" : k !== null && k !== undefined
       ? `${fkg(k)} kg${kh !== null ? ` · ${fkg(kh)} kg/ha` : ""}${{ trat: " · por tratamiento", parcela: " · por parcela" }[p.level] || ""}` : "sin pesar";
     prev = p.date;
-    r.querySelector(".cokgbtn").onclick = () => weightDialog(e, p.uid);
+    if (!s.no_kg) r.querySelector(".cokgbtn").onclick = () => weightDialog(e, p.uid);
     const mv = r.querySelector(".comove");
     mv.value = p.date; mv.max = todayIso();
     mv.onchange = async () => {
@@ -471,7 +473,7 @@ function detail(e) {
     };
     d.appendChild(r);
   }
-  d.appendChild(yieldBlock(s, des, pl));
+  if (!s.no_kg) d.appendChild(yieldBlock(s, des, pl));
   const bar = document.createElement("div");
   bar.className = "dsadd";
   bar.innerHTML = `<button class="ghost">Editar ensayo</button><button class="ghost danger">Eliminar</button>`;
@@ -526,7 +528,7 @@ async function mark(e, date) {
   render();
   await save(e);
   render();
-  weightDialog(e, p.uid);
+  if (!e.s.no_kg) weightDialog(e, p.uid);       // ensayo sin kilos: solo la pasada
 }
 
 // Kilos de una pasada: de todo el ensayo, por tratamiento o por parcela.
@@ -557,7 +559,9 @@ function weightDialog(e, puid) {
   const dlg = $("coweight");
   const keep = () => dlg.querySelectorAll("input[data-k]").forEach((i) => { vals[i.dataset.k] = i.value; });
   const paint = () => {
-    const levels = [["total", "Todo el ensayo"], ...(Object.keys(pl.trat).length ? [["trat", "Por tratamiento"], ["parcela", "Por parcela"]] : [])];
+    const isVar = (des && des.term === "var"), blk = (pl.reps || []).some((r) => /bloque/i.test(r || ""));
+    const levels = [["total", "Todo el ensayo"], ...(Object.keys(pl.trat).length ? [["trat", isVar ? "Por variedad" : "Por tratamiento"],
+      ["parcela", `${isVar ? "Variedad" : "Tratamiento"} × ${blk ? "bloque" : "repetición"}`]] : [])];
     let keys;
     if (level === "total") keys = [["total", `Todo el ensayo (${pl.total} plantas)`]];
     else if (level === "trat") keys = Object.entries(pl.trat).map(([c, n]) => [c, `${c} ${pl.names[c] || ""} (${n} plantas)`]);
@@ -586,6 +590,12 @@ function weightDialog(e, puid) {
     render();
   };
   $("coweightskip").onclick = () => dlg.close();
+  $("coweightnokg").onclick = async () => {        // no se pesa: solo importan las pasadas
+    s.no_kg = true; s.updated = now();
+    dlg.close();
+    $("comsg").textContent = `${s.name}: sin kilos, solo las pasadas (se cambia al editar el ensayo)`;
+    render(); await save(e); render();
+  };
   dlg.showModal();
 }
 
@@ -754,7 +764,8 @@ function passMenu(e, p, host) {
   m.innerHTML = `<button class="ghost" data-a="kg">Kilos</button>
     <label class="codate">Cambiar fecha <input type="date" value="${p.date}" max="${todayIso()}"></label>
     <button class="ghost danger" data-a="rm">Quitar pasada</button>`;
-  m.querySelector('[data-a="kg"]').onclick = () => { $("coday").close(); weightDialog(e, p.uid); };
+  if (e.s.no_kg) m.querySelector('[data-a="kg"]').remove();
+  else m.querySelector('[data-a="kg"]').onclick = () => { $("coday").close(); weightDialog(e, p.uid); };
   m.querySelector('[data-a="rm"]').onclick = async () => {
     $("coday").close(); removePass(e.s, p.uid); render(); await save(e); render();
   };
@@ -790,6 +801,7 @@ function editSite(e) {
   $("co_design").innerHTML = `<option value="">${auto ? `Automático: «${esc(auto.name)}» (mismo nombre)` : "Sin diseño"}</option>`
     + ds.map((d) => `<option value="${esc(d.uid)}"${d.uid === s.design ? " selected" : ""}>${esc(d.name)}</option>`).join("");
   $("co_trats").value = tratsText(s.trats);
+  $("co_no_kg").checked = !!s.no_kg;
   $("co_nreps").value = s.nreps || "";
   $("co_pp").value = "";
   let pp = { ...(s.pparc || {}) };
@@ -838,7 +850,7 @@ function editSite(e) {
     const v = (k) => $(`co_${k}`).value.trim();
     Object.assign(s, { name, rows: v("rows"), place: v("place"), sector: v("sector"), riego: v("riego"),
       every_min: parseInt(v("every_min")) || 2, every_max: parseInt(v("every_max")) || 3, color, updated: now(),
-      plants_ha: parseFloat(v("plants_ha").replace(",", ".")) || PLANTS_HA, plants: parseInt(v("plants")) || 0 });
+      plants_ha: parseFloat(v("plants_ha").replace(",", ".")) || PLANTS_HA, plants: parseInt(v("plants")) || 0, no_kg: $("co_no_kg").checked });
     grid();
     const ts = parseTrats($("co_trats").value), nr = parseInt(v("nreps")) || 0;
     const keep = new Set(ts.flatMap((t) => Array.from({ length: nr }, (_, r) => `${t.code}|${r}`)));

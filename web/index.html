@@ -67,7 +67,8 @@
       <div id="codaybody" class="cochips"></div><div class="dsadd"><button id="codayclose" class="ghost">Cerrar</button></div></dialog>
     <dialog id="coweight"><form id="coweightform" class="coform">
       <h3>Kilos cosechados</h3><div id="coweightbody"></div>
-      <div class="dsadd"><button type="button" id="coweightskip" class="ghost">Después</button><button class="primary">Guardar</button></div>
+      <div class="dsadd"><button type="button" id="coweightnokg" class="ghost small conokg" title="Ensayo que no cosecha usted con la máquina: solo se anotan las pasadas">No se registran kilos en este ensayo</button>
+        <span class="spacer"></span><button type="button" id="coweightskip" class="ghost">Después</button><button class="primary">Guardar</button></div>
     </form></dialog>
     <dialog id="coedit"><form id="coform" class="coform">
       <h3 id="coedittitle">Ensayo</h3>
@@ -78,6 +79,7 @@
         <label>Equipo de riego <input id="co_riego" class="short"></label></div>
       <div class="dsline"><label>Vuelve cada <input id="co_every_min" type="number" min="1" class="short"></label>
         <label>a <input id="co_every_max" type="number" min="1" class="short"> días</label></div>
+      <label class="cocheck"><input type="checkbox" id="co_no_kg"> No se registran kilos (solo las pasadas de la máquina)</label>
       <div class="dsline"><label>Plantas por hectárea <input id="co_plants_ha" class="short" value="4666"></label>
         <label>Plantas del ensayo (sin diseño) <input id="co_plants" type="number" min="0" class="short"></label></div>
       <label>Diseño del ensayo <select id="co_design"></select></label>
