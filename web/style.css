@@ -921,3 +921,48 @@ main#rowfix { max-width: none; padding: 8px 12px; display: flex; flex-direction:
 .sepctl button { padding: 4px 10px; }
 /* IA+: se entra desde el menú principal; el botón flotante ya no aparece en cada pantalla */
 #aifabs { display: none !important; }
+
+/* ------------------------------------------------------------------ línea de tiempo (timeline.js) */
+.tl { display: grid; gap: 14px; }
+.tlbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tlsel { display: inline-flex; align-items: center; gap: 6px; background: var(--card, #fff); border: 1px solid #dfe6e0; border-radius: 99px; padding: 2px 4px 2px 12px; }
+.tlsel i { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.tlsel select, .tlseason { border: 0; background: transparent; font: inherit; font-weight: 600; padding: 8px 6px; max-width: 46vw; }
+.tlchart { background: #fff; border-radius: 16px; padding: 6px; }
+.tlchart svg { width: 100%; height: 190px; display: block; }
+.tlchart text { font-size: 11px; fill: #6e7e75; }
+.tlchart .grid { stroke: #eef2ef; }
+.tlchart .now { stroke: #1f3b2d; stroke-dasharray: 4 4; }
+.tlchart circle, .tlchart rect { cursor: pointer; }
+.tlstrip { display: grid; gap: 4px; }
+.tlstrip > b { font-size: 13px; }
+.tlthumbs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scroll-snap-type: x proximity; }
+.tlthumb { all: unset; cursor: pointer; position: relative; flex: none; width: 74px; height: 74px; border-radius: 12px; overflow: hidden; scroll-snap-align: center; outline: 3px solid transparent; outline-offset: -3px; background: #e8ece9; }
+.tlthumb.on { outline-color: var(--c); }
+.tlthumb:focus-visible { outline-color: #e8a33d; }
+.tlthumb .ph { position: absolute; inset: 0; background: center / cover no-repeat; }
+.tlthumb em { position: absolute; left: 4px; bottom: 4px; font: 700 12px/1 system-ui, sans-serif; font-style: normal; color: #fff; background: rgba(20, 30, 25, .72); border-radius: 7px; padding: 3px 6px; }
+.nophoto { background: repeating-linear-gradient(135deg, #eef1ee 0 8px, #e3e8e4 8px 16px) !important; }
+.tlbig { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); position: relative; }
+.tlbig.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.tlwhen { grid-column: 1 / -1; font-weight: 700; color: #1f3b2d; }
+.tlphoto { position: relative; border-radius: 16px; overflow: hidden; aspect-ratio: 4 / 3; background: #111; }
+.tlphoto .ph { position: absolute; inset: 0; background: center / cover no-repeat; }
+.tlphoto .bb, .tlstage .bb { position: absolute; left: 12px; bottom: 12px; font: 800 30px/1 system-ui, sans-serif; color: #fff; background: var(--c, #a8184a); border-radius: 14px; padding: 8px 14px; }
+.tlphoto .nm { position: absolute; left: 12px; top: 12px; color: #fff; font-weight: 700; font-size: 14px; text-shadow: 0 1px 6px rgba(0, 0, 0, .6); }
+.tlstage { position: relative; height: min(72vh, 760px); touch-action: pan-y; outline: none; margin-bottom: 6px; }
+.tlstage { display: flex; align-items: center; justify-content: center; }
+.tlpic { position: relative; max-width: 100%; max-height: 100%; line-height: 0; }
+.tlpic img { display: block; max-width: 100%; max-height: min(72vh, 760px); border-radius: 14px; user-select: none; -webkit-user-drag: none; }
+.tlstage .bb { --c: #a8184a; font-size: 40px; left: 14px; bottom: 14px; line-height: 1; }
+.tlstage .when { position: absolute; right: 14px; bottom: 14px; line-height: 1.2; color: #1f3b2d; font-size: 13px; font-weight: 600; background: rgba(255, 255, 255, .85); border-radius: 99px; padding: 5px 12px; }
+.tlstage .nav { all: unset; cursor: pointer; position: absolute; top: 50%; transform: translateY(-50%); width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font-size: 30px; color: #fff; background: rgba(20, 30, 25, .45); }
+.tlstage .nav:hover, .tlpic .play:hover { background: rgba(20, 30, 25, .7); }
+.tlstage .prev { left: 12px; } .tlstage .next { right: 12px; }
+.tlpic .play { all: unset; cursor: pointer; position: absolute; right: 14px; top: 14px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(20, 30, 25, .45); font-size: 16px; }
+.tlthumbs.film .tlthumb { width: 64px; height: 64px; }
+@media (max-width: 600px) { .tlbig.two { grid-template-columns: minmax(0, 1fr); } .tlstage { height: auto; } .tlpic img { max-height: 60vh; } }
+.tl .seg { display: inline-flex; background: #eef2ef; border-radius: 99px; padding: 3px; }
+.tl .seg button { border: 0; background: transparent; border-radius: 99px; padding: 9px 16px; font: inherit; font-weight: 600; color: #1f3b2d; cursor: pointer; }
+.tl .seg button.on { background: #1f3b2d; color: #fff; }
+.tl, .tl > *, #tlbody, .tlstrip { min-width: 0; max-width: 100%; }
