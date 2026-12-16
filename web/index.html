@@ -17,6 +17,7 @@
     <select id="ws" aria-label="Ensayo o predio" hidden></select>
     <div class="spacer"></div>
     <span id="status" class="status"></span>
+    <button id="dashbtn" class="ghost" hidden title="Ver solo la línea de tiempo, sin la marca de la app (para presentar)">Dashboard</button>
     <button id="sync" class="ghost" hidden title="Sincronizar con Drive">⟳<span class="txt"> Sincronizar</span></button>
     <button id="relogin" class="ghost" hidden title="La sesión de Google venció">Reconectar</button>
     <button id="logout" class="ghost" hidden>Salir</button>
@@ -230,6 +231,12 @@
     <nav id="ssections" class="scoutsec"></nav>
     <div id="smsg" class="muted small"></div>
     <section id="sspecies" class="rows"></section>
+  </main>
+
+  <main id="dash" hidden>
+    <div class="dashhead"><h1 id="dashtitle"></h1><select id="dashws" aria-label="Ensayo"></select>
+      <button id="dashexit" class="ghost" title="Volver a la app">Salir</button></div>
+    <div id="dashbody"></div>
   </main>
 
   <main id="app" hidden>

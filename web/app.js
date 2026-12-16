@@ -734,8 +734,51 @@ function renderWeek() {
   $("wrange").textContent = C.weekRange(S.week);
 }
 
+// Dashboard: solo el ensayo y su línea de tiempo, sin la barra ni la marca de la app (para
+// presentar). Se entra con el botón «Dashboard» o abriendo la web con «#dashboard».
+let appIcon = null;
+function enterDash() {
+  if (!S.ws) return;
+  S.dash = true;
+  document.body.classList.add("dash");
+  $("tab-timeline").innerHTML = "";                   // un solo juego de controles en la página
+  $("app").hidden = true;
+  $("dash").hidden = false;
+  if (location.hash !== "#dashboard") history.replaceState(null, "", "#dashboard");
+  const ic = document.querySelector('link[rel="icon"]');
+  if (ic) { appIcon ??= ic.getAttribute("href"); ic.setAttribute("href", "data:,"); }
+  render();
+}
+function exitDash() {
+  S.dash = false;
+  document.body.classList.remove("dash");
+  $("dash").hidden = true;
+  $("dashbody").innerHTML = "";
+  $("app").hidden = false;
+  document.title = "AeonCrop Web";
+  const ic = document.querySelector('link[rel="icon"]');
+  if (ic && appIcon) ic.setAttribute("href", appIcon);
+  history.replaceState(null, "", location.pathname + location.search);
+  render();
+}
+function renderDash() {
+  const name = S.ws?.name || S.ws?.code || "";
+  $("dashtitle").textContent = name;
+  document.title = name || "Dashboard";
+  const sel = $("dashws");
+  sel.replaceChildren(...S.workspaces.filter((w) => profileOf(w) === profileOf(S.ws)).map((w) => {
+    const o = document.createElement("option");
+    o.value = w.code; o.textContent = w.name || w.code; o.selected = w.code === S.ws?.code;
+    return o;
+  }));
+  sel.hidden = sel.options.length < 2;
+  TL.render($("dashbody"));
+}
+
 function render() {
   C.setExtras(S.state);                   // muestreos extra («Semana 42.5»)
+  if (S.dash) { renderDash(); return; }
+  if (location.hash === "#dashboard" && S.ws && !$("app").hidden) { enterDash(); return; }
   if (S.tab === "matrix") renderMatrix();
   if (S.tab === "reports") renderReports();
   if (S.tab === "settings") renderSettings();
@@ -3020,7 +3063,7 @@ function showCrops() {
   $("app").hidden = true;
   $("scout").hidden = true;
   $("crops").hidden = false;
-  ["sync", "ws", "profiles", "cropbtn"].forEach((id) => ($(id).hidden = true));
+  ["sync", "ws", "profiles", "cropbtn", "dashbtn"].forEach((id) => ($(id).hidden = true));
   const box = $("cropgrid");
   box.innerHTML = "";
   for (const c of CROPS) {
@@ -3063,7 +3106,7 @@ function showCrops() {
 
 // Ajuste de hileras (solo web): corrige la numeración oficial; se guarda como corrección de Plantas.
 async function openRowFix() {
-  ["sync", "ws", "profiles"].forEach((id) => ($(id).hidden = true));
+  ["sync", "ws", "profiles", "dashbtn"].forEach((id) => ($(id).hidden = true));
   $("cropbtn").textContent = "Ajuste de hileras ▾";
   $("cropbtn").hidden = false;
   await RF.open({ predios: predioMaps, plantas: plantasState, status, nowTs: C.nowTs, back: showCrops,
@@ -3080,7 +3123,7 @@ async function openRowFix() {
 }
 
 async function openCosecha() {
-  ["sync", "ws", "profiles"].forEach((id) => ($(id).hidden = true));
+  ["sync", "ws", "profiles", "dashbtn"].forEach((id) => ($(id).hidden = true));
   $("cropbtn").textContent = "Calendario de cosecha ▾";
   $("cropbtn").hidden = false;
   DS.all(dsCtx()).then(() => HV.refresh()).catch(() => []);   // las plantas de cada diseño (para el kg/ha)
@@ -3089,7 +3132,7 @@ async function openCosecha() {
 }
 
 async function openDesign(uid) {
-  ["sync", "ws", "profiles"].forEach((id) => ($(id).hidden = true));
+  ["sync", "ws", "profiles", "dashbtn"].forEach((id) => ($(id).hidden = true));
   $("cropbtn").textContent = "Diseño de ensayos ▾";
   $("cropbtn").hidden = false;
   await DS.openUid(dsCtx(), uid);
@@ -3098,7 +3141,7 @@ async function openDesign(uid) {
 const dsCtx = () => ({ api, list, folder, download, upload, updateFile, status, openMap: openTrialMap });
 
 async function openDesigns() {
-  ["sync", "ws", "profiles"].forEach((id) => ($(id).hidden = true));
+  ["sync", "ws", "profiles", "dashbtn"].forEach((id) => ($(id).hidden = true));
   $("cropbtn").textContent = "Diseño de ensayos ▾";
   $("cropbtn").hidden = false;
   await DS.open(dsCtx());
@@ -3208,7 +3251,7 @@ async function openCrop(mod) {
   $("designs").hidden = true;
   $("app").hidden = false;
   $("app").classList.remove("empty");
-  ["sync", "ws"].forEach((id) => ($(id).hidden = false));
+  ["sync", "ws", "dashbtn"].forEach((id) => ($(id).hidden = false));
   let cached = null;
   try { cached = JSON.parse(store.get(K("ac_wslist")) || "null"); } catch { /* sin caché */ }
   if (cached?.length) {                    // se muestra al instante lo guardado; Drive, en segundo plano
@@ -3255,7 +3298,7 @@ async function openScout() {
   $("crops").hidden = true;
   $("app").hidden = true;
   $("scout").hidden = false;
-  ["sync", "ws", "profiles"].forEach((id) => ($(id).hidden = true));
+  ["sync", "ws", "profiles", "dashbtn"].forEach((id) => ($(id).hidden = true));
   $("cropbtn").textContent = "AeonScout ▾";
   $("cropbtn").hidden = false;
   await SC.open({ api, list, folder, download, upload, updateFile, root: () => folder(TOP, null, false), cacheGet, cachePut, status });
@@ -3321,6 +3364,9 @@ async function boot() {
     idb.then((db) => { db?.close(); indexedDB.deleteDatabase("aeoncrop"); }).finally(() => location.reload());   // en un PC compartido no quedan datos
   };
   $("sync").onclick = () => pull().then(render).catch((e) => status(e.message));
+  $("dashbtn").onclick = enterDash;
+  $("dashexit").onclick = exitDash;
+  $("dashws").onchange = (e) => { $("ws").value = e.target.value; openWs(e.target.value); };
   $("cropbtn").onclick = showCrops;
   DS.init();
   HV.init();
@@ -3444,7 +3490,7 @@ async function boot() {
     S.token = saved;
     try { await start(); } catch (e) {
       $("login-msg").textContent = e.message; $("login").hidden = false; $("app").hidden = true;
-      ["sync", "logout", "ws", "cropbtn"].forEach((id) => ($(id).hidden = true));
+      ["sync", "logout", "ws", "cropbtn", "dashbtn"].forEach((id) => ($(id).hidden = true));
     }
   }
 }

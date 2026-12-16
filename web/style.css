@@ -966,3 +966,12 @@ main#rowfix { max-width: none; padding: 8px 12px; display: flex; flex-direction:
 .tl .seg button { border: 0; background: transparent; border-radius: 99px; padding: 9px 16px; font: inherit; font-weight: 600; color: #1f3b2d; cursor: pointer; }
 .tl .seg button.on { background: #1f3b2d; color: #fff; }
 .tl, .tl > *, #tlbody, .tlstrip { min-width: 0; max-width: 100%; }
+
+/* ------------------------------------------------------------------ Dashboard (para presentar) */
+body.dash header.bar { display: none; }
+#dash { padding: 22px max(4vw, 16px) 32px; max-width: 1400px; margin: 0 auto; }
+.dashhead { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+.dashhead h1 { font-size: clamp(24px, 3.4vw, 38px); line-height: 1.1; margin: 0; color: #1f3b2d; flex: 1 1 auto; }
+.dashhead select { font: inherit; font-weight: 600; padding: 9px 12px; border-radius: 99px; border: 1px solid #dfe6e0; background: #fff; }
+.dashhead #dashexit { opacity: .55; }
+.dashhead #dashexit:hover { opacity: 1; }
