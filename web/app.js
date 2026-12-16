@@ -18,6 +18,7 @@ import * as TM from "./trialmap.js";
 import * as YD from "./yield.js";
 import * as SH from "./sheet.js";
 import * as VO from "./voice.js";
+import * as TL from "./timeline.js";
 
 const SCOPE = "https://www.googleapis.com/auth/drive.file";
 const API = "https://www.googleapis.com/drive/v3/files";
@@ -739,6 +740,7 @@ function render() {
   if (S.tab === "reports") renderReports();
   if (S.tab === "settings") renderSettings();
   if (S.tab === "notebook") NB.renderNotebook();
+  if (S.tab === "timeline") TL.render($("tab-timeline"));
 
   renderSampling();
 }
@@ -3326,7 +3328,7 @@ async function boot() {
   document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => {
     S.tab = b.dataset.tab;
     document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b));
-    for (const t of ["sampling", "matrix", "notebook", "yield", "reports", "settings"]) $(`tab-${t}`).hidden = t !== S.tab;
+    for (const t of ["sampling", "matrix", "timeline", "notebook", "yield", "reports", "settings"]) $(`tab-${t}`).hidden = t !== S.tab;
     if (S.tab === "reports") warmPdf().catch(() => {});     // el generador de PDF se precarga
     render();
     if (S.tab === "reports") renderWeather();
@@ -3377,6 +3379,7 @@ async function boot() {
   $("extrapick").onchange = extraPicked;
   $("today").onclick = () => { S.week = C.iso(C.mondayOf(C.todayUTC())); render(); };
   NB.init({ S, send, photoUrl, resize, uploadPhoto: uploadNotePhoto });
+  TL.init({ S, C, photoUrl });
   YD.init({ list, folder, moduleRoot, upload, download, cacheGet, cachePut, pool, photoUrl, mapFor, sectorMap,
     crop: () => CROP, classes: () => TR.cropClasses(CROP), device: () => S.device });
   $("aifabs").hidden = !TR.enabled();
