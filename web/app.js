@@ -892,6 +892,8 @@ function fillBbch(sel, code, min = null) {
 function dropZone(el, input, onFiles, { click = true, msg = "dmsg" } = {}) {
   const take = (list) => {
     const files = [...list].filter((f) => f.type.startsWith("image/") || /\.(jpe?g|png|heic|webp)$/i.test(f.name));
+    // En el orden del nombre original (IMG_2 antes que IMG_10), antes de renombrarlas.
+    files.sort((a, b) => a.name.localeCompare(b.name, "es", { numeric: true, sensitivity: "base" }));
     if (files.length) onFiles(files);
     else if (list.length) $(msg).textContent = "Solo se pueden subir imágenes.";
   };
