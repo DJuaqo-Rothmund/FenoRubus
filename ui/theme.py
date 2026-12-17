@@ -138,7 +138,8 @@ SPLASH_BG = "#F2F4EE"
 
 
 def nav_icon(name: str, active: bool) -> str:
-    return resource_path("assets", "ui", f"nav_{name}_{'active' if active else 'idle'}.png")
+    own = avatar_file(AVATAR_NAV.get(name, ""))
+    return own or resource_path("assets", "ui", f"nav_{name}_{'active' if active else 'idle'}.png")
 
 
 _HEX: dict = {}
@@ -367,6 +368,62 @@ MONO_STYLES = ("contraste",)          # todo en blanco y negro (la app pasa la i
 FRUIT_SOFT_DARK = {"noche": {"frambuesa": "#42223A", "arandano": "#252F58", "cranberry": "#45202C"},
                    "aurora": {"frambuesa": "#3A1830", "arandano": "#1B2750", "cranberry": "#3D1722"}}
 
+# Avatares (Ajustes › Estilo › Avatar): un personaje que aparece en los íconos y da sus
+# colores a la app. Cada uno tiene su carpeta assets/avatars/<id>/ con los íconos por número
+# (tools/make_avatar_icons.py); el que falte sigue mostrando el de siempre.
+AVATARS = {
+    "ninguno": ("Clásico", "Los íconos de siempre"),
+    "frambuesa": ("Frambuesa", "La frambuesita en todos los íconos"),
+    "aeon": ("Aeon", "El guardián del tiempo de AeonCrop, dibujado en líneas"),
+    "arandano": ("Arándano", "El arándano de la familia"),
+    "cranberry": ("Cranberry", "El cranberry de la familia"),
+    "correhuela": ("Correhuela", "La correhuela de la familia"),
+}
+AVATAR_COLORS = {
+    "frambuesa": dict(FRUIT["frambuesa"], LEAF="#2E7D5B", LEAF_DARK="#1F3B2D"),
+    "aeon": {"BERRY": "#C02058", "BERRY_DARK": "#8E1642", "BERRY_LIGHT": "#E06A92",
+             "BERRY_SOFT": "#F8DCE6", "LEAF_DARK": "#1F3B2D", "LEAF": "#1E8A48",
+             "LEAF_LIGHT": "#20A050", "LEAF_SOFT": "#E4F3EA"},
+    "arandano": dict(FRUIT["arandano"]),
+    "cranberry": dict(FRUIT["cranberry"]),
+    "correhuela": {"BERRY": "#C2557F", "BERRY_DARK": "#8F3A5C", "BERRY_LIGHT": "#E59BB8",
+                   "BERRY_SOFT": "#FBEFF4"},
+}
+# Número del ícono (página de prompts y tools/make_avatar_icons.py) → imágenes que reemplaza.
+AVATAR_ICONS = {
+    "01": ("START_ID",), "02": ("START_NOTEBOOK", "START_NOTEBOOK_LIGHT"), "03": ("START_YIELD",),
+    "04": ("START_PLANTAS",), "05": ("START_COSECHA",), "06": ("START_QUICK",),
+    "07": ("SCOUT_ICON",), "08": ("START_DISENO",), "09": ("START_PREDIO",),
+    "10": ("CYBER_BERRY",), "11": ("CYBER_GAMES",), "14": ("START_TIMELINE",),
+    "20": ("MEASURES_ICON",), "21": ("CAMERA_ART",), "22": ("ICO_SAVE",), "23": ("ICO_EXCEL",),
+    "24": ("DRIVE_UP",), "25": ("DRIVE_OK",), "26": ("DRIVE_OFF",),
+    "30": ("DV_CANE",), "31": ("DV_CLUSTER",), "32": ("DV_FLOWER",), "33": ("DV_CUT",),
+    "34": ("DV_BRANCH",),
+}
+AVATAR_NAV = {"sampling": "15", "data": "16", "preview": "17", "reports": "18", "varieties": "19"}
+AVATAR_SCOUT = {"aeonscout": "07", "plagas": "27", "enfermedades": "28", "malezas": "29"}
+_ICON_BASE = {n: globals()[n] for names in AVATAR_ICONS.values() for n in names}
+avatar = "ninguno"
+
+
+def avatar_file(num: str) -> str | None:
+    """Ícono del avatar elegido (o None: se usa el de siempre)."""
+    if avatar == "ninguno" or not num:
+        return None
+    path = resource_path("assets", "avatars", avatar, f"{num}.png")
+    return path if os.path.exists(path) else None
+
+
+def avatars() -> list:
+    """Avatares con al menos un ícono listo (más «Clásico»)."""
+    return [k for k in AVATARS if k == "ninguno"
+            or os.path.isdir(resource_path("assets", "avatars", k))]
+
+
+def avatar_image() -> str | None:
+    return avatar_file("avatar")
+
+
 crop_id = "frambuesa"
 style = DEFAULT_STYLE
 FRUIT_SIMPLE = resource_path("assets", "crops", "frambuesa", "fruit_simple.png")
@@ -395,16 +452,21 @@ def is_dark() -> bool:
     return style in DARK_STYLES
 
 
-def configure(crop: str | None = None, style_name: str | None = None, layout_name: str | None = None) -> None:
+def configure(crop: str | None = None, style_name: str | None = None, layout_name: str | None = None,
+              avatar_name: str | None = None) -> None:
     """Colores e imágenes del cultivo y del estilo (antes de construir las pantallas).
-    style_name: los colores; layout_name: el diseño (cómo se ve el inicio)."""
-    global crop_id, style, layout, BACKGROUND, START_BG, BLOB_ID, LOGO, WORDMARK, FRUIT_SIMPLE
+    style_name: los colores; layout_name: el diseño (cómo se ve el inicio);
+    avatar_name: el personaje de los íconos (y sus colores)."""
+    global crop_id, style, layout, avatar, BACKGROUND, START_BG, BLOB_ID, LOGO, WORDMARK, FRUIT_SIMPLE
     crop_id = crop or crop_id
     style = style_name if style_name in STYLES else (style if style_name is None else DEFAULT_STYLE)
     if layout_name in LAYOUTS:
         layout = layout_name
+    if avatar_name is not None:
+        avatar = avatar_name if avatar_name in AVATARS else "ninguno"
     g = globals()
     g.update(_BASE)
+    g.update(_ICON_BASE)
     g.update(FRUIT.get(crop_id, FRUIT["frambuesa"]))
     g.update(STYLE_COLORS[style])
     if style in DARK_STYLES:
@@ -431,6 +493,14 @@ def configure(crop: str | None = None, style_name: str | None = None, layout_nam
     suffix = "_dark" if style in DARK_STYLES else ""
     for name in ("UP", "OK", "OFF"):
         g["DRIVE_" + name] = resource_path("assets", "ui", f"drive_{name.lower()}{suffix}.png")
+    # Avatar: sus íconos (los que tenga) y sus colores (en los estilos claros y con color).
+    for num, names in AVATAR_ICONS.items():
+        own = avatar_file(num)
+        if own:
+            for n in names:
+                g[n] = own
+    if avatar != "ninguno" and style not in DARK_STYLES and style not in MONO_STYLES:
+        g.update(AVATAR_COLORS.get(avatar, {}))
     install_palette()
 
 

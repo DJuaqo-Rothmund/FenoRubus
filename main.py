@@ -127,8 +127,9 @@ class FenoRubusApp(MDApp):
         from platform_utils import global_get
         crops.activate(global_get("crop", crops.DEFAULT))
         style = global_get("style", theme.DEFAULT_STYLE)
-        theme.configure(crops.current().id, style, global_get("layout", None) or theme.default_layout(style))
-        self._loaded = (crops.current().id, theme.style)
+        theme.configure(crops.current().id, style, global_get("layout", None) or theme.default_layout(style),
+                        global_get("avatar", "ninguno"))
+        self._loaded = (crops.current().id, theme.style, theme.avatar)
         theme.apply(self.theme_cls)
         theme.speed_up_theme_bindings()   # crear pantallas no se vuelve más lento con el uso
         Clock.schedule_interval(lambda *_: theme.purge_theme_observers(self.theme_cls), 20)
@@ -228,7 +229,7 @@ class FenoRubusApp(MDApp):
         self.reminders = ReminderManager(self.db)
         self.week = self.db.current_week()
         self.season = self.week["season"]
-        self._loaded = (crop_id, theme.style)
+        self._loaded = (crop_id, theme.style, theme.avatar)
         self._preloaded = False
         self._preload = self._preload_steps()
 
@@ -245,7 +246,7 @@ class FenoRubusApp(MDApp):
         import crops
         from platform_utils import global_set
         global_set("crop", crop_id)
-        if self._loaded != (crop_id, theme.style):
+        if self._loaded != (crop_id, theme.style, theme.avatar):
             self._load_module(crop_id)
         if self.sm.has_screen("splash"):
             self.sm.remove_widget(self.sm.get_screen("splash"))
@@ -303,6 +304,25 @@ class FenoRubusApp(MDApp):
             opts.append((mark + name, desc, lambda key=key: self.set_layout(key)))
         pick_dialog("Diseño de la app", opts)
 
+    def pick_avatar(self):
+        """Ajustes › Avatar: el personaje de los íconos (y sus colores)."""
+        from ui.screens import pick_dialog
+        opts = []
+        for key in theme.avatars():
+            name, desc = theme.AVATARS[key]
+            mark = "✓ " if key == theme.avatar else ""
+            opts.append((mark + name, desc, lambda key=key: self.set_avatar(key)))
+        pick_dialog("Avatar de la app", opts)
+
+    def set_avatar(self, avatar: str) -> None:
+        from platform_utils import global_set
+        if avatar == theme.avatar:
+            return
+        global_set("avatar", avatar)
+        theme.configure(None, None, None, avatar)
+        self._redraw_style()
+        self.toast(f"Avatar: {theme.AVATARS[avatar][0]}")
+
     def set_layout(self, layout: str) -> None:
         from platform_utils import global_set
         if layout == theme.layout:
@@ -323,8 +343,12 @@ class FenoRubusApp(MDApp):
         if style == theme.style:
             return
         global_set("style", style)
-        inside = self.sm.current not in ("crops", "launch")
         theme.configure(None, style)
+        self._redraw_style()
+
+    def _redraw_style(self) -> None:
+        """Rehace las pantallas con los colores e íconos nuevos (estilo o avatar)."""
+        inside = self.sm.current not in ("crops", "launch")
         theme.apply(self.theme_cls)
         self._bg.source = theme.BACKGROUND
         self._apply_mono()
@@ -1226,7 +1250,7 @@ class FenoRubusApp(MDApp):
         aprende por separado). Al volver, se regresa a la pantalla principal."""
         def go_crop(crop_id):
             import crops
-            if self._loaded != (crop_id, theme.style):
+            if self._loaded != (crop_id, theme.style, theme.avatar):
                 self._load_module(crop_id)
             from platform_utils import global_set
             global_set("crop", crop_id)

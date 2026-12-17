@@ -52,7 +52,8 @@ def app():
 
 
 def icon(key: str) -> str:
-    return resource_path("assets", "ui", f"scout_{key}.png")
+    own = theme.avatar_file(theme.AVATAR_SCOUT.get(key, ""))
+    return own or resource_path("assets", "ui", f"scout_{key}.png")
 
 
 def bubble(key: str) -> str:
