@@ -1823,7 +1823,9 @@ function renderMeasureBody() {
     box.classList.add("drop", "mdrop");
     dropZone(box, $("mfiles"), async (files) => {
       try {
-        const added = await addMeasureImages(files);
+        const vid = C.varieties(S.state).length ? await askUnit(files.length) : "";
+        if (vid === null) return;
+        const added = await addMeasureImages(files, vid);
         renderMeasureBody(); render();
         if (added.length && confirm(`¿Contar estructuras con IA en ${added.length === 1 ? "esta foto" : `estas ${added.length} fotos`}?\n\n`
           + "La IA cuenta botones, flores y frutos por estadio (desde el botón floral). Quedan «por confirmar»: revíselas con 🔢.")) {
@@ -1980,7 +1982,46 @@ async function countsToTable() {
   render();
 }
 
-async function addMeasureImages(files) {
+// Antes de subir un set de fotos: ¿de qué variedad / tratamiento son? (quedan marcadas).
+// Devuelve el uid elegido, "" (sin marcar) o null (cancelar).
+function askUnit(n) {
+  return new Promise((resolve) => {
+    const word = C.isTrial(S.state) ? "tratamiento" : "variedad";
+    const dlg = document.createElement("dialog");
+    dlg.className = "askunit";
+    dlg.innerHTML = `<h3>¿De qué ${word} ${n === 1 ? "es esta foto" : `son estas ${n} fotos`}?</h3>
+      <p class="muted small">Quedan marcadas con ${word === "tratamiento" ? "ese tratamiento" : "esa variedad"}; después se puede cambiar en cada foto.</p>
+      <input type="search" placeholder="Buscar…" class="askfind"><div class="askgrid"></div>
+      <div class="askfoot"><button type="button" class="ghost" data-k="none">Cargar sin seleccionar ${word}</button>
+      <button type="button" class="ghost" data-k="cancel">Cancelar</button></div>`;
+    const grid = dlg.querySelector(".askgrid");
+    let done = false;
+    const end = (v) => { if (done) return; done = true; dlg.close(); dlg.remove(); resolve(v); };
+    const units = C.varieties(S.state);
+    const draw = (q) => {
+      grid.innerHTML = "";
+      const k = (q || "").toLowerCase();
+      for (const v of units) {
+        const label = C.unitMain(v) + (C.unitPlace(v) ? ` · ${C.unitPlace(v)}` : "");
+        if (k && !label.toLowerCase().includes(k)) continue;
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "ghost"; b.textContent = label;
+        b.onclick = () => end(v.uid);
+        grid.appendChild(b);
+      }
+      if (!grid.children.length) grid.innerHTML = `<p class="muted small">Nada coincide.</p>`;
+    };
+    draw("");
+    dlg.querySelector(".askfind").oninput = (e) => draw(e.target.value);
+    dlg.querySelector('[data-k="none"]').onclick = () => end("");
+    dlg.querySelector('[data-k="cancel"]').onclick = () => end(null);
+    dlg.oncancel = (e) => { e.preventDefault(); end(null); };
+    document.body.appendChild(dlg);
+    dlg.showModal();
+  });
+}
+
+async function addMeasureImages(files, vid = "") {
   const M = S.meas;
   const season = C.seasonOf(C.parseDate(S.week));
   const stem = `${S.week.replaceAll("-", "")}-${S.ws.code ? S.ws.code + "-" : ""}${C.slugify(M.m.name).slice(0, 40) || "medicion"}`;
@@ -2000,9 +2041,9 @@ async function addMeasureImages(files) {
     S.photoIds.set(name, id);
     S.photoUrls.set(name, URL.createObjectURL(blob));
     added.push({ name, blob });
-    const ch = C.entryChange({ measure_id: M.m.uid, week_id: S.week, path: `photos/T${season}/mediciones/${name}`, data: {} });
+    const ch = C.entryChange({ measure_id: M.m.uid, week_id: S.week, variety_id: vid || null, path: `photos/T${season}/mediciones/${name}`, data: {} });
     changes.push(ch);
-    M.rows.push({ e: { uid: ch.uid, path: ch.data.path, created_at: ch.data.created_at, data: {} }, variety_id: "", data: {}, caption: "", gone: false });
+    M.rows.push({ e: { uid: ch.uid, path: ch.data.path, created_at: ch.data.created_at, variety_id: vid || null, data: {} }, variety_id: vid || "", data: {}, caption: "", gone: false });
   }
   await send(changes);
   $("mmsg").textContent = `${files.length} foto(s) subida(s). Agregue la descripción y pulse Guardar.`;
