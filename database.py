@@ -424,7 +424,9 @@ class Database:
         "sampling_weeks": [("skipped", "INTEGER NOT NULL DEFAULT 0")],   # semana no muestreada
         "variety_attachments": [("week_id", "INTEGER")],                # foto adjunta semanal
         "primo_obs": [("lengths", "TEXT DEFAULT ''")],
-        "measure_entries": [("taken_on", "TEXT")],                     # fecha exacta del dato                  # largos de primocañas (cm)
+        "measure_entries": [("taken_on", "TEXT")],
+        # Listas desplegables propias: {columna: [opciones]} y, en fotos, {"": [descripciones]}.
+        "measures": [("options", "TEXT NOT NULL DEFAULT '{}'")],                     # fecha exacta del dato                  # largos de primocañas (cm)
         "ai_references": [("workspace", "TEXT")],                       # ensayo de la foto
         "treatments": [("cultivar", "TEXT")],                           # variedad del tratamiento
         "notebook_entries": [("ink", "TEXT NOT NULL DEFAULT ''"),        # escritura a mano
@@ -1437,7 +1439,36 @@ class Database:
     def _measure(row: dict | None) -> dict | None:
         if row is not None:
             row["columns"] = json.loads(row.get("columns") or "[]")
+            try:
+                row["options"] = json.loads(row.get("options") or "{}") or {}
+            except (TypeError, ValueError):
+                row["options"] = {}
         return row
+
+    def set_measure_options(self, measure_id: int, key: str, values) -> list[str]:
+        """Lista desplegable de una columna (key = su nombre) o de la descripción de las fotos
+        (key = ""). values: lista o texto con una opción por línea o separadas por coma."""
+        if isinstance(values, str):
+            import re
+            values = re.split(r"[\n,;]+", values)
+        vals = list(dict.fromkeys(v.strip() for v in values or [] if v and v.strip()))
+        opts = dict(self.get_measure(measure_id).get("options") or {})
+        if vals:
+            opts[key] = vals
+        else:
+            opts.pop(key, None)
+        self.execute("UPDATE measures SET options=? WHERE id=?",
+                     (json.dumps(opts, ensure_ascii=False), measure_id))
+        return vals
+
+    def _move_options(self, measure_id: int, old: str, new: str | None) -> None:
+        opts = dict(self.get_measure(measure_id).get("options") or {})
+        if old in opts:
+            vals = opts.pop(old)
+            if new:
+                opts[new] = vals
+            self.execute("UPDATE measures SET options=? WHERE id=?",
+                         (json.dumps(opts, ensure_ascii=False), measure_id))
 
     def add_measure(self, name: str, kind: str, columns: list[str] | None = None) -> int:
         name = name.strip()
@@ -1498,6 +1529,7 @@ class Database:
         cols = [new if col == old else col for col in m["columns"]]
         with self._lock:
             self.update_measure(measure_id, columns=cols)
+            self._move_options(measure_id, old, new)
             for e in self.query("SELECT id, data FROM measure_entries WHERE measure_id=?", (measure_id,)):
                 data = json.loads(e["data"] or "{}")
                 if old in data:
@@ -1513,6 +1545,7 @@ class Database:
             raise ValueError("La planilla debe tener al menos una columna.")
         with self._lock:
             self.update_measure(measure_id, columns=cols)
+            self._move_options(measure_id, name, None)
             for e in self.query("SELECT id, data FROM measure_entries WHERE measure_id=?", (measure_id,)):
                 data = json.loads(e["data"] or "{}")
                 if name in data:

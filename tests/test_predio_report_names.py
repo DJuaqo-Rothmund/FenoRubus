@@ -59,6 +59,6 @@ def test_predio_pdf_has_variety_equipo_sector(tmp_path, monkeypatch):
                    json.dumps([["b1", bundle]]))
     for kind, arg in (("weekly", week["start_date"]), ("matrix", "")):
         raw = open(webreport.report("AM", kind, arg, 2026), "rb").read()
-        text = b"".join(zlib.decompress(m) for m in re.findall(rb"stream\r?\n(.*?)\r?\nendstream", raw, re.S)
+        text = b"".join(zlib.decompressobj().decompress(m) for m in re.findall(rb"stream\r?\n(.*?)\r?\nendstream", raw, re.S)
                         if m[:1] == b"x")
         assert b"Meeker 2019" in text and b"Equipo 1" in text and b"Sector 2" in text, kind

@@ -3711,7 +3711,7 @@ def test_report_without_generated_date(db, tmp_path):
     html = open(rep.weekly(week["id"]).path, encoding="utf-8").read()
     assert "Generado" not in html
     raw = open(rep.weekly(week["id"], "pdf").path, "rb").read()
-    text = b"".join(zlib.decompress(m) for m in re.findall(rb"stream\r?\n(.*?)\r?\nendstream", raw, re.S)
+    text = b"".join(zlib.decompressobj().decompress(m) for m in re.findall(rb"stream\r?\n(.*?)\r?\nendstream", raw, re.S)
                     if m[:1] == b"x")
     assert b"enerado" not in text and b"/CreationDate" not in raw
     rep.set_config(cfg)                                    # con fecha (lo de siempre)
@@ -4361,3 +4361,23 @@ def test_crashguard_background_kill_is_not_open_crash():
     assert cg._ended_ok(["abre", "inicio", cg.DONE, "sincroniza"])
     assert not cg._ended_ok(["abre", "inicio", "sincroniza"])
     assert not cg._ended_ok(["abre", "en segundo plano", "vuelve", "sincroniza"])
+
+
+def test_measure_options_follow_columns(tmp_path):
+    """Listas desplegables propias: por columna y para la descripción de las fotos;
+    siguen a la columna al renombrarla y se van al eliminarla."""
+    from database import Database
+    db = Database(str(tmp_path / "o.db"))
+    mid = db.add_measure("Laterales", "table", ["Ubicación", "Flores"])
+    assert db.set_measure_options(mid, "Ubicación", "Arriba 1, Arriba 2\nAbajo 1, Arriba 1") == \
+        ["Arriba 1", "Arriba 2", "Abajo 1"]
+    db.rename_measure_column(mid, "Ubicación", "Posición")
+    assert db.get_measure(mid)["options"] == {"Posición": ["Arriba 1", "Arriba 2", "Abajo 1"]}
+    db.add_measure_column(mid, "Otra")
+    db.delete_measure_column(mid, "Posición")
+    assert db.get_measure(mid)["options"] == {}
+    img = db.add_measure("Fotos laterales", "images")
+    db.set_measure_options(img, "", ["Arriba 1", "Abajo 1"])
+    assert db.get_measure(img)["options"][""] == ["Arriba 1", "Abajo 1"]
+    db.set_measure_options(img, "", "")
+    assert db.get_measure(img)["options"] == {}

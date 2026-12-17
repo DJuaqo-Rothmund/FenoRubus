@@ -404,6 +404,30 @@ def rename_all_photos(db) -> int:
     return n
 
 
+def options_dialog(measure: dict, key: str, title: str, done=None):
+    """Escribir la lista desplegable de una columna (key) o de la descripción de las fotos
+    (key = ""): una opción por línea o separadas por coma."""
+    from kivy.factory import Factory
+    a = app()
+    form = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(6),
+                       padding=(0, dp(18), 0, 0))
+    cur = (measure.get("options") or {}).get(key) or []
+    field = Factory.Field(hint_text="Opciones (una por línea o separadas por coma)",
+                          text="\n".join(cur), multiline=True)
+    form.add_widget(field)
+    form.add_widget(MDLabel(text="Al anotar se eligen de una lista. Déjela vacía para escribir libre.",
+                            font_style="Caption", theme_text_color="Custom", text_color=c(theme.MUTED),
+                            adaptive_height=True))
+
+    def ok(_f):
+        vals = a.db.set_measure_options(measure["id"], key, field.text)
+        a.toast(f"Lista: {len(vals)} opción(es)" if vals else "Sin lista: se escribe libre")
+        if done:
+            done()
+
+    form_dialog(title, form, ok)
+
+
 def _cell_button(text, width, bold=False, bg=None, fg=None, on_release=None, z: float = 1.0):
     """Celda-botón de la grilla (encabezados, n.º de fila, variedad). Un texto en dos
     líneas va más chico y sin cortar. z: zoom de la planilla (letra y alto)."""
@@ -1246,6 +1270,17 @@ class MeasureScreen(MDScreen):
             Clock.schedule_once(lambda *_: setattr(ti, "focus", False), 0)
             self._put_pick(ti)
             return
+        opts = (self.measure.get("options") or {}).get(ti.col) if focused else None
+        if opts:                                    # columna con lista: se elige, no se escribe
+            Clock.schedule_once(lambda *_: setattr(ti, "focus", False), 0)
+
+            def put(v):
+                ti.text = v
+                self._cell_focus(ti, False)
+
+            pick_dialog(ti.col, [(o, "", lambda o=o: put(o)) for o in opts]
+                        + [("— Vaciar", "Deja la celda vacía", lambda: put(""))])
+            return
         if focused:
             sv = getattr(self, "_sv", None)
             if sv is not None and ti.parent is not None:
@@ -1577,8 +1612,18 @@ class MeasureScreen(MDScreen):
                         "y sus datos en todas las semanas.", [("Eliminar", lambda: self._set_columns(
                             [x for x in self.measure["columns"] if x not in which]))])
 
+            def opts_all():
+                def done():
+                    vals = (a.db.get_measure(mid).get("options") or {}).get(col) or []
+                    for x in same:
+                        a.db.set_measure_options(mid, x, vals)
+                    self.measure = a.db.get_measure(mid)
+                    self.refresh()
+                options_dialog(self.measure, col, f"Lista de «{sub}»", done)
+
             pick_dialog(f"«{sub}» ({group})", [
                 ("Cambiar el nombre", f"En todas las {word}", rename_all),
+                ("Lista de opciones…", f"Se elige de un desplegable, en todas las {word}", opts_all),
                 (f"Eliminar «{sub}» en todas las {word}", f"{len(same)} columna(s) y sus datos",
                  lambda: drop(same)),
                 (f"Eliminar solo la de {group}", "Esta columna y sus datos", lambda: drop([col])),
@@ -1612,8 +1657,17 @@ class MeasureScreen(MDScreen):
             self.measure = a.db.get_measure(mid)
             self.refresh()
 
+        def opts():
+            def done():
+                self.measure = a.db.get_measure(mid)
+                self.refresh()
+            options_dialog(self.measure, col, f"Lista de «{col}»", done)
+
+        n_opts = len((self.measure.get("options") or {}).get(col) or [])
         pick_dialog(f"Columna «{col}»", [
             ("Cambiar el nombre", "También: toque el encabezado y escriba", rename),
+            ("Lista de opciones…", f"{n_opts} opción(es): se eligen de un desplegable" if n_opts
+             else "Para elegir de un desplegable en vez de escribir", opts),
             ("Mover a la izquierda", "Cambia el orden de las columnas", lambda: move(-1)),
             ("Mover a la derecha", "Cambia el orden de las columnas", lambda: move(1)),
             ("Eliminar columna", "Borra la columna y sus datos", remove),
@@ -1845,6 +1899,25 @@ class MeasureScreen(MDScreen):
             + _variety_choices(varieties, set_variety)))
         set_variety(state["variety_id"])
         form.add_widget(caption)
+        mid = self.measure["id"]
+        from kivy.uix.stacklayout import StackLayout
+        chips = StackLayout(size_hint_y=None, spacing=dp(6))
+        chips.bind(minimum_height=chips.setter("height"))
+
+        def fill_chips():
+            chips.clear_widgets()
+            for o in (a.db.get_measure(mid).get("options") or {}).get("") or []:
+                chips.add_widget(MDRectangleFlatButton(
+                    text=o, size_hint=(None, None), height=dp(34),
+                    on_release=lambda b, o=o: setattr(caption, "text", o)))
+            chips.add_widget(MDRectangleFlatButton(
+                text="Editar la lista…", size_hint=(None, None), height=dp(34),
+                theme_text_color="Custom", text_color=c(theme.MUTED), line_color=c(theme.LINE),
+                on_release=lambda *_: options_dialog(a.db.get_measure(mid), "",
+                                                     "Descripciones de las fotos", fill_chips)))
+
+        fill_chips()
+        form.add_widget(chips)
         form.add_widget(vbtn)
 
         def ok(_f):

@@ -690,7 +690,7 @@ export function slugify(text) {           // = platform_utils.slugify
 }
 const parseJson = (v, d) => { if (v && typeof v === "object") return v; try { return JSON.parse(v || ""); } catch { return d; } };
 export function measures(state) {
-  return rows(state, "measures").map((m) => ({ ...m, columns: parseJson(m.columns, []) }))
+  return rows(state, "measures").map((m) => ({ ...m, columns: parseJson(m.columns, []), options: parseJson(m.options, {}) || {} }))
     .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0) || (a.created_at || "").localeCompare(b.created_at || ""));
 }
 export function entriesFor(state, measureUid, weekStart = null) {
@@ -711,10 +711,12 @@ export function entryChange(e) {
 export function entryDelete(uid) { return { entity: "measure_entries", uid, ts: nowTs(), deleted: 1 }; }
 export function measureChange(m, fields) {
   const ts = nowTs();
-  const base = m ? { name: m.name, kind: m.kind, columns: m.columns, sort_order: m.sort_order || 0, created_at: m.created_at || ts }
+  const base = m ? { name: m.name, kind: m.kind, columns: m.columns, options: m.options || {}, sort_order: m.sort_order || 0, created_at: m.created_at || ts }
     : { name: "", kind: "table", columns: ["Columna 1", "Columna 2", "Columna 3"], sort_order: 0, created_at: ts };
   const data = { ...base, ...fields };
   data.columns = JSON.stringify(data.columns || []);
+  // Listas desplegables propias: {columna: [opciones]}; "" = descripciones de las fotos.
+  data.options = JSON.stringify(parseJson(data.options, {}) || {});
   return { entity: "measures", uid: (m && m.uid) || newUid(), ts, deleted: 0, data };
 }
 export function weekChange(state, weekStart) {   // la semana, si aún no existe en los paquetes

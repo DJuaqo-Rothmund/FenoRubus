@@ -1509,7 +1509,7 @@ function openMeasure(uid, reps = null) {
   const m = C.measures(S.state).find((x) => x.uid === uid);
   if (!m) return;
   const entries = C.entriesFor(S.state, m.uid, S.week);
-  S.meas = { m, cols: m.columns.map((c) => ({ orig: c, name: c })),
+  S.meas = { m, cols: m.columns.map((c) => ({ orig: c, name: c })), opts: JSON.parse(JSON.stringify(m.options || {})),
     rows: entries.map((e) => ({ e, variety_id: e.variety_id || "", data: { ...e.data }, caption: e.caption || "", gone: false })) };
   if (m.kind === "table" && !S.meas.rows.length && (reps || SH.isGrouped(m.columns))) sheetRows(S.meas, reps);
   if (m.kind === "table" && !S.meas.rows.length) S.meas.rows.push({ e: null, variety_id: "", data: {}, caption: "", gone: false });
@@ -1583,6 +1583,19 @@ function renderMeasureBody() {
         renderMeasureBody();
       };
       hc.appendChild(inp);
+      const lst = document.createElement("button");
+      lst.type = "button"; lst.className = "del" + (M.opts[c.orig]?.length ? " on" : "");
+      lst.textContent = "☰";
+      lst.title = M.opts[c.orig]?.length ? `Lista: ${M.opts[c.orig].join(", ")}` : "Lista de opciones (desplegable)";
+      lst.onclick = () => {
+        const v = prompt(`Opciones de «${g ? sub : c.name}», separadas por coma (vacío = escribir libre):`, (M.opts[c.orig] || []).join(", "));
+        if (v === null) return;
+        const vals = [...new Set(v.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean))];
+        const same = g ? M.cols.filter((x) => SH.split(x.name)[1] === sub) : [c];
+        for (const x of same) { if (vals.length) M.opts[x.orig] = vals; else delete M.opts[x.orig]; }
+        renderMeasureBody();
+      };
+      hc.appendChild(lst);
       if (M.cols.length > 1) {
         const del = document.createElement("button");
         del.type = "button"; del.className = "del"; del.textContent = "✕"; del.title = "Eliminar la columna (y sus datos en todas las semanas)";
@@ -1607,9 +1620,17 @@ function renderMeasureBody() {
       const rowCells = [];
       for (const c of M.cols) {
         const td = document.createElement("td");
-        const inp = document.createElement("input");
-        inp.value = r.data[c.orig] ?? ""; inp.inputMode = "decimal";
-        inp.oninput = () => { r.data[c.orig] = inp.value; };
+        const list = M.opts[c.orig];
+        const inp = document.createElement(list?.length ? "select" : "input");
+        if (list?.length) {         // columna con lista: se elige del desplegable
+          const cur = String(r.data[c.orig] ?? "");
+          for (const o of ["", ...list, ...(cur && !list.includes(cur) ? [cur] : [])]) {
+            const op = document.createElement("option"); op.value = o; op.textContent = o || "—"; inp.appendChild(op);
+          }
+          inp.className = "mselect";
+        } else inp.inputMode = "decimal";
+        inp.value = r.data[c.orig] ?? "";
+        inp.oninput = inp.onchange = () => { r.data[c.orig] = inp.value; };
         inp._set = (v) => { inp.value = v; r.data[c.orig] = v; };
         inp._key = `${i}|${c.orig}`;
         if (M.ia?.has(inp._key)) inp.classList.add("mia");
@@ -1727,6 +1748,7 @@ function renderMeasureBody() {
       <button type="button" class="ghost" id="mautocount" title="La IA (Gemini) cuenta botones, flores y frutos por estadio en las fotos sin contar; quedan por confirmar">✨ Contar con IA</button>
       <button type="button" class="ghost" id="mtotable" title="Una fila por foto de esta semana con su tratamiento, descripción y cada estructura contada">📋 Conteos a planilla</button>
       <button type="button" class="ghost" id="mzip" title="Las fotos de esta semana en un ZIP, tal cual o con los cuadros marcados dibujados">⬇ Descargar fotos</button>
+      <button type="button" class="ghost" id="mcaplist" title="Descripciones que se eligen de una lista (ej.: Arriba 1, Arriba 2, Abajo 1…)">☰ Descripciones${(M.opts[""] || []).length ? ` (${M.opts[""].length})` : ""}</button>
       <label class="ghost upload">＋ Subir fotos<input id="mfiles" type="file" accept="image/*" multiple hidden></label>
       <div id="mzipmenu" class="mzipmenu" hidden>
         <button type="button" class="ghost" data-zip="1"><b>Con cuadros</b><span class="muted small">Los estados marcados dibujados, con su conteo</span></button>
@@ -1734,6 +1756,18 @@ function renderMeasureBody() {
       </div>`;
     box.appendChild(head);
     $("mzip").onclick = () => { $("mzipmenu").hidden = !$("mzipmenu").hidden; };
+    $("mcaplist").onclick = () => {
+      const v = prompt("Descripciones de las fotos, separadas por coma (vacío = escribir libre):", (M.opts[""] || []).join(", "));
+      if (v === null) return;
+      const vals = [...new Set(v.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean))];
+      if (vals.length) M.opts[""] = vals; else delete M.opts[""];
+      renderMeasureBody();
+      $("mmsg").textContent = "Lista guardada al pulsar Guardar.";
+    };
+    const dl = document.createElement("datalist");
+    dl.id = "mcapopts";
+    for (const o of M.opts[""] || []) { const op = document.createElement("option"); op.value = o; dl.appendChild(op); }
+    box.appendChild(dl);
     head.querySelectorAll("[data-zip]").forEach((b) => (b.onclick = () => {
       $("mzipmenu").hidden = true;
       const items = M.rows.filter((r) => !r.gone && r.e && r.e.path).map((r) => r.e.path);
@@ -1753,7 +1787,8 @@ function renderMeasureBody() {
       card.className = "mimg";
       card.innerHTML = `<div class="ph"><em>Buscando…</em></div>`;
       const cap = document.createElement("input");
-      cap.placeholder = "Descripción"; cap.value = r.caption;
+      cap.placeholder = (M.opts[""] || []).length ? "Descripción (elija de la lista)" : "Descripción"; cap.value = r.caption;
+      cap.setAttribute("list", "mcapopts");
       cap.oninput = () => { r.caption = cap.value; };
       const sel = varietySelect(r.variety_id);
       sel.onchange = () => { r.variety_id = sel.value; };
@@ -1999,7 +2034,12 @@ function measureChanges() {
     if (new Set(cols.map((c) => c.name)).size !== cols.length) throw new Error("Hay dos columnas con el mismo nombre.");
   }
   const newCols = cols.map((c) => c.name);
-  if (name !== m.name || JSON.stringify(newCols) !== JSON.stringify(m.columns)) changes.push(C.measureChange(m, { name, columns: newCols }));
+  // Listas: siguen a su columna si se renombró; las de columnas quitadas se van.
+  const newOpts = {};
+  for (const c of cols) if (M.opts[c.orig]?.length) newOpts[c.name] = M.opts[c.orig];
+  if (M.opts[""]?.length) newOpts[""] = M.opts[""];
+  const optsChanged = JSON.stringify(newOpts) !== JSON.stringify(m.options || {});
+  if (name !== m.name || optsChanged || JSON.stringify(newCols) !== JSON.stringify(m.columns)) changes.push(C.measureChange(m, { name, columns: newCols, options: newOpts }));
   // Columnas renombradas o eliminadas: los datos se mueven en todas las semanas (= rename/delete_measure_column).
   const keep = new Map(cols.filter((c) => !c.added).map((c) => [c.orig, c.name]));
   const added = new Set(M.cols.filter((c) => c.added).map((c) => c.orig));

@@ -979,3 +979,5 @@ body.dash header.bar { display: none; }
 .conokg:hover { opacity: 1; }
 .cocheck { display: flex; gap: 8px; align-items: center; font-size: 14px; }
 .cocheck input { width: 18px; height: 18px; }
+.mgrid button.del.on { color: var(--berry); }
+.mgrid td select.mselect { text-align: center; text-align-last: center; cursor: pointer; }
