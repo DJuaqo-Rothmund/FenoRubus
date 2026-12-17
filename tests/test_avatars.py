@@ -1,6 +1,10 @@
 """Avatares: cambian los íconos que tienen y los colores; «Clásico» deja todo como antes."""
 import os
 
+import pytest
+
+pytest.importorskip("kivy")   # ui.theme usa Kivy (las pruebas de CI no lo instalan)
+
 
 def test_avatar_icons_and_restore():
     from ui import theme
