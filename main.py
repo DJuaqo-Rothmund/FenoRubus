@@ -916,11 +916,40 @@ class FenoRubusApp(MDApp):
             Clock.schedule_once(self._scout_start, 0)
             return
         Clock.schedule_once(self._add_crops, 0)
+        Clock.schedule_once(self._install_assistant, 5)   # asistentes (Crono, Kairo, cultivo)
         # La pantalla de carga de Android es el primer cuadro de la animación de AeonCrop:
         # se quita y sigue la animación (la huella se dibuja, la planta crece).
         Clock.schedule_once(lambda *_: splash_native.remove(), 0)
         self._frame = 0
         self._anim_ev = Clock.schedule_interval(self._launch_frame, 1 / 20)
+
+    def _install_assistant(self, *_):
+        try:
+            from ui import assistant
+            assistant.install(self).on_screen(self.sm.current)
+        except Exception as exc:  # noqa: BLE001
+            print("asistentes:", exc)
+
+    def pick_assistant(self):
+        """Ajustes › Asistentes: cuándo aparecen Crono, Kairo y la mascota del cultivo."""
+        from ui import assistant
+        from ui.screens import pick_dialog
+        cur = assistant.mode()
+
+        def put(m):
+            assistant.set_mode(m)
+            if self.sm.has_screen("settings"):
+                for w in self.sm.get_screen("settings").walk():
+                    if type(w).__name__ == "SettingsTab":
+                        w.refresh()
+                        break
+            lay = assistant.layer()
+            if lay is not None and m != "nunca":
+                lay.say("kairo", "¡Listo! Aquí estaremos." if m == "siempre" else "Aparecemos una vez por pantalla.")
+
+        pick_dialog("Asistentes", [(("✓ " if k == cur else "") + n, d, lambda k=k: put(k))
+                                   for k, (n, d) in assistant.MODES.items()],
+                    subtitle="Crono y Kairo, y la mascota del cultivo")
 
     def _scout_start(self, *_):
         """App AeonScout: su inicio apenas el diseño está listo; respaldo cada 10 minutos."""

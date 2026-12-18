@@ -49,6 +49,10 @@ class SettingsTab(MDScreen):
         set_ = "" if theme.avatar == "ninguno" else "Set 2027 · "
         self.ids.avatar_text.text = f"[b]Íconos: {set_}{aname}[/b] · {adesc}"
         self.ids.avatar_text.markup = True
+        from ui import assistant
+        an, ad = assistant.MODES[assistant.mode()]
+        self.ids.assistant_text.text = f"[b]Asistentes: {an}[/b] · {ad}"
+        self.ids.assistant_text.markup = True
         cfg = a.reminders.config()
         self._loading = True
         self.ids.enabled.active = cfg.enabled
