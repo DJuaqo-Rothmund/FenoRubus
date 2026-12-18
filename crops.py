@@ -57,6 +57,32 @@ CROPS: dict[str, Crop] = {
 }
 DEFAULT = "frambuesa"
 
+# El módulo se llama igual para todos los cultivos (antes PhenoRubus, PhenoBlue, PhenoCran;
+# esos nombres siguen solo como carpetas de datos en Drive y en el teléfono).
+MODULE = "Fenología y mediciones"
+
+# Cultivos del selector del inicio (fruto dibujado en assets/crops_fruit/<id>.png) y su
+# mascota. Los que no están en CROPS aún no tienen escala ni datos: se ven «Próximamente».
+CATALOG = (
+    ("frambuesa", "Frambuesa", "Frutal", "Rubi"),
+    ("arandano", "Arándano", "Frutal", "Azulín"),
+    ("cerezo", "Cerezo", "Frutal", "Cerecín"),
+    ("manzano", "Manzano", "Frutal", "Pipo"),
+    ("vid", "Vid", "Frutal", "Uvina"),
+    ("nogal", "Nogal", "Frutal", "Nogui"),
+    ("avellano", "Avellano europeo", "Frutal", "Avellín"),
+    ("frutilla", "Frutilla", "Frutal menor", "Fruti"),
+    ("trigo", "Trigo", "Cultivo", "Trigui"),
+    ("maiz", "Maíz", "Cultivo", "Choclín"),
+    ("tomate", "Tomate", "Hortaliza", "Tomi"),
+    ("papa", "Papa", "Hortaliza", "Papín"),
+)
+
+
+def title(crop_id: str | None = None) -> str:
+    """«Fenología y mediciones · Frambuesa» (lo que se ve en vez de PhenoRubus)."""
+    return f"{MODULE} · {get(crop_id).name}"
+
 _current = DEFAULT
 
 

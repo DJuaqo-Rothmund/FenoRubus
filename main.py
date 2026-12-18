@@ -256,7 +256,7 @@ class FenoRubusApp(MDApp):
         # Más rápida y siguiendo el reloj (una traba de la carga no la pone en cámara lenta).
         splash.ids.logo.start(0.0, speed=self.MODULE_SPEED, realtime=True)
         self._t_enter = time.monotonic()
-        self.title = crops.current().app
+        self.title = "AeonCrop"
         Clock.schedule_once(self._enter_next, 0)
 
     def _enter_next(self, *_):
@@ -1265,7 +1265,7 @@ class FenoRubusApp(MDApp):
                 self.ailab.games_only = True
                 self.go("ailab")
             self._history = ["crops"]
-            self.toast(f"{'IA+' if kind == 'iaplus' else 'Juegos IA'} · {crops.get(crop_id).app}")
+            self.toast(f"{'IA+' if kind == 'iaplus' else 'Juegos IA'} · {crops.get(crop_id).name}")
 
         self._ask_pin(lambda: self.pick_crop("Juegos IA · ¿qué cultivo?" if kind == "ia"
                                              else "IA+ · ¿de qué cultivo?", go_crop))
@@ -1285,7 +1285,7 @@ class FenoRubusApp(MDApp):
                                 size_hint_y=None, height=dp(30)))
         row = BoxLayout(spacing=dp(4), size_hint_y=None, height=dp(118))
         for crop in crops.CROPS.values():
-            w = FloatCrop(crop_id=crop.id, app_name=crop.app, logo=theme.crop_logo(crop.id),
+            w = FloatCrop(crop_id=crop.id, app_name=crop.name, logo=theme.crop_logo(crop.id),
                           accent=theme.crop_accent(crop.id), side=dp(96))
             w.size_hint = (1, None)
 
@@ -1343,7 +1343,7 @@ class FenoRubusApp(MDApp):
             all_crops = list(crops.CROPS.values())
             try:
                 for k, crop in enumerate(all_crops):
-                    def prog(f, text="", k=k, name=crop.app):
+                    def prog(f, text="", k=k, name=crop.name):
                         task_badges.update("sync", (k + f) / len(all_crops), f"{name}: {text}" if text else name)
                     try:
                         if crop.id == loaded:
@@ -1356,12 +1356,12 @@ class FenoRubusApp(MDApp):
                             db = wss.open(wss.last())
                             res = DriveSync(DriveBackup(db, crop=crop), wss, wss.open, data_dir).run(
                                 manual=True, progress=prog)
-                        msgs.append(f"{crop.app}: {summary(res)}")
+                        msgs.append(f"{crop.name}: {summary(res)}")
                         did = did or any(res.get(x) for x in ("received", "sent", "applied", "created",
                                                               "downloaded", "uploaded", "moved"))
                     except Exception as exc:  # noqa: BLE001
                         failed = True
-                        msgs.append(f"{crop.app}: {explain(str(exc))}")
+                        msgs.append(f"{crop.name}: {explain(str(exc))}")
             finally:
                 self._syncing = False
             text = " · ".join(msgs)
@@ -1549,8 +1549,8 @@ class FenoRubusApp(MDApp):
         name = os.path.splitext(os.path.basename(path))[0]
         try:
             self.media.share(path, mime or self._mime(path), target=target,
-                             subject=f"PhenoRubus · {name}",
-                             text="Informe fenológico generado con PhenoRubus. Ábralo con el "
+                             subject=f"AeonCrop · {name}",
+                             text="Informe fenológico generado con AeonCrop. Ábralo con el "
                                   "navegador del teléfono o del computador.")
         except Exception as exc:  # noqa: BLE001
             self.toast(f"No se pudo compartir: {exc}")

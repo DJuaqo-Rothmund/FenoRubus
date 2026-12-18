@@ -866,7 +866,7 @@ class ScoutCapture(ScoutScreenBase):
     def _pick_crop(self):
         import crops
         from ui.screens import pick_dialog
-        items = [(cr.name, cr.app, lambda cid=cid: self._set_crop(cid)) for cid, cr in crops.CROPS.items()]
+        items = [(cr.name, "", lambda cid=cid: self._set_crop(cid)) for cid, cr in crops.CROPS.items()]
         items.append(("Otro cultivo…", "Escribir el nombre", self._other_crop))
         pick_dialog("Cultivo", items)
 

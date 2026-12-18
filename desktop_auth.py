@@ -114,7 +114,7 @@ class DesktopAuthorizer:
                     return
                 result.update({k: v[0] for k, v in q.items()})
                 ok = "code" in q and q.get("state", [""])[0] == state
-                page = ("<h2>PhenoRubus quedó conectado a Google Drive.</h2><p>Ya puede cerrar esta "
+                page = ("<h2>AeonCrop quedó conectado a Google Drive.</h2><p>Ya puede cerrar esta "
                         "pestaña y volver a la app.</p>" if ok else
                         "<h2>No se completó la conexión.</h2><p>Vuelva a la app e inténtelo de nuevo.</p>")
                 body = f"<html><meta charset='utf-8'><body style='font-family:sans-serif'>{page}</body></html>"

@@ -461,8 +461,8 @@ class StartTech(StartBase):
     def __init__(self, **kw):
         _load()
         super().__init__(**kw)
-        name = crops.current().app
-        head, tail = (name[:5], name[5:]) if name.startswith("Pheno") else (name, "")
+        name = crops.current().name
+        head, tail = (crops.MODULE + " · ", name)
         col = theme.FRUIT_GLOW[theme.crop_id]["BERRY"] if dark() else theme.BERRY
         self.brand = f"{head}[color={col}]{tail}[/color]"
 

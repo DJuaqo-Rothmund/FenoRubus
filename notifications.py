@@ -159,7 +159,7 @@ def notify(title: str, message: str, notif_id: int | None = None) -> None:
         return
     try:
         from plyer import notification  # type: ignore
-        notification.notify(title=title, message=message, app_name="PhenoRubus", timeout=10)
+        notification.notify(title=title, message=message, app_name="AeonCrop", timeout=10)
     except Exception:
         print(f"[recordatorio] {title}: {message}")
 

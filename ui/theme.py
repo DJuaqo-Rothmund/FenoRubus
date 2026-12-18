@@ -477,7 +477,7 @@ def configure(crop: str | None = None, style_name: str | None = None, layout_nam
     LOGO = _crop_asset("logo.png", crop_id)
     FRUIT_SIMPLE = resource_path("assets", "crops", crop_id, "fruit_simple.png")   # sin la órbita
     # Nombre del módulo sin «App», misma letra para los tres (tools/make_crop_splash.py).
-    WORDMARK = resource_path("assets", "crops", crop_id, "name.png")
+    WORDMARK = resource_path("assets", "crops", crop_id, "module_name.png")   # «Fenología y mediciones»
     if style == "pastel":
         BACKGROUND = _crop_asset("background.jpg", crop_id)
         # Inicio minimalista: el mismo fondo liso (sin el dibujo de la planta).
@@ -524,6 +524,11 @@ def crop_accent(crop: str) -> str:
     if style in DARK_STYLES:
         return FRUIT_GLOW.get(crop, FRUIT_GLOW["frambuesa"])["BERRY"]
     return FRUIT.get(crop, FRUIT["frambuesa"])["BERRY"]
+
+
+def fruit_icon(crop: str) -> str:
+    """Fruto dibujado del cultivo (selector del inicio: tools/make_crop_fruits.js)."""
+    return resource_path("assets", "crops_fruit", f"{crop}.png")
 
 
 def crop_logo(crop: str) -> str:

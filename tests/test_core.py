@@ -1016,7 +1016,7 @@ def test_pdf_reports_all_kinds_and_photo_mode(db, tmp_path):
         assert p.endswith(".pdf")
         reader = pypdf.PdfReader(p)
         text = "".join(pg.extract_text() for pg in reader.pages)
-        assert "PhenoRubus" in text and "Página 1 de" in text
+        assert "AeonCrop" in text and "Página 1 de" in text
     weekly = pypdf.PdfReader(paths[0])
     text = "".join(pg.extract_text() for pg in weekly.pages)
     assert ph.week_title(week) in text and v["name"] in text and "Registro fotográfico" in text
@@ -2772,7 +2772,7 @@ def test_plain_pdf_has_no_brand(db, tmp_path):
     v = db.list_varieties()[0]
     db.update_observation(db.get_or_create_observation(v["id"], w["id"])["id"], bbch_code=61)
     rep = ReportGenerator(db, str(tmp_path / "out"))
-    app_name = crops.current().app
+    app_name = "AeonCrop"
     branded = open(rep.weekly(w["id"], package="pdf").path, "rb").read()
     rep.plain_pdf = True
     plain = open(rep.weekly(w["id"], package="pdf").path, "rb").read()

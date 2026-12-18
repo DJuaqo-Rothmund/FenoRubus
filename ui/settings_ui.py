@@ -77,7 +77,7 @@ class SettingsTab(MDScreen):
         engine = f"Extractor: {ext.extractor.name} · " if ext else ""
         self.ids.ai_text.text = (f"{engine}{n} fotos de referencia. "
                                  "Todo el análisis se ejecuta en el teléfono, sin conexión.")
-        self.ids.data_text.text = f"{_crop().app} versión {app_version()} · datos locales: {a.db.path}"
+        self.ids.data_text.text = f"AeonCrop · {_crop().name} · versión {app_version()} · datos locales: {a.db.path}"
         self.refresh_drive()
         self.refresh_sync()
 
@@ -155,7 +155,7 @@ class SettingsTab(MDScreen):
         from platform_utils import app_version
         lines = app().drive.diagnostics()
         from android_bridge import package_name
-        head = f"PhenoRubus {app_version()} · paquete {package_name()}"
+        head = f"AeonCrop {app_version()} · paquete {package_name()}"
         text_dialog("Diagnóstico de Google Drive",
                     [head] + (lines or ["Sin registros: toque «Conectar Google Drive» y vuelva aquí."]),
                     highlight="✗")
@@ -505,7 +505,7 @@ class SettingsTab(MDScreen):
                     a.db, authorizer=a.drive.authorizer, transport=a.drive.transport,
                     metered=a.drive.metered, crop=a.drive.crop)
                 res = sharing.share(d, email,
-                                    f"Te comparto el ensayo «{ws.get('name', '')}» en PhenoRubus / AeonCrop. "
+                                    f"Te comparto el ensayo «{ws.get('name', '')}» en AeonCrop. "
                                     "Ábrelo en la app: Ajustes › Ensayos compartidos conmigo › Unirse.")
                 Clock.schedule_once(lambda *_: (
                     self._busy(f"Compartido con {res['email']}"), self._share_status(),

@@ -409,7 +409,7 @@ class ReportGenerator:
         self.env.filters["wks"] = ph.week_short     # «S33»
         self.env.globals.update(macro_name=lambda c: ph.MACRO_STAGES.get(ph.macro_of(c), ""),
                                 macro_color=lambda c: ph.MACRO_COLORS.get(ph.macro_of(c), "#ccc"),
-                                app_name=crops.current().app, species=crops.current().species,
+                                app_name="AeonCrop", species=crops.current().species,
                                 fruit=crops.current().fruit)
 
     @staticmethod

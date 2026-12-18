@@ -65,7 +65,7 @@ class Report(PDFDoc):
         if len(self.pages) > 1:
             self.text(M, M - 8, self.fit(self.title, CW * .75, 8, True), 8, True, MUTED)
             if not self.plain:
-                self.text(M + CW, M - 8, crops.current().app, 8, False, MUTED, "right")
+                self.text(M + CW, M - 8, "AeonCrop", 8, False, MUTED, "right")
             self.line(M, M - 3, M + CW, M - 3, RULE, .6)
             self.y = M + 10
 
@@ -75,7 +75,7 @@ class Report(PDFDoc):
         if self.plain:
             left = f"Generado {self.generated}" if self.generated else ""
         else:
-            left = f"{crops.current().app} · cuaderno de campo digital" + (
+            left = f"AeonCrop · {crops.MODULE.lower()} · {crops.current().name.lower()}" + (
                 f" · generado {self.generated}" if self.generated else "")
         if left:
             self.text(M, y, left, 7.5, False, MUTED)
@@ -198,7 +198,7 @@ class Report(PDFDoc):
             from platform_utils import resource_path
             self.image(resource_path("assets", "ui", "logo_line_report.png"), M + CW - self.LOGO, M - 6,
                        self.LOGO, self.LOGO, mode="contain", max_px=400, bg=None)
-            self.text(M, self.y + 8, f"{crops.current().app.upper()} · INFORME FENOLÓGICO", 8, True, OLIVE)
+            self.text(M, self.y + 8, f"AEONCROP · {crops.current().name.upper()} · INFORME FENOLÓGICO", 8, True, OLIVE)
             self.y += 16
         tw = CW - logo - (10 if logo else 0)   # el texto del encabezado no pisa el logo
         for line in self.wrap(self.title, tw, 20, True):

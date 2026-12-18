@@ -30,8 +30,8 @@ SLIDES = [
      "Su campo en el teléfono: fenología, mediciones, rendimiento, sanidad y cuaderno de campo "
      "de frambuesa, arándano y cranberry. Funciona sin señal."),
     ("i_cultivo", "Elija el cultivo",
-     "En la pantalla principal toque frambuesa (PhenoRubus), arándano (PhenoBlue) o cranberry "
-     "(PhenoCran). Cada cultivo guarda sus datos aparte."),
+     "En la pantalla principal toque «Fenología y mediciones» y elija el cultivo de la lista. "
+     "Cada cultivo guarda sus datos aparte."),
     ("i_ensayo", "Ensayos y predios",
      "Cree un ensayo (I+D) con sus tratamientos y parcelas, o un predio con sus sectores. Tocando "
      "el nombre arriba cambia de uno a otro."),
