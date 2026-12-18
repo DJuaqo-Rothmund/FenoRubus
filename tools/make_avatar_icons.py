@@ -50,6 +50,16 @@ def clean(src, size=256, margin=0.06, lines=False):
         keep = ndimage.binary_dilation(keep, iterations=3)
         alpha = alpha * keep
     alpha = np.clip(alpha, 0, 1)
+    if lines:
+        # Aeon (Crono y Kairo): lo hueco dentro de las líneas va en crema, no transparente
+        solid = alpha > 0.45
+        inside = ndimage.binary_fill_holes(solid) & ~solid
+        inside = ndimage.binary_dilation(inside, iterations=2) & (alpha < 0.95)
+        cream = np.array([255, 248, 236], np.float32)
+        w = ndimage.gaussian_filter(inside.astype(np.float32), 1.0)[..., None] * (1 - alpha[..., None])
+        a = a * (1 - w) + cream * w
+        alpha = np.maximum(alpha, w[..., 0] / np.maximum(1 - alpha, 1e-3) * (1 - alpha) + alpha * 0)
+        alpha = np.clip(np.maximum(alpha, inside * 1.0), 0, 1)
     # quita el halo gris: el color del borde se acerca al de la figura
     rgba = np.dstack([a, alpha * 255]).astype(np.uint8)
     out = Image.fromarray(rgba, "RGBA")
