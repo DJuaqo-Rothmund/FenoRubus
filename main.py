@@ -311,8 +311,10 @@ class FenoRubusApp(MDApp):
         for key in theme.avatars():
             name, desc = theme.AVATARS[key]
             mark = "✓ " if key == theme.avatar else ""
-            opts.append((mark + name, desc, lambda key=key: self.set_avatar(key)))
-        pick_dialog("Avatar de la app", opts)
+            label = name if key == "ninguno" else f"Set 2027 · {name}"
+            opts.append((mark + label, desc, lambda key=key: self.set_avatar(key)))
+        pick_dialog("Íconos de la app", opts,
+                    subtitle="El estilo de siempre queda; el Set 2027 trae los avatares nuevos")
 
     def set_avatar(self, avatar: str) -> None:
         from platform_utils import global_set

@@ -372,7 +372,7 @@ FRUIT_SOFT_DARK = {"noche": {"frambuesa": "#42223A", "arandano": "#252F58", "cra
 # colores a la app. Cada uno tiene su carpeta assets/avatars/<id>/ con los íconos por número
 # (tools/make_avatar_icons.py); el que falte sigue mostrando el de siempre.
 AVATARS = {
-    "ninguno": ("Clásico", "Los íconos de siempre"),
+    "ninguno": ("Clásico (actual)", "Los íconos y colores de siempre: no se pierden nunca"),
     "frambuesa": ("Frambuesa", "La frambuesita en todos los íconos"),
     "aeon": ("Aeon", "El guardián del tiempo de AeonCrop, dibujado en líneas"),
     "arandano": ("Arándano", "El arándano de la familia"),

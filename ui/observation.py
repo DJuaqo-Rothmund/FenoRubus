@@ -45,9 +45,11 @@ class PhotoSlot(GlassCard):
         from kivymd.uix.spinner import MDSpinner
         box = self.ids.image_box
         fast_clear(box)
-        box.add_widget(MDSpinner(size_hint=(None, None), size=(dp(32), dp(32)),
-                                 pos_hint={"center_x": .5, "center_y": .5},
-                                 color=c(theme.BERRY)))
+        from kivy.uix.anchorlayout import AnchorLayout
+        holder = AnchorLayout(anchor_x="center", anchor_y="center")   # centrado (la caja es fila)
+        holder.add_widget(MDSpinner(size_hint=(None, None), size=(dp(32), dp(32)),
+                                    color=c(theme.BERRY)))
+        box.add_widget(holder)
         self.meta = text
 
     def _tap_main(self, box, touch):
