@@ -160,6 +160,7 @@ class DesignsHome(PlScreen):
         head.add_widget(txt)
         body.add_widget(head)
         body.add_widget(buttons([("+  Nuevo ensayo", self.new, "d"), ("Mapa de ensayos", open_trial_map, "g")], height=52))
+        body.add_widget(buttons([("Seguimiento GPS · marcar en terreno", open_gps_track, "g")], height=46))
         try:                                           # diseños incluidos (Nuevas variedades 2…)
             from platform_utils import resource_path
             store().add_bundled(resource_path("assets", "disenos"))
@@ -1390,6 +1391,11 @@ def open_viewer(d: dict):
 
 
 # ============================================================================ abrir
+def open_gps_track(uid: str = ""):
+    from ui.gps_track_ui import open_gps
+    open_gps(uid)
+
+
 def open_trial_map():
     from ui.trial_map_ui import open_map
     open_map()

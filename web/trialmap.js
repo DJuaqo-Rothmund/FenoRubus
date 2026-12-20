@@ -195,6 +195,7 @@ const allEntries = () => [...X.entries(), ...extra];
 // ------------------------------------------------------------------ geometría (= trial_design.py)
 export function offset(geo, u, v) {
   const t = geo.bearing * Math.PI / 180, s = Math.sin(t), c = Math.cos(t), side = geo.side || 1;
+  u *= geo.k || 1;                       // largo real / largo del diseño (lo mide el GPS)
   return [u * s + v * side * c, u * c - v * side * s];
 }
 export function toLatLon(geo, u, v) {
@@ -203,9 +204,9 @@ export function toLatLon(geo, u, v) {
 }
 function centered(fp, lat, lon, bearing, side) {
   const [u0, v0, u1, v1] = fp.extent;
-  const geo = { lat, lon, bearing, side };
+  const geo = { lat, lon, bearing, side, ...(fp.geo?.k ? { k: fp.geo.k } : {}) };
   const [e, n] = offset(geo, (u0 + u1) / 2, (v0 + v1) / 2);
-  return { lat: lat - n / M_LAT, lon: lon - e / (M_LAT * Math.cos(lat * Math.PI / 180)), bearing, side };
+  return { ...geo, lat: lat - n / M_LAT, lon: lon - e / (M_LAT * Math.cos(lat * Math.PI / 180)) };
 }
 const ll = (plan, x, y) => [(y + plan.geo.y0) / plan.geo.ky, (x + plan.geo.x0) / plan.geo.kx];
 function sectorCenter(plan, w) {
@@ -345,6 +346,14 @@ function draw(e) {
         .on("click", () => select(e)).addTo(group);
     }
   }
+  // marcas tomadas con el GPS en terreno (Seguimiento GPS de la app)
+  for (const m of d.gps?.marks || []) {
+    const [i, end] = String(m.key).split(":");
+    const col = (m.acc || 9) <= 1.5 ? "#2E9E5B" : (m.acc || 9) <= 3 ? "#D08A2E" : "#C0392B";
+    L.circleMarker([m.lat, m.lon], { radius: 6, color: "#fff", weight: 1.5, fillColor: col, fillOpacity: 1 })
+      .bindTooltip(`GPS · ${end === "head" ? "Inicio" : "Fin"} ${esc((d.rows[+i] || {}).name || "")} · ±${(+m.acc || 0).toFixed(2)} m`)
+      .addTo(group);
+  }
   layers.set(d.uid, { group, shapes, entry: e });
 }
 const repTag = (d, r) => (d.reps.length > 1 ? `R${r + 1}` : "");
@@ -414,6 +423,7 @@ function info(e = null, sh = null) {
     <h3>${esc(d.name)}</h3><div class="muted small">${esc([d.place, d.sector && `sector ${d.sector}`, d.riego && `equipo ${d.riego}`,
       d.layout === "sectores" ? `${d.blocks.length} sectores completos` : `${d.rows.length} hileras`].filter(Boolean).join(" · "))}</div>`;
   if (hv) h += `<div class="mapharv">🚜 Cosecha: ${esc(harvestText(hv))}</div>`;
+  if (d.gps?.fit && d.geo) h += `<div class="mapharv">📡 Ubicado con GPS en terreno · ${(d.gps.marks || []).length} marcas · ±${(+d.gps.fit.rms).toFixed(2)} m</div>`;
   if (sh && sh.block) {
     const b = sh.block, t = d.treatments.find((x) => x.code === b.code) || { color: "#888", name: "" };
     const same = d.blocks.filter((x) => x.code === b.code);

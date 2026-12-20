@@ -472,6 +472,8 @@ class TrialMapScreen(PlScreen):
                                     ("Abrir plano", lambda: self.open_plan(d["uid"]), "g")], 44))
             box.add_widget(buttons([("Reposicionar por sector y equipo", lambda: self.reposition(d), "g"),
                                     ("Quitar del mapa", lambda: self.remove_from_map(d), "g")], 42))
+            from ui.design_ui import open_gps_track
+            box.add_widget(buttons([("Seguimiento GPS (marcar en terreno)", lambda: open_gps_track(d["uid"]), "d")], 42))
         box.add_widget(buttons([("Ver todos los ensayos", self.show_all, "g")], 40))
 
     def _trial_row(self, d, other=False):

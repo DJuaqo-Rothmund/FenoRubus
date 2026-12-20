@@ -92,7 +92,8 @@ def normalize(d: dict) -> dict:
     d["row_gap"] = float(d.get("row_gap") or ROW_GAP)                    # metros entre hileras (en el mapa)
     g = d.get("geo")
     d["geo"] = ({"lat": float(g["lat"]), "lon": float(g["lon"]), "bearing": float(g.get("bearing", 0)) % 360,
-                 "side": -1 if g.get("side", 1) in (-1, "-1") else 1}
+                 "side": -1 if g.get("side", 1) in (-1, "-1") else 1,
+                 **({"k": min(2.0, max(.5, float(g["k"])))} if g.get("k") not in (None, "", 1, 1.0) else {})}
                 if isinstance(g, dict) and g.get("lat") is not None and g.get("lon") is not None else None)
     trs = []
     for i, t in enumerate(d.get("treatments") or []):
@@ -536,6 +537,7 @@ def offset(geo: dict, u: float, v: float) -> tuple[float, float]:
     t = math.radians(geo["bearing"])
     s, c_ = math.sin(t), math.cos(t)
     side = geo.get("side", 1)
+    u *= geo.get("k", 1.0)               # largo real / largo del diseño (lo mide el GPS)
     return u * s + v * side * c_, u * c_ - v * side * s
 
 
@@ -558,6 +560,8 @@ def default_geo(d: dict, lat: float, lon: float) -> dict:
     d = normalize(d)
     b = default_bearing(d)
     geo = {"lat": lat, "lon": lon, "bearing": b, "side": default_side(d, b)}
+    if (d.get("geo") or {}).get("k"):          # conserva el largo real medido con GPS
+        geo["k"] = d["geo"]["k"]
     u0, v0, u1, v1 = extent(d)
     e, n = offset(geo, (u0 + u1) / 2, (v0 + v1) / 2)
     geo["lat"] -= n / M_LAT

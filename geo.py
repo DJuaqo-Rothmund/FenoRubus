@@ -330,6 +330,38 @@ class LocationRequest:
         self._timer = Clock.schedule_once(self.finish, timeout or self.TIMEOUT_S)
 
 
+class LocationStream(LocationRequest):
+    """Seguimiento continuo (modo GPS de ensayos): entrega CADA lectura a
+    on_fix(lat, lon, precisión_m, t) hasta stop(). Un receptor GNSS externo (Bluetooth,
+    con RTK) entra por aquí igual si se activa como «ubicación simulada» en Android."""
+
+    def __init__(self, on_fix, error, schedule=None):
+        super().__init__(lambda *_: None, error, None, target=0.0001, schedule=schedule)
+        self.on_fix = on_fix
+
+    def _offer(self, loc):
+        if loc is None or self._done:
+            return
+        try:
+            acc = float(loc.getAccuracy()) if loc.hasAccuracy() else 999.0
+            lat, lon = float(loc.getLatitude()), float(loc.getLongitude())
+            prov = str(loc.getProvider() or "")
+        except Exception:  # noqa: BLE001
+            return
+        if prov == "network" and acc > 15:      # la red sola no sirve para marcar
+            return
+        import time
+        t = time.time()
+        self._best = (acc, lat, lon)
+        self._schedule(lambda: self.on_fix(lat, lon, acc, t) if not self._done else None)
+
+    def start(self, timeout: float | None = None) -> None:
+        super().start(timeout=10 ** 7)
+
+    def stop(self):
+        self.cancel()
+
+
 # ------------------------------------------------------------ mapa de calor de fotos
 # Rampa del calor: verde (pocas fotos) → amarillo → naranjo → rojo (muchas).
 HEAT_RAMP = [(0.0, (111, 168, 106)), (0.35, (244, 180, 0)), (0.7, (255, 112, 67)), (1.0, (198, 40, 40))]
