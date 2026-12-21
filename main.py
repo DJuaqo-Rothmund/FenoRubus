@@ -127,6 +127,11 @@ class FenoRubusApp(MDApp):
         from platform_utils import global_get
         crops.activate(global_get("crop", crops.DEFAULT))
         style = global_get("style", theme.DEFAULT_STYLE)
+        from platform_utils import global_set
+        if not global_get("panel_v1", False):     # el Panel pasa a ser el diseño por defecto (una vez)
+            global_set("panel_v1", True)
+            if global_get("layout", None) in (None, "ilustrado"):
+                global_set("layout", "panel")
         theme.configure(crops.current().id, style, global_get("layout", None) or theme.default_layout(style),
                         global_get("avatar", "ninguno"))
         self._loaded = (crops.current().id, theme.style, theme.avatar)
@@ -235,8 +240,7 @@ class FenoRubusApp(MDApp):
 
     def _make_crops(self):
         """Pantalla principal: el inicio nuevo (todo en un panel) o el clásico (Ajustes)."""
-        from platform_utils import global_get
-        if global_get("home_style", "panel") == "clasico":
+        if theme.layout != "panel":
             return CropScreen(name="crops")
         from ui.aeon_home import AeonHome
         return AeonHome(name="crops")
@@ -390,6 +394,9 @@ class FenoRubusApp(MDApp):
                     break
         if self.sm.has_screen("start"):
             self.sm.remove_widget(self.sm.get_screen("start"))
+        if self.sm.has_screen("crops") and self.sm.current != "crops":     # el inicio de AeonCrop
+            self.sm.remove_widget(self.sm.get_screen("crops"))
+            self.sm.add_widget(self._make_crops())
         self.toast(f"Diseño: {theme.LAYOUTS[layout][0]}")
 
     def set_style(self, style: str) -> None:
@@ -981,30 +988,6 @@ class FenoRubusApp(MDApp):
             assistant.install(self).on_screen(self.sm.current)
         except Exception as exc:  # noqa: BLE001
             print("asistentes:", exc)
-
-    def pick_home_style(self):
-        """Ajustes › Pantalla de inicio: el panel con todos los módulos (por defecto) o el clásico."""
-        from platform_utils import global_get, global_set
-        from ui.screens import pick_dialog
-        cur = global_get("home_style", "panel")
-
-        def put(k):
-            global_set("home_style", k)
-            if self.sm.has_screen("crops"):
-                self.sm.remove_widget(self.sm.get_screen("crops"))
-            self.sm.add_widget(self._make_crops())
-            if self.sm.has_screen("settings"):
-                for w in self.sm.get_screen("settings").walk():
-                    if type(w).__name__ == "SettingsTab":
-                        w.refresh()
-                        break
-            self.toast("Listo: se verá al volver al inicio")
-
-        pick_dialog("Pantalla de inicio", [
-            (("✓ " if cur != "clasico" else "") + "Panel", "Todos los módulos en una pantalla, con el cultivo arriba",
-             lambda: put("panel")),
-            (("✓ " if cur == "clasico" else "") + "Clásico", "Fenología, AeonScout y Diseño flotando",
-             lambda: put("clasico"))])
 
     def pick_assistant(self):
         """Ajustes › Asistentes: cuándo aparecen Crono, Kairo y la mascota del cultivo."""

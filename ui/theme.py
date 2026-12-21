@@ -281,13 +281,14 @@ STYLES = {
 }
 # Diseño (independiente del color): cómo se ven el inicio y sus módulos.
 LAYOUTS = {
+    "panel": ("Panel", "El inicio de AeonCrop con todos los módulos en tarjetas y el cultivo arriba"),
     "ilustrado": ("Ilustrado", "Íconos dibujados que flotan sobre su burbuja"),
     "tarjetas": ("Tarjetas", "Datos al frente: avance de la semana y una tarjeta por módulo"),
     "lista": ("Lista", "Filas grandes con ícono, nombre y su dato; se usa con una mano"),
     "mosaico": ("Mosaicos", "Cuatro bloques grandes de color, cada uno con su ícono y su dato"),
     "terreno": ("Terreno", "Alto contraste y botones enormes: para pleno sol y con guantes"),
 }
-DEFAULT_LAYOUT = "ilustrado"
+DEFAULT_LAYOUT = "panel"
 layout = DEFAULT_LAYOUT
 # Estilos «tecnológicos»: el inicio muestra tarjetas con datos (ui/start_tech.py) y el fruto
 # del logo sin la órbita de estados.
