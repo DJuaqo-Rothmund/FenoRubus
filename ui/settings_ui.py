@@ -53,6 +53,11 @@ class SettingsTab(MDScreen):
         an, ad = assistant.MODES[assistant.mode()]
         self.ids.assistant_text.text = f"[b]Asistentes: {an}[/b] · {ad}"
         self.ids.assistant_text.markup = True
+        from platform_utils import global_get
+        hs = global_get("home_style", "panel")
+        self.ids.home_text.text = ("[b]Inicio: Panel[/b] · todos los módulos en una pantalla" if hs != "clasico" else
+                                   "[b]Inicio: Clásico[/b] · Fenología, AeonScout y Diseño flotando")
+        self.ids.home_text.markup = True
         cfg = a.reminders.config()
         self._loading = True
         self.ids.enabled.active = cfg.enabled

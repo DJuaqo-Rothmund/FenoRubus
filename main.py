@@ -233,11 +233,57 @@ class FenoRubusApp(MDApp):
         self._preloaded = False
         self._preload = self._preload_steps()
 
+    def _make_crops(self):
+        """Pantalla principal: el inicio nuevo (todo en un panel) o el clásico (Ajustes)."""
+        from platform_utils import global_get
+        if global_get("home_style", "panel") == "clasico":
+            return CropScreen(name="crops")
+        from ui.aeon_home import AeonHome
+        return AeonHome(name="crops")
+
+    def open_in_crop(self, target: str) -> None:
+        """Abre un módulo del cultivo desde el inicio de AeonCrop. La primera vez (o con otro
+        cultivo) se cargan sus datos con la pantalla de carga; al volver, se regresa al inicio."""
+        import crops
+        cid = crops.current().id
+        if self.home is not None and getattr(self, "_loaded", None) == (cid, theme.style, theme.avatar):
+            self._history = []
+            self._run_crop_target(target)
+            return
+        self._crop_target = target
+        self.choose_crop(cid)
+
+    def _run_crop_target(self, target: str) -> None:
+        if target == "pheno":
+            from ui.home import PhenoChooser
+            PhenoChooser(self.start.open_profile).open()
+            return
+        getattr(self, target)()
+        if self._history and self._history[0] != "crops":
+            self._history = ["crops"]
+
+    def choose_crop_quiet(self, crop_id: str) -> None:
+        """Cambia el cultivo desde el inicio sin entrar: sus datos se cargan al abrir un módulo."""
+        from platform_utils import global_set
+        global_set("crop", crop_id)
+        import crops
+        crops.activate(crop_id)
+        theme.crop_id = crop_id
+        self.home = None
+
+    def open_trial_map(self):
+        from ui.design_ui import open_trial_map
+        open_trial_map()
+
+    def open_gps_track(self):
+        from ui.design_ui import open_gps_track
+        open_gps_track()
+
     def open_crops(self):
         """Pantalla de cultivos (desde el inicio de un módulo o con «atrás»)."""
         self._history = []
         if not self.sm.has_screen("crops"):
-            self.sm.add_widget(CropScreen(name="crops"))
+            self.sm.add_widget(self._make_crops())
         self.sm.current = "crops"
 
     def choose_crop(self, crop_id: str) -> None:
@@ -279,7 +325,13 @@ class FenoRubusApp(MDApp):
     def _enter_module(self, *_):
         self.sm.get_screen("splash").ids.logo.stop()
         self.sm.transition = FadeTransition(duration=0.25)
-        self.open_start()
+        target = getattr(self, "_crop_target", None)
+        self._crop_target = None
+        if target:                     # desde el inicio de AeonCrop, directo al módulo
+            self.open_crops()
+            self._run_crop_target(target)
+        else:
+            self.open_start()
         Clock.schedule_once(lambda *_: setattr(self.sm, "transition", NoTransition()), 0.3)
         Clock.schedule_once(lambda *_: self.sm.has_screen("splash")
                             and self.sm.remove_widget(self.sm.get_screen("splash")), 0.6)
@@ -357,7 +409,7 @@ class FenoRubusApp(MDApp):
         Window.clearcolor = theme.c(theme.SPLASH_BG)
         if self.sm.has_screen("crops"):
             self.sm.remove_widget(self.sm.get_screen("crops"))
-        self.sm.add_widget(CropScreen(name="crops"))
+        self.sm.add_widget(self._make_crops())
         if inside:
             import crops
             self.choose_crop(crops.current().id)     # se rehace el módulo con el estilo nuevo
@@ -930,6 +982,30 @@ class FenoRubusApp(MDApp):
         except Exception as exc:  # noqa: BLE001
             print("asistentes:", exc)
 
+    def pick_home_style(self):
+        """Ajustes › Pantalla de inicio: el panel con todos los módulos (por defecto) o el clásico."""
+        from platform_utils import global_get, global_set
+        from ui.screens import pick_dialog
+        cur = global_get("home_style", "panel")
+
+        def put(k):
+            global_set("home_style", k)
+            if self.sm.has_screen("crops"):
+                self.sm.remove_widget(self.sm.get_screen("crops"))
+            self.sm.add_widget(self._make_crops())
+            if self.sm.has_screen("settings"):
+                for w in self.sm.get_screen("settings").walk():
+                    if type(w).__name__ == "SettingsTab":
+                        w.refresh()
+                        break
+            self.toast("Listo: se verá al volver al inicio")
+
+        pick_dialog("Pantalla de inicio", [
+            (("✓ " if cur != "clasico" else "") + "Panel", "Todos los módulos en una pantalla, con el cultivo arriba",
+             lambda: put("panel")),
+            (("✓ " if cur == "clasico" else "") + "Clásico", "Fenología, AeonScout y Diseño flotando",
+             lambda: put("clasico"))])
+
     def pick_assistant(self):
         """Ajustes › Asistentes: cuándo aparecen Crono, Kairo y la mascota del cultivo."""
         from ui import assistant
@@ -983,7 +1059,7 @@ class FenoRubusApp(MDApp):
             return
         kvload.apply()
         if not self.sm.has_screen("crops"):
-            self.sm.add_widget(CropScreen(name="crops"))
+            self.sm.add_widget(self._make_crops())
         self._crops_ready = True
 
     def _launch_frame(self, *_):

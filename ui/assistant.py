@@ -37,7 +37,8 @@ COLORS = {"crono": "#C02058", "kairo": "#3B4A9E", "cultivo": "#A8184A"}
 
 # pantalla -> (personaje, frase). «cultivo» = la mascota del cultivo elegido.
 TIPS = {
-    "crops": ("kairo", "¡Hola! Elige «Fenología y mediciones» y tu cultivo para empezar."),
+    "crops": ("kairo", "¡Hola! Arriba eliges el cultivo; toca cualquier módulo para empezar."),
+    "gps_ensayos": ("kairo", "Quédate quieto en cada punto: yo promedio el GPS."),
     "start": ("cultivo", "¿Salimos al campo? Aquí están tus módulos."),
     "home": ("cultivo", "Elige la parcela y toma canopia y detalle."),
     "observation": ("cultivo", "Canopia y detalle; yo renombro las fotos."),
