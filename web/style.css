@@ -994,3 +994,19 @@ dialog.askunit h3 { margin: 0 0 4px; }
 dialog.askunit .askfind { width: 100%; margin: 6px 0 10px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
 dialog.askunit .askgrid { display: flex; flex-wrap: wrap; gap: 6px; max-height: 50vh; overflow: auto; }
 dialog.askunit .askfoot { display: flex; justify-content: space-between; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+
+/* Línea de tiempo · video suave */
+.tlpic .video { position: absolute; right: 66px; top: 16px; border: 0; border-radius: 99px; padding: 10px 14px; line-height: 1.1; background: rgba(0,0,0,.55); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+dialog.tlvideo { border: 0; padding: 0; background: #000; border-radius: 18px; width: min(1100px, 96vw); max-height: 96vh; overflow: hidden; }
+dialog.tlvideo::backdrop { background: rgba(0,0,0,.75); }
+.tlvwrap { position: relative; background: #000; }
+.tlvwrap canvas { display: block; margin: auto; max-width: 100%; max-height: calc(96vh - 70px); width: auto; height: auto; }
+.tlvwrap:fullscreen canvas { width: 100vw; height: 100vh; object-fit: contain; }
+.tlvload { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-weight: 600; }
+.tlvbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; background: #1b1f1d; }
+.tlvbar > button { border: 0; border-radius: 99px; padding: 8px 14px; background: #2c332f; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.tlvbar > button:disabled { opacity: .7; cursor: default; }
+.tlvbar input[type=range] { flex: 1 1 160px; accent-color: #A8184A; }
+.tlvbar .seg { display: inline-flex; background: #2c332f; border-radius: 99px; padding: 3px; }
+.tlvbar .seg button { border: 0; background: transparent; border-radius: 99px; padding: 7px 12px; font: inherit; font-weight: 600; color: #dfe6e0; cursor: pointer; }
+.tlvbar .seg button.on { background: #A8184A; color: #fff; }

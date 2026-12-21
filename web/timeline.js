@@ -158,7 +158,8 @@ function photos(body) {
   T.i = Math.min(Math.max(0, T.i), list.length - 1);
   body.innerHTML = `<div class="tlstage" id="tlstage" tabindex="0">
       <div class="tlpic"><img id="tlimg" alt=""><span class="bb" id="tlbb"></span><span class="when" id="tlwhen"></span>
-        <button class="play" id="tlplay" aria-label="Reproducir">▶</button></div>
+        <button class="play" id="tlplay" aria-label="Reproducir">▶</button>
+        <button class="video" id="tlvideo" title="Todas las fotos en secuencia, con transiciones suaves">🎬 Video</button></div>
       <button class="nav prev" id="tlprev" aria-label="Anterior">‹</button><button class="nav next" id="tlnext" aria-label="Siguiente">›</button>
     </div><div class="tlthumbs film" id="tlfilm">${list.map((x, k) =>
       `<button class="tlthumb${k === T.i ? " on" : ""}" data-k="${k}" style="--c:${COL_A}"><span class="ph"></span><em>${x.bbch ?? "–"}</em></button>`).join("")}</div>`;
@@ -184,7 +185,145 @@ function photos(body) {
     body.querySelector("#tlplay").textContent = "❚❚";
     T.play = setInterval(() => (document.body.contains(stage) ? show(T.i + 1) : stop()), 1400);
   };
+  body.querySelector("#tlvideo").onclick = () => { stop(); video(list, vname(T.a)); };
   show(T.i);
+}
+
+// ------------------------------------------------------------------ video suave
+// Las fotos de la variedad en secuencia sobre un lienzo: cada una se acerca lento (Ken Burns) y
+// se funde con la siguiente; el número BBCH cambia en la transición. Se puede ver a pantalla
+// completa y descargar como video (lo graba el navegador mientras se reproduce).
+async function video(list, name) {
+  const dlg = document.createElement("dialog");
+  dlg.className = "tlvideo";
+  dlg.innerHTML = `<div class="tlvwrap"><canvas id="tlvc" width="1280" height="720"></canvas>
+    <div class="tlvload" id="tlvload">Cargando fotos… 0/${list.length}</div></div>
+    <div class="tlvbar">
+      <button id="tlvpp">❚❚</button>
+      <div class="seg" id="tlvspd"><button data-s="1.6">Lento</button><button data-s="1" class="on">Normal</button><button data-s=".6">Rápido</button></div>
+      <input type="range" id="tlvpos" min="0" max="1000" value="0">
+      <button id="tlvfs" title="Pantalla completa">⛶</button>
+      <button id="tlvrec" title="Graba una vuelta completa y la descarga">⬇ Descargar video</button>
+      <button id="tlvx" title="Cerrar">✕</button>
+    </div>`;
+  document.body.appendChild(dlg);
+  dlg.showModal();
+  const cv = dlg.querySelector("#tlvc"), g = cv.getContext("2d");
+  const imgs = new Array(list.length).fill(null);
+  let loaded = 0;
+  await Promise.all(list.map(async (x, k) => {
+    const url = await X.photoUrl(x.path);
+    if (url) {
+      const im = new Image();
+      im.src = url;
+      try { await im.decode(); imgs[k] = im; } catch (e) { /* sin foto */ }
+    }
+    loaded++;
+    const l = dlg.querySelector("#tlvload");
+    if (l) l.textContent = `Cargando fotos… ${loaded}/${list.length}`;
+  }));
+  dlg.querySelector("#tlvload")?.remove();
+  const items = list.map((x, k) => ({ ...x, im: imgs[k] })).filter((x) => x.im);
+  if (!items.length) { g.fillStyle = "#222"; g.fillRect(0, 0, cv.width, cv.height); return; }
+  // el lienzo con la forma de las fotos (verticales: 3:4; horizontales: 16:9)
+  const asp = items.map((x) => x.im.width / x.im.height).sort((p, q) => p - q)[Math.floor(items.length / 2)];
+  if (asp < .9) { cv.width = 960; cv.height = 1280; } else if (asp < 1.2) { cv.width = 1080; cv.height = 1080; }
+  const K = Math.min(cv.width, cv.height) / 720;
+  let speed = 1, playing = true, t = 0, last = performance.now(), raf = 0, rec = null;
+  const HOLD = 1.6, FADE = 1.0;                  // segundos por foto y de transición (× velocidad)
+  const per = () => (HOLD + FADE) * speed;
+  const total = () => per() * items.length;
+  const ease = (u) => u * u * (3 - 2 * u);
+  const cover = (im, z, dx, dy) => {             // la foto llenando el lienzo, con su acercamiento
+    const W = cv.width, H = cv.height, r = Math.max(W / im.width, H / im.height) * z;
+    const w = im.width * r, h = im.height * r;
+    g.drawImage(im, (W - w) / 2 + dx, (H - h) / 2 + dy, w, h);
+  };
+  const frame = (time) => {
+    const k = Math.floor(time / per()) % items.length, u = (time % per()) / per();
+    const a = items[k], b = items[(k + 1) % items.length];
+    const holdU = HOLD / (HOLD + FADE);
+    const zA = 1 + .06 * (u), dir = k % 2 ? 1 : -1;
+    g.globalAlpha = 1;
+    cover(a.im, zA, dir * 18 * u, -10 * u);
+    let mix = 0;
+    if (u > holdU && items.length > 1) {
+      mix = ease((u - holdU) / (1 - holdU));
+      g.globalAlpha = mix;
+      cover(b.im, 1 + .06 * (mix * .15), 0, 0);
+      g.globalAlpha = 1;
+    }
+    const cur = mix > .5 ? b : a;
+    // degradados para leer los textos
+    const W = cv.width, H = cv.height;
+    let gr = g.createLinearGradient(0, 0, 0, 160 * K);
+    gr.addColorStop(0, "rgba(0,0,0,.55)"); gr.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, W, 160 * K);
+    gr = g.createLinearGradient(0, H - 220 * K, 0, H);
+    gr.addColorStop(0, "rgba(0,0,0,0)"); gr.addColorStop(1, "rgba(0,0,0,.6)");
+    g.fillStyle = gr; g.fillRect(0, H - 220 * K, W, 220 * K);
+    g.fillStyle = "#fff";
+    g.font = `700 ${40 * K}px system-ui, sans-serif`;
+    g.fillText(name, 40 * K, 70 * K);
+    g.font = `500 ${28 * K}px system-ui, sans-serif`;
+    g.globalAlpha = .9;
+    g.fillText(day(cur.week), 40 * K, 112 * K);
+    g.globalAlpha = 1;
+    const ba = a.bbch ?? null, bb = b.bbch ?? ba;
+    const val = ba === null ? "–" : String(Math.round(ba + ((bb ?? ba) - ba) * mix));
+    g.font = `800 ${120 * K}px system-ui, sans-serif`;
+    g.fillText(val, 40 * K, H - 48 * K);
+    g.font = `600 ${26 * K}px system-ui, sans-serif`;
+    g.globalAlpha = .85;
+    g.fillText("BBCH", 44 * K, H - 168 * K);
+    g.globalAlpha = 1;
+    // avance
+    g.fillStyle = "rgba(255,255,255,.25)"; g.fillRect(0, H - 6, W, 6);
+    g.fillStyle = COL_A; g.fillRect(0, H - 6, W * ((time % total()) / total()), 6);
+  };
+  const pos = dlg.querySelector("#tlvpos");
+  const loop = (now) => {
+    const dt = (now - last) / 1000;
+    last = now;
+    if (playing) t = (t + dt) % total();
+    frame(t);
+    pos.value = Math.round(1000 * t / total());
+    if (rec && t + dt >= total() - .05) { rec.stop(); rec = null; }
+    raf = requestAnimationFrame(loop);
+  };
+  raf = requestAnimationFrame(loop);
+  const pp = dlg.querySelector("#tlvpp");
+  pp.onclick = () => { playing = !playing; pp.textContent = playing ? "❚❚" : "▶"; };
+  pos.oninput = () => { t = total() * pos.value / 1000; };
+  dlg.querySelectorAll("#tlvspd [data-s]").forEach((b) => (b.onclick = () => {
+    const f = t / total(); speed = +b.dataset.s; t = f * total();
+    dlg.querySelectorAll("#tlvspd button").forEach((x) => x.classList.toggle("on", x === b));
+  }));
+  dlg.querySelector("#tlvfs").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : dlg.querySelector(".tlvwrap").requestFullscreen?.());
+  dlg.querySelector("#tlvrec").onclick = () => {
+    if (rec || !window.MediaRecorder || !cv.captureStream) { if (!window.MediaRecorder) alert("Este navegador no puede grabar video."); return; }
+    const type = ["video/mp4;codecs=avc1", "video/webm;codecs=vp9", "video/webm"].find((m) => MediaRecorder.isTypeSupported(m)) || "";
+    const chunks = [];
+    rec = new MediaRecorder(cv.captureStream(30), type ? { mimeType: type, videoBitsPerSecond: 6e6 } : {});
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    const btn = dlg.querySelector("#tlvrec");
+    rec.onstop = () => {
+      const blob = new Blob(chunks, { type: rec?.mimeType || type || "video/webm" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${name} · ${T.kind === "canopy" ? "canopia" : "detalle"}.${(type || "webm").includes("mp4") ? "mp4" : "webm"}`;
+      a.click();
+      btn.textContent = "⬇ Descargar video";
+      btn.disabled = false;
+    };
+    t = 0; playing = true; pp.textContent = "❚❚";
+    btn.textContent = "● Grabando una vuelta…";
+    btn.disabled = true;
+    rec.start(500);
+  };
+  const close = () => { cancelAnimationFrame(raf); if (rec) { try { rec.stop(); } catch (e) { /* */ } } dlg.close(); dlg.remove(); };
+  dlg.querySelector("#tlvx").onclick = close;
+  dlg.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
 }
 function stop() {
   if (T.play) clearInterval(T.play);
