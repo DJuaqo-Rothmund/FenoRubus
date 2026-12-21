@@ -3,8 +3,11 @@
 // sin marco, una tras otra, con el número del estado BBCH.
 //   init({ S, C, photoUrl }) una vez; render(box) cada vez que se abre la pestaña.
 let X = null;
-const T = { mode: "line", a: null, b: "", kind: "canopy", week: null, i: 0, season: null, play: null };
+const T = { mode: "line", a: null, b: "", kind: "canopy", week: null, i: 0, season: null, play: null, all: false };
 const COL_A = "#A8184A", COL_B = "#2E86C1";
+// «Todas»: una línea por variedad (o tratamiento) en el mismo gráfico, cada una con su color.
+const PAL = ["#A8184A", "#2E86C1", "#2E9E5B", "#E08A1E", "#7B4FC7", "#C0392B", "#16A2A2", "#B5651D",
+  "#D14D9E", "#5B6B2E", "#3B4A9E", "#8E9A12", "#6E4B3A", "#E5533D", "#1F7A8C", "#9C27B0"];
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const day = (iso) => { const [y, m, d] = iso.split("-").map(Number); return `${d} ${MONTHS[m - 1]}`; };
@@ -56,7 +59,8 @@ export function render(box) {
     <div class="tlbar">
       <div class="seg" id="tlmode"><button data-m="line" class="${T.mode === "line" ? "on" : ""}">Línea de tiempo</button><button data-m="photos" class="${T.mode === "photos" ? "on" : ""}">Fotos</button></div>
       <label class="tlsel"><i style="background:${COL_A}"></i><select id="tla">${opt(T.a)}</select></label>
-      ${T.mode === "line" ? `<label class="tlsel"><i style="background:${COL_B}"></i><select id="tlb">${opt(T.b, "Comparar con…")}</select></label>` : ""}
+      ${T.mode === "line" && !T.all ? `<label class="tlsel"><i style="background:${COL_B}"></i><select id="tlb">${opt(T.b, "Comparar con…")}</select></label>` : ""}
+      ${T.mode === "line" ? `<button id="tlall" class="tlallbtn${T.all ? " on" : ""}" title="Todas las curvas en el mismo gráfico">${T.all ? "✓ " : ""}Todas a la vez</button>` : ""}
       <div class="seg" id="tlkind"><button data-k="canopy" class="${T.kind === "canopy" ? "on" : ""}">Canopia</button><button data-k="detail" class="${T.kind === "detail" ? "on" : ""}">Detalle</button></div>
       ${seasons.length > 1 ? `<select id="tlseason" class="tlseason">${seasons.map((s) => `<option${s === T.season ? " selected" : ""}>${s}</option>`).join("")}</select>` : ""}
     </div>
@@ -64,6 +68,7 @@ export function render(box) {
   box.querySelectorAll("#tlmode [data-m]").forEach((b) => (b.onclick = () => { T.mode = b.dataset.m; render(box); }));
   box.querySelectorAll("#tlkind [data-k]").forEach((b) => (b.onclick = () => { T.kind = b.dataset.k; render(box); }));
   box.querySelector("#tla").onchange = (e) => { T.a = e.target.value; T.i = 0; render(box); };
+  if (box.querySelector("#tlall")) box.querySelector("#tlall").onclick = () => { T.all = !T.all; render(box); };
   if (box.querySelector("#tlb")) box.querySelector("#tlb").onchange = (e) => { T.b = e.target.value; render(box); };
   if (box.querySelector("#tlseason")) box.querySelector("#tlseason").onchange = (e) => { T.season = +e.target.value; T.week = null; render(box); };
   const body = box.querySelector("#tlbody");
@@ -73,15 +78,25 @@ export function render(box) {
 
 // ------------------------------------------------------------------ línea de tiempo
 function line(body) {
-  const sa = series(T.a), sb = T.b ? series(T.b) : [];
-  const weeks = [...new Set([...sa, ...sb].map((x) => x.week))].sort();
+  const sa = series(T.a), sb = T.b && !T.all ? series(T.b) : [];
+  const vs = vars();
+  const colOf = (uid) => PAL[Math.max(0, vs.findIndex((v) => v.uid === uid)) % PAL.length];
+  const all = T.all ? vs.map((v) => ({ uid: v.uid, name: v.name, col: colOf(v.uid), s: v.uid === T.a ? sa : series(v.uid) })) : [];
+  const ca = T.all ? colOf(T.a) : COL_A;
+  const weeks = [...new Set([...sa, ...sb, ...all.flatMap((x) => x.s)].map((x) => x.week))].sort();
   if (!weeks.includes(T.week)) T.week = [...sa].reverse().find((x) => x.photos.length)?.week || weeks[weeks.length - 1] || null;
-  body.innerHTML = `<div class="tlchart"><svg id="tlsvg"></svg></div>
-    <div class="tlstrip" id="tlsa"></div>${T.b ? `<div class="tlstrip" id="tlsb"></div>` : ""}
-    <div class="tlbig${T.b ? " two" : ""}" id="tlbig"></div>`;
+  const legend = T.all ? `<div class="tllegend">${all.map((x) => `<button data-v="${esc(x.uid)}" class="${x.uid === T.a ? "on" : ""}" style="--c:${x.col}"><i></i>${esc(x.name)}</button>`).join("")}</div>
+    <p class="muted tlhint">Toque una variedad (o su línea) para ver sus fotos abajo.</p>` : "";
+  body.innerHTML = `<div class="tlchart${T.all ? " tall" : ""}"><svg id="tlsvg"></svg></div>${legend}
+    <div class="tlstrip" id="tlsa"></div>${T.b && !T.all ? `<div class="tlstrip" id="tlsb"></div>` : ""}
+    <div class="tlbig${T.b && !T.all ? " two" : ""}" id="tlbig"></div>`;
+  body.querySelectorAll(".tllegend [data-v]").forEach((b) => (b.onclick = () => { T.a = b.dataset.v; line(body); }));
+  const sel = document.getElementById("tla");
+  if (sel && sel.value !== T.a) sel.value = T.a;
+  if (sel?.previousElementSibling) sel.previousElementSibling.style.background = ca;
   const svg = body.querySelector("#tlsvg");
   const draw = () => {
-    const W = svg.clientWidth || 600, H = 190, L = 34, R = 12, Tp = 12, B = 24;
+    const W = svg.clientWidth || 600, H = T.all ? 280 : 190, L = 34, R = 12, Tp = 12, B = 24;
     if (!weeks.length) { svg.innerHTML = ""; return; }
     const x0 = Date.parse(weeks[0]), x1 = Date.parse(weeks[weeks.length - 1]) || x0 + 1;
     const X_ = (w) => L + (W - L - R) * (weeks.length === 1 ? .5 : (Date.parse(w) - x0) / (x1 - x0));
@@ -91,7 +106,15 @@ function line(body) {
     const step = Math.max(1, Math.ceil(weeks.length / Math.max(2, Math.floor((W - L) / 70))));
     weeks.forEach((w, k) => { if (k % step === 0) g += `<text x="${X_(w)}" y="${H - 6}" text-anchor="middle">${day(w)}</text>`; });
     if (T.week) g += `<line x1="${X_(T.week)}" x2="${X_(T.week)}" y1="${Tp}" y2="${H - B}" class="now"/>`;
-    for (const [s, col] of [[sa, COL_A], [sb, COL_B]]) {
+    if (T.all) {                     // todas: finas y suaves; la elegida, encima y marcada
+      for (const x of [...all.filter((x) => x.uid !== T.a), ...all.filter((x) => x.uid === T.a)]) {
+        const pts = x.s.filter((r) => r.bbch !== null);
+        const on = x.uid === T.a;
+        if (pts.length > 1) g += `<polyline fill="none" stroke="${x.col}" stroke-width="${on ? 3.5 : 2}" stroke-opacity="${on ? 1 : .8}" stroke-linejoin="round" points="${pts.map((r) => `${X_(r.week)},${Y(r.bbch)}`).join(" ")}" data-v="${esc(x.uid)}" style="cursor:pointer"><title>${esc(x.name)}</title></polyline>`;
+        for (const r of pts) g += `<circle cx="${X_(r.week)}" cy="${Y(r.bbch)}" r="${on ? (r.week === T.week ? 6.5 : 4) : 2.8}" fill="${on && r.week === T.week ? "#fff" : x.col}" stroke="${x.col}" stroke-width="${on ? 2.5 : 1}" data-v="${esc(x.uid)}" data-w="${r.week}"><title>${esc(x.name)} · ${day(r.week)} · BBCH ${r.bbch}</title></circle>`;
+      }
+    }
+    for (const [s, col] of T.all ? [] : [[sa, COL_A], [sb, COL_B]]) {
       const pts = s.filter((x) => x.bbch !== null);
       if (pts.length > 1) g += `<polyline fill="none" stroke="${col}" stroke-width="3" stroke-linejoin="round" points="${pts.map((x) => `${X_(x.week)},${Y(x.bbch)}`).join(" ")}"/>`;
       for (const x of pts) g += `<circle cx="${X_(x.week)}" cy="${Y(x.bbch)}" r="${x.week === T.week ? 7 : 4.5}" fill="${x.week === T.week ? "#fff" : col}" stroke="${col}" stroke-width="3" data-w="${x.week}"/>`;
@@ -99,7 +122,8 @@ function line(body) {
     weeks.forEach((w) => { g += `<rect x="${X_(w) - 10}" y="${Tp}" width="20" height="${H - Tp - B}" fill="transparent" data-w="${w}"/>`; });
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
     svg.innerHTML = g;
-    svg.querySelectorAll("[data-w]").forEach((el) => (el.onclick = () => pick(el.dataset.w)));
+    svg.querySelectorAll("[data-w]").forEach((el) => (el.onclick = () => { if (el.dataset.v && el.dataset.v !== T.a) { T.a = el.dataset.v; T.week = el.dataset.w; line(body); } else pick(el.dataset.w); }));
+    svg.querySelectorAll("polyline[data-v]").forEach((el) => (el.onclick = () => { T.a = el.dataset.v; line(body); }));
   };
   const strip = (el, s, col) => {
     el.innerHTML = `<b style="color:${col}">${esc(vname(s === sa ? T.a : T.b))}</b><div class="tlthumbs">${s.map((x) =>
@@ -118,10 +142,10 @@ function line(body) {
       return `<div class="tlphoto" style="--c:${col}"><div class="ph${x?.photos.length ? "" : " nophoto"}" data-p="${esc(x?.photos[0] || "")}"></div>
         <span class="bb">${x?.bbch ?? "–"}</span><span class="nm">${esc(vname(vid))}</span></div>`;
     };
-    box.innerHTML = `<div class="tlwhen">${T.week ? day(T.week) : ""}</div>` + one(sa, T.a, COL_A) + (T.b ? one(sb, T.b, COL_B) : "");
+    box.innerHTML = `<div class="tlwhen">${T.week ? day(T.week) : ""}</div>` + one(sa, T.a, ca) + (T.b && !T.all ? one(sb, T.b, COL_B) : "");
     box.querySelectorAll(".ph[data-p]").forEach((el) => { if (el.dataset.p) img(el, el.dataset.p); });
   };
-  const pick = (w) => { T.week = w; draw(); strip(body.querySelector("#tlsa"), sa, COL_A); if (T.b) strip(body.querySelector("#tlsb"), sb, COL_B); big(); };
+  const pick = (w) => { T.week = w; draw(); strip(body.querySelector("#tlsa"), sa, ca); if (T.b && !T.all) strip(body.querySelector("#tlsb"), sb, COL_B); big(); };
   const ro = new ResizeObserver(draw);
   ro.observe(svg);
   pick(T.week);

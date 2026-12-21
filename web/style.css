@@ -927,9 +927,17 @@ main#rowfix { max-width: none; padding: 8px 12px; display: flex; flex-direction:
 .tlbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .tlsel { display: inline-flex; align-items: center; gap: 6px; background: var(--card, #fff); border: 1px solid #dfe6e0; border-radius: 99px; padding: 2px 4px 2px 12px; }
 .tlsel i { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.tlallbtn { border: 1px solid #dfe6e0; background: var(--card, #fff); border-radius: 99px; padding: 8px 14px; font: inherit; font-weight: 700; cursor: pointer; color: #1F3B2D; }
+.tlallbtn.on { background: #1F3B2D; color: #fff; border-color: #1F3B2D; }
+.tllegend { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
+.tllegend button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #dfe6e0; background: var(--card, #fff); border-radius: 99px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+.tllegend button i { width: 12px; height: 12px; border-radius: 50%; background: var(--c); }
+.tllegend button.on { border-color: var(--c); box-shadow: 0 0 0 2px var(--c) inset; font-weight: 700; }
+.tlhint { margin: 2px 0 6px; font-size: 12.5px; }
 .tlsel select, .tlseason { border: 0; background: transparent; font: inherit; font-weight: 600; padding: 8px 6px; max-width: 46vw; }
 .tlchart { background: #fff; border-radius: 16px; padding: 6px; }
 .tlchart svg { width: 100%; height: 190px; display: block; }
+.tlchart.tall svg { height: 280px; }
 .tlchart text { font-size: 11px; fill: #6e7e75; }
 .tlchart .grid { stroke: #eef2ef; }
 .tlchart .now { stroke: #1f3b2d; stroke-dasharray: 4 4; }
