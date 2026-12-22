@@ -38,6 +38,11 @@ def app():
     return MDApp.get_running_app()
 
 
+def _fs(v):
+    """Letra de las tarjetas: crece con la del teléfono, pero hasta donde cabe sin cortarse."""
+    return min(sp(v), dp(v * 1.08))
+
+
 def _avatar(num, default):
     try:
         return theme.avatar_file(num) or default
@@ -120,11 +125,13 @@ class Tile(ButtonBehavior, FloatLayout):
             self.icon = Image(source=src, fit_mode="contain", mipmap=True, size_hint=(None, None))
         self.add_widget(self.icon)
         big = wide and kw.get("height", 0) > dp(90)
-        self.lbl = MDLabel(text=title, bold=True, font_size=sp((17 if big else 14.5) if wide else 12.5), line_height=.9, halign="left" if wide else "center",
-                           theme_text_color="Custom", text_color=theme.on_bg(color),
-                           size_hint=(None, None), valign="middle")
-        self.sub = MDLabel(text=detail, font_size=sp((13 if big else 11.5) if wide else 10.5), halign="left" if wide else "center",
-                           theme_text_color="Custom", text_color=c(theme.MUTED), size_hint=(None, None))
+        # Label de Kivy: MDLabel repone la letra de su estilo y no respeta el tamaño pedido.
+        from kivy.uix.label import Label
+        al = "left" if wide else "center"
+        self.lbl = Label(text=title, bold=True, font_size=_fs((17 if big else 15) if wide else 14), line_height=.9,
+                         halign=al, valign="middle", color=theme.on_bg(color), size_hint=(None, None))
+        self.sub = Label(text=detail, font_size=_fs((13.5 if big else 12.5) if wide else 12), halign=al, valign="middle",
+                         color=c(theme.MUTED), size_hint=(None, None))
         self.add_widget(self.lbl)
         self.add_widget(self.sub)
         self.bind(pos=self._lay, size=self._lay, pop=self._anim, press=self._anim)
@@ -198,22 +205,26 @@ class CropButton(ButtonBehavior, MDBoxLayout):
     """El cultivo elegido como lista desplegable: el fruto dibujado, su nombre y ▾."""
 
     def __init__(self, on_pick, **kw):
-        super().__init__(size_hint=(None, None), height=dp(46), padding=(dp(8), 0, dp(14), 0), spacing=dp(8), **kw)
+        super().__init__(size_hint=(1, None), height=dp(52), padding=(dp(12), 0, dp(14), 0), spacing=dp(10), **kw)
         self.on_pick = on_pick
         with self.canvas.before:
             Color(*c(theme.SURFACE, .9 if not theme.is_dark() else .12))
-            self._bg = RoundedRectangle(radius=[dp(23)])
+            self._bg = RoundedRectangle(radius=[dp(26)])
             Color(*c(theme.BERRY, .35))
             self._ln = Line(width=dp(1.1))
         self.bind(pos=self._lay, size=self._lay)
         self.img = Image(size_hint=(None, None), size=(dp(34), dp(34)), pos_hint={"center_y": .5}, mipmap=True)
-        self.name = MDLabel(bold=True, font_size=sp(15), theme_text_color="Custom", text_color=c(theme.LEAF_DARK),
-                            size_hint=(None, 1), halign="left", valign="middle")
-        self.kind = MDLabel(font_size=sp(11.5), theme_text_color="Custom", text_color=c(theme.MUTED),
-                            size_hint=(None, 1), halign="left", valign="middle")
+        # Label de Kivy (no MDLabel): el ancho sale del texto y nunca se parte en líneas,
+        # tampoco con la letra grande del teléfono.
+        from kivy.uix.label import Label
+        self.name = Label(bold=True, font_size=sp(16), color=c(theme.LEAF_DARK), size_hint=(None, 1))
+        self.name.bind(texture_size=lambda w, v: setattr(w, "width", v[0]))
+        self.kind = Label(font_size=sp(12.5), color=c(theme.MUTED), halign="left", valign="middle",
+                          shorten=True, shorten_from="right", max_lines=1)
+        self.kind.bind(size=lambda w, v: setattr(w, "text_size", v))
         from kivymd.uix.label import MDIcon
         arrow = MDIcon(icon="chevron-down", theme_text_color="Custom", text_color=c(theme.BERRY),
-                       size_hint=(None, 1), width=dp(22))
+                       size_hint=(None, None), size=(dp(24), dp(24)), pos_hint={"center_y": .5})
         for w in (self.img, self.name, self.kind, arrow):
             self.add_widget(w)
         self.refresh()
@@ -225,14 +236,10 @@ class CropButton(ButtonBehavior, MDBoxLayout):
         self.img.source = theme.fruit_icon(cid)
         self.name.text = row[1]
         self.kind.text = f"{row[2]} · {row[3]}"
-        for lb in (self.name, self.kind):
-            lb.texture_update()
-            lb.width = lb.texture_size[0] + dp(2)
-        self.width = dp(8 + 34 + 8 + 8 + 8 + 22 + 14) + self.name.width + self.kind.width
 
     def _lay(self, *_):
         self._bg.pos, self._bg.size = self.pos, self.size
-        self._ln.rounded_rectangle = (self.x, self.y, self.width, self.height, dp(23))
+        self._ln.rounded_rectangle = (self.x, self.y, self.width, self.height, dp(26))
 
     def on_release(self):
         self.on_pick()
@@ -281,12 +288,8 @@ class AeonHome(MDScreen):
         head.add_widget(col)
         b.add_widget(head)
         # cultivo
-        row = MDBoxLayout(size_hint_y=None, height=dp(50))
-        row.add_widget(Widget(size_hint_x=None, width=0))
-        self.crop_btn = CropButton(self.pick_crop, pos_hint={"center_y": .5})
-        row.add_widget(self.crop_btn)
-        row.add_widget(Widget())
-        b.add_widget(row)
+        self.crop_btn = CropButton(self.pick_crop)
+        b.add_widget(self.crop_btn)
         # secciones
         from kivy.core.window import Window
         W = Window.width - dp(32)
