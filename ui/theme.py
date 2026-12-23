@@ -71,7 +71,7 @@ AEON_IAPLUS = resource_path("assets", "ui", "aeon_iaplus.png")
 AI_AURA = resource_path("assets", "ui", "ai_aura.png")             # aura estelar detrás de IA+
 CYBER_BERRY = resource_path("assets", "ui", "cyber_berry.png")     # Entrenador IA (tarjeta en IA+)
 CYBER_GAMES = resource_path("assets", "ui", "cyber_berry_games.png")   # Juegos IA (inicio, con «GAMES»)
-WORDMARK = resource_path("assets", "ui", "wordmark.png")
+WORDMARK = resource_path("assets", "crops", "frambuesa", "module_name.png")
 # Frambuesas ilustradas (vista previa): color = semana con registro; gris = sin registro.
 BERRY_KEYS = ("meeker", "wakefield", "lagorai", "cascade_harvest", "codigo_11", "codigo_24",
               "codigo_31", "codigo_55", "codigo_81")
@@ -89,7 +89,7 @@ def berry_art(*names: str, gray: bool = False) -> str:
         t = t.replace("n°", "").replace("nº", "").replace("no.", "")
         return "_".join(w for w in "".join(ch if ch.isalnum() else " " for ch in t).split())
 
-    if crop_id != "frambuesa":     # PhenoBlue / PhenoCran: su fruto (gris sin registro)
+    if crop_id != "frambuesa":     # Arándano / Cranberry: su fruto (gris sin registro)
         return resource_path("assets", "crops", crop_id, "fruit_gris.png" if gray else "fruit.png")
     keys = [slug(n) for n in names if n]
     key = next((k for k in keys if k in BERRY_KEYS), None)
@@ -97,7 +97,6 @@ def berry_art(*names: str, gray: bool = False) -> str:
         base = keys[0] if keys else ""
         key = BERRY_KEYS[zlib.crc32(base.encode()) % len(BERRY_KEYS)]
     return resource_path("assets", "ui", "berries", f"{key}{'_gris' if gray else ''}.png")
-   # letra «PhenoRubus App»
 # Pantalla de inicio: botones circulares e ícono de la IA (frambuesa-cerebro delineada)
 START_ID = resource_path("assets", "ui", "start_id.png")           # trazo frambuesa
 START_PREDIO = resource_path("assets", "ui", "start_predio.png")   # trazo verde

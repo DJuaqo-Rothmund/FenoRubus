@@ -1,6 +1,6 @@
 """
-PhenoRubus — Cuaderno de campo digital para el seguimiento fenológico y
-biométrico de ensayos en frambueso (Rubus idaeus).
+AeonCrop — Cuaderno de campo digital para el seguimiento fenológico y
+biométrico de ensayos (frambueso, arándano y cranberry).
 
 Punto de entrada y navegación KivyMD.
 
@@ -98,7 +98,7 @@ MIME = {".html": "text/html", ".zip": "application/zip", ".sqlite3": "applicatio
         ".pdf": "application/pdf"}
 
 
-class FenoRubusApp(MDApp):
+class AeonCropApp(MDApp):
     title = "AeonCrop"
     # Escala de los botones grandes del inicio: 1 en teléfono, hasta 1,6 en tablet.
     from kivy.properties import NumericProperty as _NP
@@ -121,7 +121,7 @@ class FenoRubusApp(MDApp):
             clip.install()       # copiar/pegar en español y con el portapapeles real de Android
         except Exception as exc:  # noqa: BLE001
             print("clip:", exc)
-        # Cultivo (PhenoRubus, PhenoBlue o PhenoCran) y estilo: los últimos elegidos. Al abrir
+        # Cultivo (frambuesa, arándano o cranberry) y estilo: los últimos elegidos. Al abrir
         # se muestra igual la pantalla de cultivos; el último queda precargado detrás.
         import crops
         from platform_utils import global_get
@@ -1594,7 +1594,7 @@ class FenoRubusApp(MDApp):
         options = [
             ("WhatsApp", "Enviar como documento", lambda: self.share_file(path, target="whatsapp")),
             ("Correo electrónico", mail_note, lambda: self.send_email(path)),
-            ("Guardar en el teléfono", "Descargas › PhenoRubus", lambda: self.save_file(path)),
+            ("Guardar en el teléfono", "Descargas › AeonCrop", lambda: self.save_file(path)),
             ("Guardar en Google Drive", "Carpeta de la semana en «AeonCrop»"
              if self.db.get_setting("drive_enabled", False) else "Primero conecte Drive en Ajustes",
              lambda: self.save_to_drive(path)),
@@ -1715,4 +1715,4 @@ class FenoRubusApp(MDApp):
 
 
 if __name__ == "__main__":
-    FenoRubusApp().run()
+    AeonCropApp().run()

@@ -632,10 +632,10 @@ class AILabScreen(MDScreen):
     def save_template(self):
         from importer import write_template
         a = app()
-        path = write_template(os.path.join(data_subdir("tmp"), "plantilla_historico_phenorubus.csv"))
+        path = write_template(os.path.join(data_subdir("tmp"), "plantilla_historico_aeoncrop.csv"))
         try:
             a.media.save_public(path, "text/csv")
-            a.toast("Plantilla guardada en Descargas/PhenoRubus")
+            a.toast("Plantilla guardada en Descargas/AeonCrop")
         except Exception as exc:  # noqa: BLE001
             a.toast(f"No se pudo guardar: {exc}")
 

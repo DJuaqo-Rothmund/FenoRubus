@@ -1,4 +1,4 @@
-// PhenoRubus Web · Cuaderno de campo (= ui/notebook.py): línea de tiempo por día; cada día con
+// AeonCrop Web · Cuaderno de campo (= ui/notebook.py): línea de tiempo por día; cada día con
 // una o más hojas (‹ › o deslizando hacia el lado) de texto que se guarda solo y escritura a
 // mano; fotos pegadas sobre la hoja (se mueven, agrandan y giran) y lápiz sobre la foto (mouse,
 // dedo o lápiz con presión). Usa las mismas tablas que la app (notebook_entries / notebook_photos).

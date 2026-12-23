@@ -371,7 +371,7 @@ class SettingsTab(MDScreen):
                 if a.db.get_setting("drive_enabled", False):
                     a.drive.enqueue(None, path, remote=f"Respaldos/{os.path.basename(path)}")
                 size = os.path.getsize(path) / 1e6
-                msg = (f"Copia guardada en Descargas › PhenoRubus: {os.path.basename(path)} "
+                msg = (f"Copia guardada en Descargas › AeonCrop: {os.path.basename(path)} "
                        f"({size:.1f} MB)" + (" · también se sube a Drive" if a.db.get_setting(
                            "drive_enabled", False) else ""))
                 Clock.schedule_once(lambda *_: (self._busy(msg), a.toast("Copia de seguridad lista"),
@@ -384,7 +384,7 @@ class SettingsTab(MDScreen):
 
     def _offer_share(self, path):
         confirm("Copia de seguridad lista",
-                "Quedó en Descargas › PhenoRubus. ¿Quiere además enviarla (Drive, correo, WhatsApp…)?",
+                "Quedó en Descargas › AeonCrop. ¿Quiere además enviarla (Drive, correo, WhatsApp…)?",
                 [("Compartir", lambda: app().share_file(path, "application/zip"))])
 
     def restore_backup(self):

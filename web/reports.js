@@ -2,8 +2,8 @@
 // Cada informe se abre en una pestaña nueva con «Imprimir / Guardar PDF».
 import * as C from "./core.js";
 import * as ST from "./stats.js";
-const SPECIES = { PhenoRubus: "Rubus idaeus", PhenoBlue: "Vaccinium corymbosum", PhenoCran: "Vaccinium macrocarpon" };
-const FRUIT = { PhenoRubus: "frambueso", PhenoBlue: "arándano", PhenoCran: "cranberry" };
+const SPECIES = { Frambuesa: "Rubus idaeus", Arándano: "Vaccinium corymbosum", Cranberry: "Vaccinium macrocarpon" };
+const FRUIT = { Frambuesa: "frambueso", Arándano: "arándano", Cranberry: "cranberry" };
 
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const wkShort = (w) => C.weekShort(w);
@@ -42,9 +42,9 @@ export function makeReports(ctx) {
 .toolbar button.p{background:#9c3350;color:#fff;border-color:#9c3350}
 @media print{.toolbar{display:none}}</style></head><body><div class="wrap">
 <div class="toolbar"><button onclick="window.close()">Cerrar</button><button class="p" onclick="window.print()">Imprimir / Guardar PDF</button></div>
-<header class="doc"><div class="kicker">${ctx.plain ? "" : "Cuaderno de campo · "}${esc(SPECIES[ctx.crop] || SPECIES.PhenoRubus)} · Escala BBCH</div>
+<header class="doc"><div class="kicker">${ctx.plain ? "" : "Cuaderno de campo · "}${esc(SPECIES[ctx.crop] || SPECIES.Frambuesa)} · Escala BBCH</div>
 <h1>${esc(title)}</h1><div class="sub">${esc(subtitle)}</div>
-<div class="meta">${ctx.noDate ? "" : `<span>Generado: ${esc(now)}</span>`}${ctx.plain ? "" : `<span>${esc(ctx.crop || "PhenoRubus")} · AeonCrop Web · ${esc(ctx.ws.name || ctx.ws.code)}</span>`}${meta.map((m) => `<span>${esc(m)}</span>`).join("")}</div></header>
+<div class="meta">${ctx.noDate ? "" : `<span>Generado: ${esc(now)}</span>`}${ctx.plain ? "" : `<span>${esc(ctx.crop || "Frambuesa")} · AeonCrop Web · ${esc(ctx.ws.name || ctx.ws.code)}</span>`}${meta.map((m) => `<span>${esc(m)}</span>`).join("")}</div></header>
 ${content}
 ${ctx.plain ? "" : `<footer class="doc"><span>AeonCrop — seguimiento fenológico y biométrico de ensayos en ${esc(FRUIT[ctx.crop] || "frambueso")}.</span>
 <span>Estados BBCH asignados por el evaluador.</span></footer>`}</div></body></html>`;
@@ -65,7 +65,7 @@ ${ctx.plain ? "" : `<footer class="doc"><span>AeonCrop — seguimiento fenológi
 
   // Eje BBCH (= reporter.BbchAxis): en frambuesa la floricaña salta 30–39 (sin brotes) y la
   // primocaña parte en 30. Los códigos no cambian, solo su lugar en el eje.
-  const rubus = () => (ctx.crop || "PhenoRubus") === "PhenoRubus";
+  const rubus = () => (ctx.crop || "Frambuesa") === "Frambuesa";
   function axisOf(kind) {
     if (kind === "primo") return { f: (v) => Math.max(0, Math.min(1, (v - 30) / 69)), ticks: [30, 40, 50, 60, 70, 80, 99] };
     if (!rubus()) return { f: (v) => Math.max(0, Math.min(1, v / 99)), ticks: [0, 20, 40, 60, 80, 99] };

@@ -1,4 +1,4 @@
-// PhenoRubus Web · «SEMANA x · COMPLETADA» con serpentinas y papel picado (= ui/celebrate.py).
+// AeonCrop Web · «SEMANA x · COMPLETADA» con serpentinas y papel picado (= ui/celebrate.py).
 // Se cierra sola a los 3,6 s o con un toque.
 const PALETTE = ["#A8184A", "#E0718F", "#6FA86A", "#2F6B4F", "#F4B400", "#4FC3F7", "#FF8A65", "#BA68C8"];
 const DURATION = 3600, PIECES = 70, STREAMERS = 12;

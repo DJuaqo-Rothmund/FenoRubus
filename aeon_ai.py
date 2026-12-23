@@ -169,7 +169,7 @@ def _java():
     global _det
     if _det is None:
         from jnius import autoclass
-        _det = autoclass("org.rubus.fenorubus.AeonDetector")
+        _det = autoclass("org.aeoncrop.AeonDetector")
     return _det
 
 
@@ -202,7 +202,7 @@ def detect(image_path: str, keys: list[str], model: dict | None = None) -> list[
     imgsz = int(meta.get("imgsz") or 640)
     if is_android():
         from jnius import autoclass
-        det = autoclass("org.rubus.fenorubus.AeonDetector")
+        det = autoclass("org.aeoncrop.AeonDetector")
         text = det.detect(model["path"], image_path, imgsz, float(CONF), float(IOU), MAX_BOXES)
     else:
         try:

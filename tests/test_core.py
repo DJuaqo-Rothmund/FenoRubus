@@ -439,7 +439,7 @@ def test_drive_backup_queue_with_fake_api(db, tmp_path):
     names = [m["name"] for m in folders.values()]
     start = dt.date.fromisoformat(week["start_date"])
     iso_w, iso_y = start.isocalendar()[1], start.isocalendar()[0]
-    assert names[:2] == ["AeonCrop", "PhenoRubus"] and f"Año {iso_y}" in names
+    assert names[:2] == ["AeonCrop", "Frambuesa"] and f"Año {iso_y}" in names
     week_dir = f"Semana {iso_w:02d} · {start:%d-%m-%Y}"
     assert week_dir in names                      # carpeta por semana de muestreo
     wk = next(fid for fid, m in folders.items() if m["name"] == week_dir)
@@ -513,7 +513,7 @@ def test_restore_old_sqlite_relinks_public_photos(db, tmp_path, monkeypatch):
         label = {"canopy": "canopia", "detail": "detalle"}[r["kind"]]
         stamp = r["captured_at"][:10] + "_" + r["captured_at"][11:19].replace(":", "")
         shutil.copyfile(r["path"], public / f"{slugify(r['name'])}_S{r['week_number']:02d}_{label}_{stamp}.jpg")
-    backup = tmp_path / "fenorubus_20260928.sqlite3"
+    backup = tmp_path / "aeoncrop_20260928.sqlite3"
     dt_._checkpoint_copy(db, str(backup))
     for r in db.query("SELECT path FROM photos"):
         os.remove(r["path"])
@@ -1031,7 +1031,7 @@ def test_pdf_reports_all_kinds_and_photo_mode(db, tmp_path):
     rep.photo_mode = "canopy"
     canopy_pdf = rep.weekly(w["id"], "pdf").path
     assert full == 2 * only_detail == 2 * jpeg_count(canopy_pdf)    # 2 variedades × 2 tipos
-    data = pypdf.PdfReader(canopy_pdf).attachments["phenorubus_semanal.json"][0]
+    data = pypdf.PdfReader(canopy_pdf).attachments["aeoncrop_semanal.json"][0]
     import json
     cards = [c for c in json.loads(data)["cards"] if c["photos"]]
     assert len(cards) == 2 and all(set(c["photos"]) == {"canopy"} for c in cards)
@@ -1995,7 +1995,8 @@ def test_drive_sync_many_photos_batched_and_parallel(tmp_path):
     finally:
         sync_drive.MAX_DOWNLOADS = monkey_limit
     assert r["received"] >= 12 and r["downloaded"] == 50 and r["pending_photos"] == 40
-    assert fake.queries < 18                # 3 consultas de fotos, no 90 (+3 de rendimiento)
+    assert fake.queries < 20                # 3 consultas de fotos, no 90 (+3 de rendimiento, +2 por
+                                                # buscar el nombre anterior de la carpeta: una vez por equipo)
     r = pc.run(manual=True)                 # «Sincronizar»: el resto de una vez
     assert r["downloaded"] == 40 and r["pending_photos"] == 0
     for k, name in enumerate(names):
@@ -2145,7 +2146,7 @@ def test_training_labels_merge_with_web(tmp_path):
     cel, cws, copen, cdir = _device(tmp_path, "cel", fake)
     cel.run()
     # La web ya guardó marcas de una foto (y una más antigua de la que se marcará aquí).
-    root = next(k for k, f in fake.files.items() if f["name"] == "PhenoRubus" and f["folder"])
+    root = next(k for k, f in fake.files.items() if f["name"] == "Frambuesa" and f["folder"])
     fake.files["td"] = {"name": "Entrenamiento IA", "parents": [root], "data": b"", "folder": True}
     web = {"version": 1, "photos": {
         "a.jpg": {"w": 10, "h": 10, "boxes": [{"c": "flor", "x": .1, "y": .1, "w": .2, "h": .2}], "ts": "2026-10-26T10:00:00.000"},
@@ -2241,7 +2242,7 @@ def test_extra_photos_list_recursive_and_keys(tmp_path, monkeypatch):
     """Fotos extra: la carpeta «IA+ Conocimiento ampliado» con subcarpetas (subidas desde la
     web) se lista completa; la clave en marcas.json lleva la ruta («ext/2024/Regina/x.jpg»)."""
     import urllib.parse
-    monkeypatch.setenv("FENORUBUS_DATA", str(tmp_path))
+    monkeypatch.setenv("AEONCROP_DATA", str(tmp_path))
     import extra_photos as ex
     tree = {
         "F": [{"id": "s1", "name": "2024", "mimeType": ex.FOLDER_MIME},
@@ -2346,8 +2347,8 @@ def test_extra_sampling_from_web_bundle(tmp_path):
 
 
 def test_drive_root_moves_legacy_folder(db):
-    """La carpeta antigua «PhenoRubus · Imágenes de Fenología» pasa a «AeonCrop/PhenoRubus»
-    (se mueve y se renombra: todo lo respaldado sigue ahí); arándano usa «AeonCrop/PhenoBlue»."""
+    """La carpeta antigua «PhenoRubus · Imágenes de Fenología» pasa a «AeonCrop/Frambuesa»
+    (se mueve y se renombra: todo lo respaldado sigue ahí); arándano usa «AeonCrop/Arándano»."""
     import json
     import urllib.parse
     import crops
@@ -2386,7 +2387,7 @@ def test_drive_root_moves_legacy_folder(db):
     rid = drive.root_id()
     assert rid == "old" and patched == ["old"]
     top = tree["old"]["parents"][0]
-    assert tree[top]["name"] == "AeonCrop" and tree["old"]["name"] == "PhenoRubus"
+    assert tree[top]["name"] == "AeonCrop" and tree["old"]["name"] == "Frambuesa"
     assert drive.root_id() == "old" and patched == ["old"]          # en caché: una sola vez
     # Cada conexión queda atada a su cultivo: activar otro no cambia su carpeta.
     crops.activate("arandano")
@@ -2394,7 +2395,7 @@ def test_drive_root_moves_legacy_folder(db):
         assert drive.root_id() == "old"
         db.set_setting("drive_folders", {})
         blue = DriveBackup(db, authorizer=Auth(), transport=transport, metered=lambda: False).root_id()
-        assert tree[blue] == {"name": "PhenoBlue", "parents": [top]}
+        assert tree[blue] == {"name": "Arándano", "parents": [top]}
     finally:
         crops.activate("frambuesa")
 
@@ -2482,7 +2483,7 @@ def test_drive_top_folder_renamed_to_aeoncrop(db):
 
 
 def test_drive_duplicate_folders_are_merged(db):
-    """Dos «PhenoBlue» (creadas a la vez por dos hilos en versiones anteriores): todo pasa a
+    """Dos «Arándano» (creadas a la vez por dos hilos en versiones anteriores): todo pasa a
     la más antigua, juntando también las subcarpetas repetidas, y la copia va a la papelera."""
     import json
     import urllib.parse
@@ -2490,8 +2491,8 @@ def test_drive_duplicate_folders_are_merged(db):
     from drive_backup import DriveBackup
 
     tree = {"top": {"name": "AeonCrop", "parents": ["root"], "t": "1"},
-            "b1": {"name": "PhenoBlue", "parents": ["top"], "t": "2"},
-            "b2": {"name": "PhenoBlue", "parents": ["top"], "t": "3"},
+            "b1": {"name": "Arándano", "parents": ["top"], "t": "2"},
+            "b2": {"name": "Arándano", "parents": ["top"], "t": "3"},
             "s1": {"name": "Sincronización", "parents": ["b1"], "t": "4"},
             "s2": {"name": "Sincronización", "parents": ["b2"], "t": "5"},
             "f1": {"name": "a.json", "parents": ["s2"], "t": "6", "file": True},
@@ -3109,7 +3110,7 @@ def test_drive_subfolder_per_parcel_in_id(tmp_path):
 
 
 def test_reorganize_files_uploaded_by_other_app(tmp_path):
-    """Fotos de las primeras semanas subidas por OTRA app (PhenoRubus) o equipo: no están en
+    """Fotos de las primeras semanas subidas por OTRA app o equipo: no están en
     la cola de este teléfono, pero al sincronizar se buscan por nombre y pasan a su carpeta
     (semana y parcela); la carpeta vieja vacía va a la papelera."""
     from drive_backup import DriveBackup
@@ -3381,7 +3382,7 @@ def test_drive_ordering_only_when_something_changed_and_not_repeated_after_error
 
 def test_yield_estimate_counts_boxes_and_drive_folder(tmp_path):
     """Estimación de rendimiento: conteo por foto (a mano o desde las cajas de IA+), la
-    extrapolación a frutos por planta y kg/ha, y las fotos en «AeonCrop/PhenoRubus/
+    extrapolación a frutos por planta y kg/ha, y las fotos en «AeonCrop/Frambuesa/
     Estimaciones de rendimiento/<fecha · lugar · sector>/» (aparte de I+D y Predio) con la
     planilla estimaciones.csv."""
     import crops
@@ -3419,9 +3420,9 @@ def test_yield_estimate_counts_boxes_and_drive_folder(tmp_path):
                                      crop=crops.get("frambuesa")))
     assert rd.run() == 3
     live = fake.live()
-    folder = "AeonCrop/PhenoRubus/Estimaciones de rendimiento/2026-11-09 · Nuevas variedades · Meeker/"
+    folder = "AeonCrop/Frambuesa/Estimaciones de rendimiento/2026-11-09 · Nuevas variedades · Meeker/"
     assert sum(x.startswith(folder) for x in live) == 3
-    assert "AeonCrop/PhenoRubus/Estimaciones de rendimiento/estimaciones.csv" in live
+    assert "AeonCrop/Frambuesa/Estimaciones de rendimiento/estimaciones.csv" in live
     # Cambiar el sector: las fotos ya subidas pasan a la carpeta nueva (sin subirlas de nuevo).
     d.update_set(sid, sector="Regina")
     rd.run()
@@ -3728,7 +3729,7 @@ def test_report_templates_belong_to_the_account_and_travel_by_drive(tmp_path, mo
     fake = FakeDrive()
 
     def on(device):            # cada equipo con su propio archivo global
-        monkeypatch.setenv("FENORUBUS_DATA", str(tmp_path / f"g-{device}"))
+        monkeypatch.setenv("AEONCROP_DATA", str(tmp_path / f"g-{device}"))
         platform_utils.reset_global_cache()
 
     on("cel")

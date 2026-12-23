@@ -407,7 +407,7 @@
   "9": "#A07D4F"
  },
  "crops": {
-  "PhenoBlue": {
+  "Arándano": {
    "stages": [
     {
      "code": 0,
@@ -593,7 +593,7 @@
     "8": "#4A5E9E"
    }
   },
-  "PhenoCran": {
+  "Cranberry": {
    "stages": [
     {
      "code": 0,
@@ -761,7 +761,7 @@
     "9": "#8A6A4A"
    }
   },
-  "PhenoRubus": {
+  "Frambuesa": {
    "stages": [
     {
      "code": 0,

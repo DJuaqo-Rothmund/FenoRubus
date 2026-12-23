@@ -146,7 +146,7 @@ class LogoAnim(Widget):
 
 
 class CropLogoAnim(Widget):
-    """Logo animado simple de PhenoBlue y PhenoCran (mientras tengan su logo definitivo):
+    """Logo animado simple de Arándano y Cranberry (mientras tengan su logo definitivo):
     el fruto entra creciendo con un pequeño rebote y luego «respira». Misma interfaz que
     LogoAnim (start, stop, sync, t)."""
 

@@ -8,7 +8,7 @@ años, de otros lugares…), en una carpeta propia de Drive:
         20261028-153012-extra.jpg          ← sacadas o elegidas en el teléfono
         2024/Regina/IMG_1234.jpg           ← subidas desde la web (con sus subcarpetas)
 
-La app solo ve los archivos que ella misma (o la web de PhenoRubus) subió: así funciona el
+La app solo ve los archivos que ella misma (o la web de AeonCrop) subió: así funciona el
 permiso de Drive que usa (drive.file). Por eso las fotos de afuera se suben desde la web
 («IA+» › «Subir fotos extra»), que respeta las subcarpetas.
 

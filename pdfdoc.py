@@ -95,7 +95,7 @@ def _pdf_text_string(s: str) -> str:
 class PDFDoc:
     K = 0.5523  # aproximación de un cuarto de círculo con Bézier
 
-    def __init__(self, title: str = "", author: str = "PhenoRubus"):
+    def __init__(self, title: str = "", author: str = "AeonCrop"):
         self.title, self.author = title, author
         self.pages: list[list[str]] = []
         self.annots: list[list[tuple]] = []
@@ -322,7 +322,7 @@ class PDFDoc:
         objs[catalog] = f"<< /Type /Catalog /Pages {pages_id} 0 R{names} >>".encode("latin-1")
         now = _dt.datetime.now().strftime("D:%Y%m%d%H%M%S")
         info = new(f"<< /Title {_pdf_text_string(self.title)} /Author {_pdf_text_string(self.author)} "
-                   f"{'' if getattr(self, 'plain', False) else '/Producer (PhenoRubus) '}"
+                   f"{'' if getattr(self, 'plain', False) else '/Producer (AeonCrop) '}"
                    f"{'' if getattr(self, 'no_date', False) else f'/CreationDate ({now}) '}>>".encode("latin-1"))
 
         out = io.BytesIO()

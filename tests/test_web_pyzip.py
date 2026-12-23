@@ -17,9 +17,9 @@ SCRIPT = r"""
 import json, os, sys
 app, data, bundle = sys.argv[1:4]
 sys.path.insert(0, app)
-os.environ["FENORUBUS_DATA"] = data
+os.environ["AEONCROP_DATA"] = data
 import webreport
-webreport.use_crop("PhenoRubus")
+webreport.use_crop("Frambuesa")
 ws = {"code": "AUF", "name": "Ensayo", "profile": "id", "kind": "tratamientos"}
 webreport.load("AUF", json.dumps(ws), json.dumps([["b1", json.load(open(bundle))]]))
 week = sys.argv[4]

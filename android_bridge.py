@@ -9,7 +9,7 @@ alternativas de escritorio para desarrollo en PC.
   galería del teléfono; luego se copia al almacenamiento privado de la app.
 * Galería: Photo Picker del sistema (Android 13+) o ``ACTION_GET_CONTENT``.
 * Documentos (PDF/TXT) para el módulo de calibración: ``ACTION_OPEN_DOCUMENT``.
-* Compartir informes: se copian a Descargas/PhenoRubus vía MediaStore y se
+* Compartir informes: se copian a Descargas/AeonCrop vía MediaStore y se
   lanza ``ACTION_SEND`` (WhatsApp, correo, Drive...) o ``ACTION_VIEW``.
 """
 from __future__ import annotations
@@ -179,7 +179,7 @@ def stylus_install() -> bool:
     if _stylus is None:
         try:
             from jnius import autoclass  # type: ignore
-            cls = autoclass("org.rubus.fenorubus.StylusState")
+            cls = autoclass("org.aeoncrop.StylusState")
             if not cls.install(autoclass("org.kivy.android.PythonActivity").mActivity):
                 return False
             _stylus = cls
@@ -211,14 +211,14 @@ def to_background() -> bool:
 
 
 def package_name() -> str:
-    """Paquete instalado: org.rubus.fenorubus (estable) u org.rubus.fenorubuslab (Lab)."""
+    """Paquete instalado: org.aeoncrop.app u org.rubus.aeonscout (AeonScout)."""
     if not IS_ANDROID:
-        return "org.rubus.fenorubus"
+        return "org.aeoncrop.app"
     try:
         from jnius import autoclass  # type: ignore
         return str(autoclass("org.kivy.android.PythonActivity").mActivity.getPackageName())
     except Exception:  # noqa: BLE001
-        return "org.rubus.fenorubus"
+        return "org.aeoncrop.app"
 
 
 def keyboard_height() -> int:
@@ -352,7 +352,7 @@ class AndroidMedia:
         values = self.ContentValues()
         stamp = f"{_dt.datetime.now():%Y-%m-%d_%H%M%S}"
         name = (f"{name_hint}.jpg" if exact and name_hint else
-                f"{name_hint}_{stamp}.jpg" if name_hint else f"PhenoRubus_{stamp}.jpg")
+                f"{name_hint}_{stamp}.jpg" if name_hint else f"AeonCrop_{stamp}.jpg")
         values.put(self.MediaColumns.DISPLAY_NAME, name)
         values.put(self.MediaColumns.MIME_TYPE, "image/jpeg")
         if self.api >= 29:
@@ -376,7 +376,7 @@ class AndroidMedia:
         callback(lista_de_rutas, "camera"). False si esta copia de la app no la trae."""
         try:
             from jnius import autoclass  # type: ignore
-            cls = autoclass("org.rubus.fenorubus.AeonCamera")
+            cls = autoclass("org.aeoncrop.AeonCamera")
             intent = self.Intent(self.activity, cls)
             if title:
                 intent.putExtra("title", autoclass("java.lang.String")(title))
@@ -512,7 +512,7 @@ class AndroidMedia:
 
     # --------------------------------------------------- exportar/compartir
     def export_to_downloads(self, path: str, mime: str):
-        """Copia el archivo a Descargas/PhenoRubus y devuelve su content:// URI."""
+        """Copia el archivo a Descargas/AeonCrop y devuelve su content:// URI."""
         from jnius import autoclass  # type: ignore
         name = os.path.basename(path)
         if self.api >= 29:
@@ -544,7 +544,7 @@ class AndroidMedia:
     WHATSAPP_PACKAGES = ("com.whatsapp", "com.whatsapp.w4b")   # normal y Business
 
     def public_uri(self, path: str, mime: str):
-        """URI pública del archivo en Descargas/PhenoRubus (se copia UNA sola vez por versión
+        """URI pública del archivo en Descargas/AeonCrop (se copia UNA sola vez por versión
         del archivo: abrir, guardar y compartir ya no crean duplicados «(1)», «(2)»)."""
         cache = self.__dict__.setdefault("_exported", {})
         key = (path, os.path.getmtime(path))
@@ -553,7 +553,7 @@ class AndroidMedia:
         return cache[key]
 
     def save_public(self, path: str, mime: str) -> str:
-        """Guarda en Descargas/PhenoRubus y devuelve la ubicación legible."""
+        """Guarda en Descargas/AeonCrop y devuelve la ubicación legible."""
         self.public_uri(path, mime)
         return f"Descargas › {APP_NAME} › {os.path.basename(path)}"
 
@@ -820,7 +820,7 @@ class DesktopMedia:
                     shutil.copyfile(path, _reserve(folder, name_hint))
                 else:
                     stamp = f"{_dt.datetime.now():%Y-%m-%d_%H%M%S}"
-                    shutil.copyfile(path, os.path.join(folder, f"{name_hint or 'PhenoRubus'}_{stamp}.jpg"))
+                    shutil.copyfile(path, os.path.join(folder, f"{name_hint or 'AeonCrop'}_{stamp}.jpg"))
             callback(path, "camera")
         self.file_chooser(chosen, (".jpg", ".jpeg", ".png"))
 

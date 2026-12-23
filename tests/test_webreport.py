@@ -18,7 +18,7 @@ def test_webreport_builds_pdfs_from_bundles(tmp_path, monkeypatch):
     phone.update_observation(obs["id"], bbch_code=61)
     bundle = sync.export_changes(phone, str(tmp_path / "phone"))
 
-    monkeypatch.setenv("FENORUBUS_DATA", str(tmp_path / "web"))
+    monkeypatch.setenv("AEONCROP_DATA", str(tmp_path / "web"))
     import webreport
     monkeypatch.setattr(webreport, "DATA", str(tmp_path / "web"))
     ws = {"code": "AM", "name": "El Amanecer", "profile": "predio"}

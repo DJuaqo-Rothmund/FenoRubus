@@ -5,7 +5,7 @@ Sincronización celular ↔ PC por Google Drive (etapa 2): lleva los paquetes de
 
 Carpeta en Drive (la misma del respaldo, permiso `drive.file`):
 
-    PhenoRubus · Imágenes de Fenología / Sincronización /
+    AeonCrop/Frambuesa / Sincronización /
         ensayos-<equipo>.json          lista de ensayos y predios de cada equipo
         <CÓDIGO>/<fecha>-<equipo>.json paquetes de cambios de ese ensayo o predio
 

@@ -462,6 +462,7 @@ def places(base_dir: str, crop_id: str) -> list[dict]:
     """Ensayos y predios del cultivo (sin abrir su módulo: se leen sus bases en modo
     lectura). [{"kind": "ensayo"|"predio", "name", "code", "file"}]."""
     import crops
+    from workspaces import db_path
     crop = crops.get(crop_id)
     root = os.path.join(base_dir, crop.subdir) if crop.subdir else base_dir
     common = os.path.join(root, "comun.sqlite3")
@@ -475,7 +476,7 @@ def places(base_dir: str, crop_id: str) -> list[dict]:
     except sqlite3.Error:
         return []
     return [{"kind": "predio" if r["profile"] == "predio" else "ensayo", "name": r["name"], "code": r["code"],
-             "file": os.path.join(root, r["file"])} for r in rows]
+             "file": db_path(root, r["file"])} for r in rows]
 
 
 def sectors(place: dict) -> list[str]:

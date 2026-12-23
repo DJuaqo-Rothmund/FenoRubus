@@ -3,7 +3,7 @@ ai_share.py
 ===========
 Compartir lo que aprendió la IA entre teléfonos que NO comparten cuenta ni datos.
 
-Un teléfono exporta un paquete «PhenoRubus_IA_<fecha>.zip» (WhatsApp, correo,
+Un teléfono exporta un paquete «AeonCrop_IA_<fecha>.zip» (WhatsApp, correo,
 Drive…) y el otro lo importa. La importación SUMA conocimiento sin borrar nada:
 
 * referencias etiquetadas (descriptores de imagen + estado BBCH + miniatura);
@@ -28,7 +28,8 @@ from dataclasses import dataclass
 
 from platform_utils import data_subdir
 
-PACKAGE_KIND = "phenorubus-ia"
+PACKAGE_KIND = "aeoncrop-ia"
+PACKAGE_KINDS = (PACKAGE_KIND, "phenorubus-ia")     # también los de versiones anteriores
 THUMB_SIDE = 256
 
 
@@ -53,7 +54,7 @@ def _thumb_bytes(path: str | None) -> bytes | None:
 def export_knowledge(db, dest_dir: str | None = None) -> tuple[str, int]:
     """Crea el paquete y devuelve (ruta, n.º de referencias)."""
     dest_dir = dest_dir or data_subdir("backups")
-    path = os.path.join(dest_dir, f"PhenoRubus_IA_{_dt.datetime.now():%Y%m%d_%H%M%S}.zip")
+    path = os.path.join(dest_dir, f"AeonCrop_IA_{_dt.datetime.now():%Y%m%d_%H%M%S}.zip")
     refs = []
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
         for r in db.list_references():
@@ -108,11 +109,11 @@ def import_knowledge(db, path: str, classifier=None) -> KnowledgeImport:
     """Suma el conocimiento del paquete a este teléfono (nunca borra ni reemplaza)."""
     if not is_knowledge_package(path):
         raise ValueError("El archivo no es un paquete de conocimiento de la IA "
-                         "(«PhenoRubus_IA_….zip»)")
+                         "(«AeonCrop_IA_….zip»)")
     res = KnowledgeImport()
     with zipfile.ZipFile(path) as zf:
         pkg = json.loads(zf.read("conocimiento.json"))
-        if pkg.get("kind") != PACKAGE_KIND:
+        if pkg.get("kind") not in PACKAGE_KINDS:
             raise ValueError("Paquete de conocimiento no reconocido")
         have = {_key(bytes(r["embedding"])) for r in db.list_references()}
         img_dir = data_subdir("ai_referencias")

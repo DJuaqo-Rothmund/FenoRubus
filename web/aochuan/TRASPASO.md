@@ -18,8 +18,8 @@ Replicar la app oficial (ACPLAY, `com.aochuan.acplay`) para usar todos los boton
    - Respaldo: la tecla de volumen también dispara.
 
 ## Dónde vive ahora
-- Repositorio FenoRubus, carpeta `web/aochuan/` (index.html, PROTOCOLO.md y este archivo).
-- Se publica en HTTPS junto con la web de PhenoRubus (GitHub Pages / Netlify), en la ruta `/aochuan/`.
+- Repositorio AeonCrop, carpeta `web/aochuan/` (index.html, PROTOCOLO.md y este archivo).
+- Se publica en HTTPS junto con la web de AeonCrop (GitHub Pages / Netlify), en la ruta `/aochuan/`.
 - Cambios del 30-11-2026: la rueda mantenida hace zoom/enfoque continuo hasta que llega el «parar» (o 4 s sin eventos);
   el sondeo de estado ya no se duplica al reconectar; las notificaciones se leen respetando el desplazamiento del buffer.
   Las tramas generadas se comprobaron contra los ejemplos de PROTOCOLO.md.

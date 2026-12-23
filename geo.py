@@ -26,7 +26,7 @@ SAT_MAX_ZOOM = 18           # más cerca, se amplía la tesela de este nivel
 LAYERS = {"osm": (TILE_URL, "tiles", "png"), "sat": (SAT_URL, "tiles_sat", "jpg")}
 SAT_CREDIT = "Imágenes © Esri, Maxar, Earthstar Geographics"
 OSM_CREDIT = "© OpenStreetMap"
-USER_AGENT = "PhenoRubus/1.1 (cuaderno fenologico de frambueso; Android)"
+USER_AGENT = "AeonCrop/1.2 (cuaderno fenologico; Android)"
 DEFAULT_CENTER = (-33.45, -70.66)   # Chile central (vista inicial sin otra referencia)
 
 

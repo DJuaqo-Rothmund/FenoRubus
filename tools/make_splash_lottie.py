@@ -205,7 +205,7 @@ def main():
         ind += 1
 
     data = {"v": "5.7.4", "fr": FPS, "ip": 0, "op": n_frames, "w": W, "h": H,
-            "nm": "PhenoRubus", "ddd": 0, "assets": assets, "layers": layers, "markers": []}
+            "nm": "AeonCrop", "ddd": 0, "assets": assets, "layers": layers, "markers": []}
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(data, f, separators=(",", ":"))
     print(OUT, f"{os.path.getsize(OUT) / 1024:.0f} KB", len(layers), "capas")

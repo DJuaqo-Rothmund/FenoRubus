@@ -108,7 +108,7 @@ def test_web_yield_matches_app(tmp_path):
         x, y = sum(ring[0::2]) / (len(ring) / 2), sum(ring[1::2]) / (len(ring) / 2)
         lon, lat = (x + g["x0"]) / g["kx"], (y + g["y0"]) / g["ky"]
     src, out = tmp_path / "in.json", tmp_path / "out.json"
-    src.write_text(json.dumps({"bundles": [bundle], "mod": "PhenoRubus", "plan": plan, "lat": lat, "lon": lon,
+    src.write_text(json.dumps({"bundles": [bundle], "mod": "Frambuesa", "plan": plan, "lat": lat, "lon": lon,
                                "fields": {"fruit_g": 5.0, "sector": "Meeker", "notes": "desde la web"},
                                "counts": {"boton": 12, "flor": 6, "fruto_verde": 4, "fruto_maduro": 1}}))
     subprocess.run([node, os.path.join(root, "tests", "web_yield.mjs"), str(src), str(out)], check=True, cwd=root)

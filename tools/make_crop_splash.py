@@ -1,15 +1,15 @@
 """
 tools/make_crop_splash.py
 =========================
-Capas de la animación de carga de PhenoBlue y PhenoCran, iguales a las de PhenoRubus
+Capas de la animación de carga de Arándano y Cranberry, iguales a las de Frambuesa
 (assets/ui/splash): berry.png (fruto y esfera sin manijas), ring.png (anillo punteado),
 icon1..n.png (los dibujos chicos del ciclo) y layout.json. Las mueve ui/splash_anim.LogoAnim.
 
-    node tools/crop_splash_layers.js /tmp/capas PhenoBlue PhenoCran
+    node tools/crop_splash_layers.js /tmp/capas Fenologia_Arandano Fenologia_Cranberry
     python tools/make_crop_splash.py /tmp/capas
 
-También arma los nombres «PhenoRubus», «PhenoBlue» y «PhenoCran» con la misma letra
-(Chewy, Apache 2.0: tools/fonts) y el mismo relieve: assets/crops/<cultivo>/name.png.
+También trae la letra con relieve (Chewy, Apache 2.0: tools/fonts) del nombre del módulo
+(tools/make_module_name.py).
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from scipy import ndimage
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SIDE = 512
-CROPS = {"PhenoBlue": "arandano", "PhenoCran": "cranberry"}
+CROPS = {"Fenologia_Arandano": "arandano", "Fenologia_Cranberry": "cranberry"}
 HAND_RGB = [0.2431, 0.2471, 0.2314]
 # Manijas a las 10:10 (grados: 0 = 3 en punto, antihorario), largo en unidades del SVG.
 HOUR, MINUTE = (23.0, 152.0), (35.0, 37.0)
@@ -57,7 +57,7 @@ def split(src: str, name: str, out: str) -> None:
         piece = arr[y0:y1, x0:x1].copy()
         piece[..., 3] = np.where((lab[y0:y1, x0:x1] == i), piece[..., 3], 0)
         icons.append(((x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0, piece))
-    # Orden: como en PhenoRubus (de la derecha y abajo hacia la izquierda y arriba).
+    # Orden: como en Frambuesa (de la derecha y abajo hacia la izquierda y arriba).
     icons.sort(key=lambda t: -math.atan2(-(t[1] - W / 2), t[0] - W / 2))
     lay_icons = []
     for j, (cx, cy, w, h, piece) in enumerate(icons, 1):
@@ -82,15 +82,15 @@ def split(src: str, name: str, out: str) -> None:
         json.dump(layout, f, indent=1)
 
 
-NAME_COLORS = {"frambuesa": ((0xA8, 0x18, 0x4A), "PhenoRubus"),
-               "arandano": ((0x3E, 0x5A, 0xA8), "PhenoBlue"),
-               "cranberry": ((0x9C, 0x1C, 0x34), "PhenoCran")}
+NAME_COLORS = {"frambuesa": (0xA8, 0x18, 0x4A),
+               "arandano": (0x3E, 0x5A, 0xA8),
+               "cranberry": (0x9C, 0x1C, 0x34)}
 GREEN = (0x1E, 0x4A, 0x3A)
 
 
 def name_image(text: str, top, w: int = 1400, h: int = 300) -> Image.Image:
     """Nombre del módulo con la letra Chewy, relleno claro, borde del color de la fruta que
-    pasa a verde hacia abajo y relieve hacia abajo a la derecha (como «PhenoRubus App»)."""
+    pasa a verde hacia abajo y relieve hacia abajo a la derecha."""
     font = ImageFont.truetype(os.path.join(ROOT, "tools", "fonts", "Chewy-Regular.ttf"), 210)
     mask = Image.new("L", (w, h), 0)
     tw = font.getbbox(text)[2]
@@ -122,10 +122,6 @@ def name_image(text: str, top, w: int = 1400, h: int = 300) -> Image.Image:
 def main(src: str):
     for name, crop in CROPS.items():
         split(src, name, os.path.join(ROOT, "assets", "crops", crop, "splash"))
-    for crop, (top, text) in NAME_COLORS.items():
-        d = os.path.join(ROOT, "assets", "crops", crop)
-        os.makedirs(d, exist_ok=True)
-        name_image(text, top).save(os.path.join(d, "name.png"))
 
 
 if __name__ == "__main__":

@@ -33,7 +33,7 @@ LOTTIE_FPS = 60                  # cuadros por segundo de la animación nativa (
 
 
 def load_layout(path: str = DIR) -> dict:
-    """Capas de un logo: las de PhenoRubus (assets/ui/splash) o las de PhenoBlue y PhenoCran
+    """Capas de un logo: las de Frambuesa (assets/ui/splash) o las de Arándano y Cranberry
     (assets/crops/<cultivo>/splash, tools/make_crop_splash.py)."""
     with open(os.path.join(path, "layout.json"), encoding="utf-8") as f:
         return json.load(f)

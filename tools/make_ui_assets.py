@@ -218,8 +218,6 @@ def make_mind_background(w=720, h=1280):
 
 # ---------------------------------------------------------------- logo / icono
 LOGO_SRC = os.path.join(ROOT, "assets", "logo_source.png")
-APP_TITLE = "PhenoRubus"
-BYLINE = "By DJuaqo, potenciado con Claude AI"
 
 
 SPLASH_BG = (0xF2, 0xF4, 0xEE)   # = ui/theme.py SPLASH_BG y android.presplash_color
@@ -249,56 +247,10 @@ def make_logo_assets():
     icon.save(os.path.join(ROOT, "assets", "icon.png"))
 
 
-WORDMARK_SRC = os.path.join(ROOT, "assets", "wordmark_source.png")
-WORDMARK_TOP, WORDMARK_BOTTOM = (0xA8, 0x18, 0x4A), (0x1E, 0x4A, 0x3A)   # frambuesa → verde
-
-
-def make_wordmark():
-    """Letra «PhenoRubus App» (trazo negro del original) recoloreada con un degradé
-    vertical frambuesa → verde hoja; fondo transparente, ampliada para pantallas densas."""
-    import numpy as np
-    src = Image.open(WORDMARK_SRC).convert("RGBA")
-    src = src.crop(src.getbbox())
-    w = 1400
-    src = src.resize((w, round(src.height * w / src.width)), Image.LANCZOS)
-    a = np.asarray(src).astype(float)
-    lum = a[..., :3].mean(axis=2, keepdims=True) / 255.0     # 0 = trazo, 1 = claro
-    t = np.linspace(0, 1, a.shape[0])[:, None, None]
-    ink = np.array(WORDMARK_TOP) * (1 - t) + np.array(WORDMARK_BOTTOM) * t
-    rgb = ink * (1 - lum) + 255 * lum
-    out = np.dstack([rgb[..., 0], rgb[..., 1], rgb[..., 2], a[..., 3]]).clip(0, 255).astype("uint8")
-    Image.fromarray(out, "RGBA").save(os.path.join(OUT, "wordmark.png"))
-
-
-def _fonts():
-    fonts = os.path.join(os.path.dirname(__import__("kivy").__file__), "data", "fonts")
-    try:
-        return (ImageFont.truetype(os.path.join(fonts, "Roboto-Bold.ttf"), 86),
-                ImageFont.truetype(os.path.join(fonts, "Roboto-Regular.ttf"), 34))
-    except OSError:
-        return None, None
-
-
 def make_presplash():
-    """Idéntica a <SplashScreen>: fondo liso y proporción de teléfono actual (≈20:9), para
-    que Android no la achique con franjas y se vea una sola pantalla de inicio."""
-    w, h = 1080, 2340
-    bg = Image.new("RGBA", (w, h), SPLASH_BG + (255,))
-    # Mismas proporciones que <SplashScreen> (ui/kv/start.kv): logo 62 % del ancho centrado
-    # al 60 % de la altura, nombre al 33,5 % y firma al pie.
-    side = int(w * .62)
-    logo = load_logo(side)
-    cy = int(h * (1 - .60))
-    bg.alpha_composite(logo, ((w - side) // 2, cy - side // 2))
-    # Letra «PhenoRubus App»: 78 % del ancho, centrada al 36 % de la altura (= ui/kv/start.kv).
-    wm = Image.open(os.path.join(OUT, "wordmark.png")).convert("RGBA")
-    ww = int(w * .78)
-    wm = wm.resize((ww, round(wm.height * ww / wm.width)), Image.LANCZOS)
-    bg.alpha_composite(wm, ((w - ww) // 2, int(h * (1 - .36)) - wm.height // 2))
-    d = ImageDraw.Draw(bg)
-    _f1, f2 = _fonts()
-    d.text((w // 2, int(h * (1 - .04)) - 40), BYLINE, fill=(110, 126, 117), anchor="mm", font=f2)
-    bg.convert("RGB").save(os.path.join(ROOT, "assets", "presplash.png"))
+    """Pantalla de carga de Android: la de AeonCrop (tools/make_aeon_assets.py)."""
+    from make_aeon_assets import presplash
+    presplash()
 
 
 if __name__ == "__main__":
@@ -307,6 +259,5 @@ if __name__ == "__main__":
     make_background()
     make_mind_background()
     make_logo_assets()
-    make_wordmark()
     make_presplash()
     print("Recursos generados en", OUT)

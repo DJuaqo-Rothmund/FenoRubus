@@ -71,7 +71,7 @@ jobs:
           keytool -list -v -keystore ~/.android/debug.keystore -storepass android | grep -E "SHA1|SHA256"
       # Versión creciente en cada compilación (<serie>.<n.º de ejecución>): Android la
       # instala como ACTUALIZACIÓN encima de la anterior, conservando los datos. La serie,
-      # el paquete y el nombre salen de release.env (1.1 estable; 1.2 «PhenoRubus Lab»).
+      # el paquete y el nombre salen de release.env (1.1 estable; 1.2 AeonCrop).
       # Empaquetar el APK con ONNX Runtime (Aeon IA) necesita más memoria que la que Gradle
       # usa por defecto (falla «PackageAndroidArtifact$IncrementalSplitterRunnable»).
       - name: Memoria para Gradle
@@ -107,6 +107,7 @@ jobs:
           VERSION="$SERIES.${{ github.run_number }}"
           sed -i "s/^version = .*/version = $VERSION/" buildozer.spec
           sed -i "s/^package.name = .*/package.name = $PACKAGE/" buildozer.spec
+          sed -i "s/^package.domain = .*/package.domain = $DOMAIN/" buildozer.spec
           sed -i "s/^title = .*/title = $TITLE/" buildozer.spec
           sed -i "s#^icon.filename = .*#icon.filename = %(source.dir)s/$ICON#" buildozer.spec
           if [ -n "${ICON_FG:-}" ] && [ -n "${ICON_BG:-}" ]; then
@@ -121,7 +122,7 @@ jobs:
             grep -n "^FLAVOR" app_flavor.py
           fi
           echo "$VERSION" > version.txt
-          echo "Versión: $VERSION · paquete org.rubus.$PACKAGE · $TITLE"
+          echo "Versión: $VERSION · paquete $DOMAIN.$PACKAGE · $TITLE"
       # freetype se descarga de download.savannah.gnu.org, que a veces no responde desde
       # GitHub («Network is unreachable»). Se deja el archivo ya descargado (de un espejo
       # si hace falta) donde python-for-android lo busca, con su marca de «descargado».
@@ -199,7 +200,7 @@ jobs:
       - name: Nombre del instalador
         run: |
           source ${{ matrix.variant }}
-          NAME="${APK_NAME:-fenorubus}"
+          NAME="${APK_NAME:-aeoncrop}"
           APK=$(ls bin/*.apk | head -1)
           mv "$APK" "bin/$NAME-$(cat version.txt).apk"
           echo "APK_ARTIFACT=$(echo "$NAME" | tr '[:upper:]' '[:lower:]')-apk" >> "$GITHUB_ENV"
@@ -258,12 +259,12 @@ jobs:
           python -X faulthandler -c "import faulthandler, sys;
           faulthandler.dump_traceback_later(720, exit=True);
           from PyInstaller.__main__ import run;
-          run(['--noconfirm', '--clean', '--log-level', 'INFO', 'tools/windows/phenorubus.spec'])"
+          run(['--noconfirm', '--clean', '--log-level', 'INFO', 'tools/windows/aeoncrop.spec'])"
       - name: Prueba de arranque (importa todo sin ventana)
         shell: bash
         run: |
-          test -f dist/PhenoRubus/PhenoRubus.exe
-          ls dist/PhenoRubus/_internal | head -50
+          test -f dist/AeonCrop/AeonCrop.exe
+          ls dist/AeonCrop/_internal | head -50
       - name: Instalador (Inno Setup)
         shell: pwsh
         run: |
@@ -276,6 +277,6 @@ jobs:
       - name: Publicar instalador de Windows
         uses: actions/upload-artifact@v4
         with:
-          name: phenorubus-windows
-          path: dist/PhenoRubus-*-Windows.exe
+          name: aeoncrop-windows
+          path: dist/AeonCrop-*-Windows.exe
           if-no-files-found: error

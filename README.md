@@ -1,4 +1,4 @@
-# PhenoRubus · Cuaderno de campo digital para frambueso (*Rubus idaeus*)
+# AeonCrop · Cuaderno de campo digital para frambueso (*Rubus idaeus*)
 
 *By DJuaqo, potenciado con Claude AI.*
 
@@ -105,23 +105,23 @@ fenológico; el evaluador la acepta o corrige, y la app registra si fue aceptada
 Requisitos: Python 3.10 o 3.11.
 
 ```bash
-git clone <repo> fenorubus && cd fenorubus
+git clone <repo> aeoncrop && cd aeoncrop
 python3 -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -r requirements-desktop.txt
 
 # (opcional) datos de demostración: 10 variedades × 14 semanas con fotos sintéticas
-FENORUBUS_DATA=./demo-data python tools/demo_data.py --weeks 14
+AEONCROP_DATA=./demo-data python tools/demo_data.py --weeks 14
 
 # ejecutar la app (ventana 412×860, tamaño de teléfono)
-FENORUBUS_DATA=./demo-data python main.py      # con datos de demostración
-python main.py                                   # base real en ~/.local/share/fenorubus
+AEONCROP_DATA=./demo-data python main.py      # con datos de demostración
+python main.py                                   # base real en ~/.local/share/aeoncrop
 
 # pruebas del núcleo (BD, semanas, IA, PIN, recordatorios, informes)
 pytest -q
 ```
 
-En Windows (PowerShell) defina la variable con `$env:FENORUBUS_DATA="demo-data"`.
+En Windows (PowerShell) defina la variable con `$env:AEONCROP_DATA="demo-data"`.
 
 En escritorio no hay cámara integrada: los botones *Cámara* y *Galería* abren un selector de archivos,
 los informes se abren en el navegador y los recordatorios se muestran con Plyer mientras la app está abierta.
@@ -145,15 +145,15 @@ sudo apt install -y git zip unzip openjdk-17-jdk python3-pip python3-venv autoco
 python3 -m venv ~/bdenv && source ~/bdenv/bin/activate
 pip install --upgrade pip "cython<3.1" buildozer==1.6.0 setuptools
 
-cd fenorubus
+cd aeoncrop
 buildozer -v android debug          # 1ª vez: 20-40 min (descarga SDK/NDK y compila numpy/pillow)
-# resultado: bin/fenorubus-1.0.0-arm64-v8a-debug.apk  (teléfonos de 64 bits)
+# resultado: bin/aeoncrop-1.0.0-arm64-v8a-debug.apk  (teléfonos de 64 bits)
 ```
 
 Instalar en un teléfono conectado por USB (con depuración USB activada):
 
 ```bash
-buildozer android deploy run logcat | grep -iE "python|fenorubus"
+buildozer android deploy run logcat | grep -iE "python|aeoncrop"
 # o bien:  adb install -r bin/*.apk
 ```
 
@@ -203,7 +203,7 @@ buildozer android release           # genera .aab (android.release_artifact = aa
 
 | Permiso | Uso |
 |---|---|
-| `CAMERA` | Captura directa (la foto se escribe vía MediaStore en *Imágenes/FenoRubus* y se copia al almacenamiento privado). |
+| `CAMERA` | Captura directa (la foto se escribe vía MediaStore en *Imágenes de Fenología* y se copia al almacenamiento privado). |
 | `READ_MEDIA_IMAGES` (13+), `READ/WRITE_EXTERNAL_STORAGE` (≤12 / ≤9) | Galería y guardado local. En Android 13+ se usa el *Photo Picker* del sistema. |
 | `POST_NOTIFICATIONS` | Aviso semanal (se solicita al iniciar en Android 13+). |
 | `SCHEDULE_EXACT_ALARM`, `USE_EXACT_ALARM`, `WAKE_LOCK` | Alarma exacta aun en modo Doze. |
@@ -212,7 +212,7 @@ buildozer android release           # genera .aab (android.release_artifact = aa
 * Si el sistema revoca las alarmas exactas, *Ajustes* muestra **«Permitir alarmas exactas»**, que abre el
   ajuste del sistema. **Quite `USE_EXACT_ALARM` si va a publicar en Google Play.**
 * Android borra las alarmas al reiniciar el teléfono: la app las vuelve a programar cada vez que se abre.
-* Los informes se copian a *Descargas/FenoRubus* y se comparten con el menú del sistema (WhatsApp, Gmail, Drive…).
+* Los informes se copian a *Descargas/AeonCrop* y se comparten con el menú del sistema (WhatsApp, Gmail, Drive…).
 
 ---
 
@@ -220,7 +220,7 @@ buildozer android release           # genera .aab (android.release_artifact = aa
 
 Android instala un APK encima del anterior (conservando todos los datos) solo si:
 
-1. **Mismo paquete**: `org.rubus.fenorubus` (no cambiar `package.name` / `package.domain`).
+1. **Mismo paquete**: `org.aeoncrop.app` (no cambiar `package.name` / `package.domain`).
 2. **Misma firma**: CI firma siempre con `android/debug.keystore` del repositorio.
    **No borrar ni regenerar ese archivo**: con otra clave habría que desinstalar.
 3. **Versión igual o mayor**: CI numera cada compilación `1.1.<n.º de ejecución>`
@@ -228,11 +228,16 @@ Android instala un APK encima del anterior (conservando todos los datos) solo si
 
 Para actualizar: descargar el APK nuevo, abrirlo y tocar **Actualizar**.
 
+**Excepción, una sola vez:** hasta el cambio de nombre a AeonCrop la app usaba otro paquete
+(`org.rubus.fenorubuslab`). La nueva se instala como una app distinta y vacía, al lado de la
+anterior: sincronizar y hacer la «Copia de seguridad completa» en la antigua, restaurarla en
+la nueva, comprobar los datos y recién entonces desinstalar la antigua. AeonScout conserva su
+paquete (`org.rubus.aeonscout`) y se actualiza normalmente.
+
 ## 4b. Respaldo de fotos en Google Drive
 
 Cada foto nueva queda en el teléfono (carpeta «Imágenes de Fenología» para las de
-la cámara) **y** se encola para subirse a *Mi unidad › PhenoRubus · Imágenes de
-Fenología › Temporada AAAA-AAAA › Semana NN · dd-mm-aaaa*. Sin señal, la cola se guarda en SQLite y se sube
+la cámara) **y** se encola para subirse a *Mi unidad › AeonCrop › Frambuesa › Temporada AAAA-AAAA › Semana NN · dd-mm-aaaa*. Sin señal, la cola se guarda en SQLite y se sube
 sola al volver la conexión (por defecto solo con Wi-Fi; se cambia en Ajustes).
 La app pide el permiso mínimo `drive.file`: solo ve los archivos que ella creó.
 
@@ -245,7 +250,7 @@ Configuración única (Google exige registrar la app, gratis):
 2. *Pantalla de consentimiento OAuth*: tipo **Externo**, estado *Prueba*, y agregue su
    correo en **Usuarios de prueba**.
 3. *Credenciales › Crear ID de cliente OAuth › Android*:
-   - Nombre del paquete: `org.rubus.fenorubus`
+   - Nombre del paquete: `org.aeoncrop.app`
    - Huella SHA-1 (clave de firma del repo `android/debug.keystore`, la usa CI):
      `ED:B0:58:5C:E0:94:DF:75:D4:79:D5:47:C1:0C:C0:81:0E:F0:40:38`
 4. En la app: **Ajustes (engrane) › Respaldo en Google Drive › Conectar Google Drive**,

@@ -11,7 +11,7 @@ function boot(indexURL) {
     // responde «sin cambios» y se usa la copia guardada): así un cambio publicado se ve al tiro.
     const zip = await (await fetch("py.zip", { cache: "no-cache" })).arrayBuffer();
     py.unpackArchive(zip, "zip", { extractDir: "/app" });
-    py.runPython("import os, sys; sys.path.insert(0, '/app'); os.environ['FENORUBUS_DATA'] = '/data'; os.makedirs('/data', exist_ok=True)");
+    py.runPython("import os, sys; sys.path.insert(0, '/app'); os.environ['AEONCROP_DATA'] = '/data'; os.makedirs('/data', exist_ok=True)");
     return { py, wr: py.pyimport("webreport") };
   })();
   booting.catch(() => { booting = null; });
@@ -28,7 +28,7 @@ self.onmessage = async ({ data: m }) => {
     if (m.op === "py") {          // consultas cortas (temperaturas del predio): devuelven texto JSON
       say("Cargando el lector de datos (la primera vez tarda un poco)…");
       const { py, wr } = await boot(m.indexURL);
-      wr.use_crop(m.crop || "PhenoRubus");
+      wr.use_crop(m.crop || "Frambuesa");
       for (const x of m.extra || []) wr.load(x.ws.code, JSON.stringify(x.ws), JSON.stringify(x.bundles));
       let out;
       if (m.fn === "design_svg") out = py.pyimport("trial_design").svg_json(m.args[0], m.args[1] || "{}");
@@ -47,7 +47,7 @@ self.onmessage = async ({ data: m }) => {
     say("Cargando el generador de informes (la primera vez tarda un poco)…");
     const { py, wr } = await boot(m.indexURL);
     say("Preparando los datos…");
-    wr.use_crop(m.crop || "PhenoRubus");
+    wr.use_crop(m.crop || "Frambuesa");
     wr.load(m.ws.code, JSON.stringify(m.ws), JSON.stringify(m.bundles));
     for (const x of m.extra || []) wr.load(x.ws.code, JSON.stringify(x.ws), JSON.stringify(x.bundles));   // el predio (temperaturas)
     if (m.labels) wr.set_labels(JSON.stringify(m.labels));      // cajas de IA+: conteos en el Excel

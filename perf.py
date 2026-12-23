@@ -6,7 +6,7 @@ Registro de tiempos de la app, para saber DÓNDE se va el tiempo antes de optimi
     with perf.timed("muestreo.refrescar"):      # o @perf.timed("…") sobre una función
         ...
     perf.add("drive.pedidos")                    # contador (p. ej. pedidos a Drive)
-    perf.note("sync", "PhenoRubus: 12 ensayos")  # una línea suelta
+    perf.note("sync", "Frambuesa: 12 ensayos")  # una línea suelta
 
 Guarda lo último en «logs/tiempos.log» (se ve y se envía desde Ajustes › Registro de
 errores › «Tiempos»). Cuesta microsegundos por medición; nunca lanza errores.

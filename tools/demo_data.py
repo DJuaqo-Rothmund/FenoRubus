@@ -3,7 +3,7 @@ Genera una base de datos de demostración con fotos sintéticas (para probar
 la UI, la IA y los informes en PC sin salir a terreno).
 
 Uso:
-    FENORUBUS_DATA=/tmp/fenorubus-demo python tools/demo_data.py [--weeks 14]
+    AEONCROP_DATA=/tmp/aeoncrop-demo python tools/demo_data.py [--weeks 14]
 """
 from __future__ import annotations
 

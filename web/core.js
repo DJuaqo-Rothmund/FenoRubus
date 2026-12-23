@@ -1,4 +1,4 @@
-// PhenoRubus Web · lógica pura (sin Drive ni pantalla): semanas y temporadas, nombres de
+// AeonCrop Web · lógica pura (sin Drive ni pantalla): semanas y temporadas, nombres de
 // foto y el formato de los paquetes de sincronización (el mismo de sync.py en la app).
 // Se prueba con Node junto a las pruebas de Python (tests/test_web_core.mjs).
 

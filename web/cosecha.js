@@ -1,10 +1,10 @@
 // AeonCrop Web · Calendario de cosecha (= cosecha.py y ui/cosecha_ui.py de la app): el día que
 // pasa la máquina por cada ensayo y cuándo le toca de nuevo (cada 2 a 3 días). Los mismos
-// archivos de la app: «AeonCrop/PhenoRubus/Calendario de cosecha/<uid>.json». Al guardar se
+// archivos de la app: «AeonCrop/Frambuesa/Calendario de cosecha/<uid>.json». Al guardar se
 // junta con lo que haya en Drive (pasadas por uid; gana la edición más reciente).
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const DIR = "Calendario de cosecha", MODULE = "PhenoRubus";
+const DIR = "Calendario de cosecha", MODULE = "Frambuesa";
 export const COLORS = ["#C0392B", "#2E86C1", "#27AE60", "#D68910", "#8E44AD", "#16A085", "#D35400", "#C2185B", "#5D6D7E", "#7D6608"];
 const DAYS = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];

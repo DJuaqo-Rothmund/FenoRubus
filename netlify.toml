@@ -1,4 +1,4 @@
-# PhenoRubus Web en Netlify (gratis): publica la carpeta web/ igual que GitHub Pages.
+# AeonCrop Web en Netlify (gratis): publica la carpeta web/ igual que GitHub Pages.
 # La escala BBCH, el estilo de informes y el código de los PDF (py.zip) se generan desde
 # la app en cada publicación, así nunca difieren.
 [build]

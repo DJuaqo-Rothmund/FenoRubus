@@ -1,8 +1,8 @@
-// tools/crop_splash_layers.js — capas de la animación de carga de PhenoBlue y PhenoCran
-// (como las de PhenoRubus): del SVG de assets/src salen, sobre el cuadrado del anillo,
+// tools/crop_splash_layers.js — capas de la animación de carga de Arándano y Cranberry
+// (como las de AeonCrop): del SVG de assets/src salen, sobre el cuadrado del anillo,
 //   ring.png (solo el anillo punteado) y body.png (fruto, esfera e íconos SIN anillo ni
 //   manijas), más geom.json (esfera y manijas). tools/make_crop_splash.py arma el resto.
-//   node tools/crop_splash_layers.js <salida> PhenoBlue PhenoCran
+//   node tools/crop_splash_layers.js <salida> Fenologia_Arandano Fenologia_Cranberry
 const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
@@ -23,7 +23,7 @@ const N = 1024;
       const face = dark.find((el) => el.tagName === "path" && el.getBBox().width > 60);
       const hands = dark.find((el) => el.tagName === "path" && el !== face);
       const rb = ring.getBBox(), fb = face.getBBox(), hb = hands.getBBox();
-      // Cuadrado con margen (como el de PhenoRubus: el anillo ocupa ~88 %), centrado en el anillo.
+      // Cuadrado con margen (como el de Frambuesa: el anillo ocupa ~88 %), centrado en el anillo.
       const side = rb.width / 0.877, cx = rb.x + rb.width / 2, cy = rb.y + rb.height / 2;
       s.setAttribute("viewBox", `${cx - side / 2} ${cy - side / 2} ${side} ${side}`);
       s.setAttribute("overflow", "visible");

@@ -1,7 +1,7 @@
 """
 webreport.py
 ============
-Puente de PhenoRubus Web (Pyodide) con el generador de informes de la app: arma una
+Puente de AeonCrop Web (Pyodide) con el generador de informes de la app: arma una
 base SQLite a partir de los paquetes de sincronización (los mismos que lee el celular)
 y produce los PDF con reporter.py / pdf_report.py, idénticos a los de la app.
 """
@@ -15,16 +15,17 @@ import sync
 from database import Database
 from reporter import ReportGenerator
 
-DATA = os.environ.setdefault("FENORUBUS_DATA", "/data")
+DATA = os.environ.setdefault("AEONCROP_DATA", "/data")
 _dbs: dict[str, tuple[Database, set]] = {}
 _crop = "frambuesa"
 
 
 def use_crop(module: str) -> str:
-    """Cultivo de los informes (AeonCrop Web): «PhenoBlue» -> arándano (su escala BBCH)."""
+    """Cultivo de los informes (AeonCrop Web): «Arándano» -> arandano (su escala BBCH)."""
     global _crop
     import crops
-    _crop = next((c.id for c in crops.CROPS.values() if c.app == module), "frambuesa")
+    found = crops.by_app(module)
+    _crop = found.id if found else "frambuesa"
     crops._current = _crop          # nombre del módulo en los informes (sin cambiar carpetas)
     ph.set_crop(_crop)
     return _crop

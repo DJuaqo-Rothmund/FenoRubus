@@ -11,10 +11,13 @@ import re
 import sys
 import unicodedata
 
-APP_NAME = "PhenoRubus"
-# Carpeta de datos en escritorio: se conserva el nombre original para no «perder» datos.
-DATA_DIR_NAME = "FenoRubus"
-APP_SLUG = "fenorubus"
+APP_NAME = "AeonCrop"
+DATA_DIR_NAME = "AeonCrop"
+APP_SLUG = "aeoncrop"
+# Nombres anteriores: en un PC que ya tiene esa carpeta de datos se sigue usando (las rutas
+# de las fotos guardadas en la base apuntan ahí); los equipos nuevos usan la de AeonCrop.
+OLD_DATA_DIR_NAME = "FenoRubus"
+OLD_APP_SLUG = "fenorubus"
 
 
 def is_android() -> bool:
@@ -84,14 +87,20 @@ def crop_data_dir(subdir: str | None) -> str:
 _BASE_DIR: dict = {}
 
 
+def _desktop_dir(parent: str, name: str, old: str) -> str:
+    """Carpeta de datos en PC: la nueva, o la del nombre anterior si es la única que existe."""
+    new, legacy = os.path.join(parent, name), os.path.join(parent, old)
+    return legacy if os.path.isdir(legacy) and not os.path.isdir(new) else new
+
+
 def get_base_dir() -> str:
     """
     Directorio persistente y privado de la app (raíz común a todos los cultivos).
 
     * Android: Context.getFilesDir() (mismo valor para Activity y Service).
-    * Escritorio: $FENORUBUS_DATA o ~/.local/share/fenorubus (o %APPDATA%).
+    * Escritorio: $AEONCROP_DATA o ~/.local/share/aeoncrop (o %APPDATA%).
     """
-    override = os.environ.get("FENORUBUS_DATA")
+    override = os.environ.get("AEONCROP_DATA") or os.environ.get("FENORUBUS_DATA")
     if override:
         path = override
     elif IS_ANDROID:
@@ -101,12 +110,12 @@ def get_base_dir() -> str:
             _BASE_DIR["android"] = android_context().getFilesDir().getAbsolutePath()
         path = _BASE_DIR["android"]
     elif sys.platform.startswith("win"):
-        path = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), DATA_DIR_NAME)
+        path = _desktop_dir(os.environ.get("APPDATA", os.path.expanduser("~")), DATA_DIR_NAME, OLD_DATA_DIR_NAME)
     elif sys.platform == "darwin":
-        path = os.path.expanduser(f"~/Library/Application Support/{DATA_DIR_NAME}")
+        path = _desktop_dir(os.path.expanduser("~/Library/Application Support"), DATA_DIR_NAME, OLD_DATA_DIR_NAME)
     else:
         base = os.environ.get("XDG_DATA_HOME", os.path.expanduser("~/.local/share"))
-        path = os.path.join(base, APP_SLUG)
+        path = _desktop_dir(base, APP_SLUG, OLD_APP_SLUG)
     os.makedirs(path, exist_ok=True)
     return path
 

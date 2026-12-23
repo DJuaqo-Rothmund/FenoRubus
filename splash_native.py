@@ -36,7 +36,7 @@ def hold() -> bool:
     if not IS_ANDROID:
         return False
     try:
-        return bool(_java("org.rubus.fenorubus.SplashHold").hold(_activity()))
+        return bool(_java("org.aeoncrop.SplashHold").hold(_activity()))
     except Exception as exc:  # noqa: BLE001 (sin esto la app arranca igual)
         print("splash hold:", exc)
         return False
@@ -46,7 +46,7 @@ def lottie_time() -> float | None:
     if not IS_ANDROID:
         return None
     try:
-        frame = _java("org.rubus.fenorubus.SplashHold").lottieFrame()
+        frame = _java("org.aeoncrop.SplashHold").lottieFrame()
     except Exception:  # noqa: BLE001
         return None
     return frame / FPS if frame >= 0 else None

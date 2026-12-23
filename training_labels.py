@@ -8,7 +8,7 @@ especie, una sola meta).
 Mismo formato y mismo archivo que la web (web/train.js), para marcar en el teléfono o en
 el PC indistintamente:
 
-    Drive: «PhenoRubus · Imágenes de Fenología/Entrenamiento IA/marcas.json»
+    Drive: «AeonCrop/Frambuesa/Entrenamiento IA/marcas.json»
     {"version": 1, "classes": [...],
      "photos": {"<nombre del archivo>": {"w", "h", "boxes": [{"c", "x", "y", "w", "h"}],
                                          "empty", "by", "ts"}}}

@@ -1,4 +1,4 @@
-// PhenoRubus Web · informes en PDF idénticos a los de la app: el mismo código Python
+// AeonCrop Web · informes en PDF idénticos a los de la app: el mismo código Python
 // (reporter.py / pdf_report.py, empaquetado en py.zip) corre con Pyodide en un Web Worker
 // (pdf-worker.js) sobre una base SQLite armada con los paquetes de sincronización.
 const PYODIDE = window.__PR_PYODIDE__ || "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/";

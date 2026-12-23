@@ -2827,4 +2827,5 @@ class Database:
 
 def default_db_path() -> str:
     from platform_utils import get_data_dir
-    return os.path.join(get_data_dir(), "fenorubus.sqlite3")
+    from workspaces import MAIN_DB, db_path
+    return db_path(get_data_dir(), MAIN_DB)

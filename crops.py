@@ -5,9 +5,9 @@ Cultivos de la app (un «módulo» por cultivo, todos con el mismo entorno):
 
 AeonCrop (app Lab) reúne los módulos:
 
-* Frambuesa  → PhenoRubus (el de siempre: sus datos siguen en la carpeta de datos raíz).
-* Arándano   → PhenoBlue  (datos en «cultivos/arandano»).
-* Cranberry  → PhenoCran  (datos en «cultivos/cranberry»).
+* Frambuesa  (el de siempre: sus datos siguen en la carpeta de datos raíz).
+* Arándano   (datos en «cultivos/arandano»).
+* Cranberry  (datos en «cultivos/cranberry»).
 
 Cada cultivo tiene su escala fenológica (phenology.py), sus variedades iniciales, su
 carpeta en Google Drive («AeonCrop/<módulo>») y su color de fruta (ui/theme.py).
@@ -27,11 +27,12 @@ DRIVE_TOP_OLD = "App Fenología"  # nombre anterior (se renombra la primera vez)
 class Crop:
     id: str                  # clave interna (carpeta de datos, ajustes)
     name: str                # «Arándano»
-    app: str                 # «PhenoBlue»
+    app: str                 # carpeta en Drive y clave en la web: «Arándano»
     species: str             # nombre científico
     fruit: str               # «arándano» (en textos)
     subdir: str | None       # carpeta de datos dentro de la raíz (None = la raíz misma)
     varieties: tuple         # variedades iniciales (nombre, código)
+    old_app: str = ""        # nombre anterior (su carpeta de Drive se renombra la primera vez)
 
     @property
     def drive_folder(self) -> str:
@@ -40,25 +41,25 @@ class Crop:
 
 CROPS: dict[str, Crop] = {
     "arandano": Crop(
-        "arandano", "Arándano", "PhenoBlue", "Vaccinium corymbosum", "arándano",
+        "arandano", "Arándano", "Arándano", "Vaccinium corymbosum", "arándano",
         "cultivos/arandano",
         (("Duke", "DUK"), ("Legacy", "LEG"), ("Brigitta", "BRI"), ("Emerald", "EME"),
-         ("Ventura", "VEN"))),
+         ("Ventura", "VEN")), "PhenoBlue"),
     "cranberry": Crop(
-        "cranberry", "Cranberry", "PhenoCran", "Vaccinium macrocarpon", "cranberry",
+        "cranberry", "Cranberry", "Cranberry", "Vaccinium macrocarpon", "cranberry",
         "cultivos/cranberry",
         (("Stevens", "STE"), ("Ben Lear", "BL"), ("Pilgrim", "PIL"), ("HyRed", "HYR"),
-         ("Mullica Queen", "MQ"))),
+         ("Mullica Queen", "MQ")), "PhenoCran"),
     "frambuesa": Crop(
-        "frambuesa", "Frambuesa", "PhenoRubus", "Rubus idaeus", "frambuesa", None,
+        "frambuesa", "Frambuesa", "Frambuesa", "Rubus idaeus", "frambuesa", None,
         (("Código 11", "C11"), ("Código 31", "C31"), ("Código 24", "C24"),
          ("Código 55", "C55"), ("Código 81", "C81"), ("Cascade Harvest", "CH"),
-         ("Lagorai", "LAG"), ("Meeker", "MEE"), ("Regina", "REG"), ("Wakefield", "WAK"))),
+         ("Lagorai", "LAG"), ("Meeker", "MEE"), ("Regina", "REG"), ("Wakefield", "WAK")), "PhenoRubus"),
 }
 DEFAULT = "frambuesa"
 
-# El módulo se llama igual para todos los cultivos (antes PhenoRubus, PhenoBlue, PhenoCran;
-# esos nombres siguen solo como carpetas de datos en Drive y en el teléfono).
+# El módulo se llama igual para todos los cultivos (sus nombres anteriores
+# solo se reconocen para renombrar carpetas de Drive: Crop.old_app).
 MODULE = "Fenología y mediciones"
 
 # Cultivos del selector del inicio (fruto dibujado en assets/crops_fruit/<id>.png) y su
@@ -80,8 +81,14 @@ CATALOG = (
 
 
 def title(crop_id: str | None = None) -> str:
-    """«Fenología y mediciones · Frambuesa» (lo que se ve en vez de PhenoRubus)."""
+    """«Fenología y mediciones · Frambuesa»."""
     return f"{MODULE} · {get(crop_id).name}"
+
+
+def by_app(app: str) -> Crop | None:
+    """Cultivo por el nombre de su módulo, el de ahora o el anterior."""
+    return next((c for c in CROPS.values() if app and app in (c.app, c.old_app)), None)
+
 
 _current = DEFAULT
 

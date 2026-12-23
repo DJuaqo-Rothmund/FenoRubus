@@ -1,7 +1,7 @@
 """
 cosecha.py
 ==========
-Calendario de cosecha (PhenoRubus): el día que pasa la máquina por las hileras de cada ensayo y
+Calendario de cosecha (Frambuesa): el día que pasa la máquina por las hileras de cada ensayo y
 cuándo le toca de nuevo (cada 2 a 3 días). Lo mismo en la app y en la web (web/cosecha.js).
 
 Un ensayo («sitio») es un JSON con sus pasadas:
@@ -19,7 +19,7 @@ Un ensayo («sitio») es un JSON con sus pasadas:
 * Próxima pasada: entre la última + every_min y la última + every_max días.
 * Estado de hoy: sin pasadas · espera · mañana · toca (dentro de la ventana) · atrasada.
 
-En Drive: «AeonCrop/PhenoRubus/Calendario de cosecha/<uid>.json». Al sincronizar se juntan
+En Drive: «AeonCrop/Frambuesa/Calendario de cosecha/<uid>.json». Al sincronizar se juntan
 las dos versiones (pasadas por uid; gana la edición más reciente), así nada se pierde aunque se
 anote a la vez en el teléfono y en la web.
 """

@@ -31,7 +31,8 @@ from android_bridge import PUBLIC_PHOTO_DIR, store_photo
 from platform_utils import IS_ANDROID, data_subdir, slugify
 
 KIND_LABEL = {"canopy": "canopia", "detail": "detalle"}
-DB_NAME = "fenorubus.sqlite3"
+DB_NAME = "aeoncrop.sqlite3"
+OLD_DB_NAME = "fenorubus.sqlite3"      # en las copias de versiones anteriores
 
 
 def _stamp() -> str:
@@ -72,10 +73,15 @@ _EXTRA_IMAGES = (("variety_attachments", "attachments", "adjuntos"),
                  ("notebook_photos", "notebook", "cuaderno"))
 
 
+def _db_in(names, prefix: str = "") -> str | None:
+    """La base de un ensayo dentro del ZIP, con el nombre de ahora o el anterior."""
+    return next((prefix + n for n in (DB_NAME, OLD_DB_NAME) if prefix + n in names), None)
+
+
 def _write_workspace(zf, db, prefix: str = "") -> int:
     """Base + fotos de UN ensayo dentro del ZIP (bajo `prefix`). Devuelve n.º de fotos."""
     tmp_db = _checkpoint_copy(db, os.path.join(data_subdir("tmp"), DB_NAME))
-    manifest = {"app": "PhenoRubus", "created": _dt.datetime.now().isoformat(timespec="seconds"),
+    manifest = {"app": "AeonCrop", "created": _dt.datetime.now().isoformat(timespec="seconds"),
                 "code": getattr(db, "code", ""), "photos": {}, "attachments": {}, "measures": {},
                 "notebook": {}}
     zf.write(tmp_db, prefix + DB_NAME)
@@ -102,7 +108,7 @@ def full_backup(db, dest_dir: str | None = None, workspaces=None, open_db=None) 
     (IA, escala, ajustes) y cada ensayo/predio en «ensayos/<código>/». open_db(ws) abre
     la base de un ensayo (por defecto workspaces.open)."""
     dest_dir = dest_dir or data_subdir("backups")
-    path = os.path.join(dest_dir, f"PhenoRubus_respaldo_{_stamp()}.zip")
+    path = os.path.join(dest_dir, f"AeonCrop_respaldo_{_stamp()}.zip")
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
         if workspaces is None:
             n = _write_workspace(zf, db)
@@ -117,7 +123,7 @@ def full_backup(db, dest_dir: str | None = None, workspaces=None, open_db=None) 
                 n += _write_workspace(zf, wdb, f"ensayos/{ws['code']}/")
                 listed.append({k: ws[k] for k in ("code", "name", "profile", "kind")})
             zf.writestr("manifest.json", json.dumps(
-                {"app": "PhenoRubus", "kind": "multi", "workspaces": listed,
+                {"app": "AeonCrop", "kind": "multi", "workspaces": listed,
                  "created": _dt.datetime.now().isoformat(timespec="seconds")},
                 ensure_ascii=False, indent=1))
     db.log("backup", "full", None, f"{os.path.basename(path)} · {n} fotos")
@@ -154,7 +160,7 @@ def _validate(path: str) -> None:
     except sqlite3.DatabaseError as exc:
         raise ValueError("El archivo no es una base de datos válida") from exc
     if not {"varieties", "observations", "photos"} <= names:
-        raise ValueError("El archivo no es un respaldo de PhenoRubus")
+        raise ValueError("El archivo no es un respaldo de AeonCrop")
 
 
 def restore(db, path: str, progress=None, workspaces=None, open_db=None) -> RestoreResult:
@@ -198,16 +204,18 @@ def _restore_all(db, zf, workspaces, open_db, progress) -> RestoreResult:
             s.close()
         shared.init_schema()
         shared.conn.executescript(SCHEMA)
+    workspaces.migrate_db_name()      # copia de una versión anterior: nombre de base antiguo
     for k, v in keep.items():
         shared.set_setting(k, v)
     total = RestoreResult()
     for ws in workspaces.list() + workspaces.list(archived=True):
         prefix = f"ensayos/{ws['code']}/"
-        if prefix + DB_NAME not in zf.namelist():
+        inner = _db_in(zf.namelist(), prefix)
+        if inner is None:
             continue
         wsrc = os.path.join(data_subdir("tmp", "restore"), f"{ws['code']}.sqlite3")
         with open(wsrc, "wb") as f:
-            f.write(zf.read(prefix + DB_NAME))
+            f.write(zf.read(inner))
         man = json.loads(zf.read(prefix + "manifest.json")) if prefix + "manifest.json" in zf.namelist() else {}
         r = _restore_into(open_db(ws), wsrc, zf, man, progress, migrate_ai=False)
         total.observations += r.observations
@@ -305,14 +313,14 @@ def _merge_sources(zf) -> list[tuple[str, dict, dict]]:
     if top.get("kind") == "multi":
         for ws in top.get("workspaces", []):
             prefix = f"ensayos/{ws['code']}/"
-            if prefix + DB_NAME in names:
+            if _db_in(names, prefix):
                 man = json.loads(zf.read(prefix + "manifest.json")) if prefix + "manifest.json" in names else {}
                 out.append((prefix, ws, man))
-    elif DB_NAME in names:
+    elif _db_in(names):
         code = (top.get("code") or "NV").upper()
         out.append(("", {"code": code, "name": code, "profile": "id", "kind": "variedades"}, top))
     if not out:
-        raise ValueError("El archivo no es un respaldo completo de PhenoRubus o AeonCrop.")
+        raise ValueError("El archivo no es un respaldo completo de AeonCrop.")
     return out
 
 
@@ -382,7 +390,7 @@ def merge_backup(path: str, workspaces, open_db, data_dir: str, progress=None) -
                 if os.path.exists(tmp + ext):
                     os.remove(tmp + ext)
             with open(tmp, "wb") as f:
-                f.write(zf.read(prefix + DB_NAME))
+                f.write(zf.read(_db_in(zf.namelist(), prefix)))
             _validate(tmp)
             src = Database(tmp, seed=False, code=code)
             try:
@@ -437,7 +445,7 @@ _NAME_RE = re.compile(r"^(?P<prefix>.+_S\d{2}_(?:canopia|detalle))_(?P<stamp>\d{
 
 # Nombres sin variedad (primeras versiones o cámara sin datos del registro): solo la hora.
 _TIME_RES = [(re.compile(r"^FenoRubus_(\d{8}_\d{6})\.jpe?g$", re.I), "%Y%m%d_%H%M%S"),
-             (re.compile(r"^PhenoRubus_(\d{4}-\d{2}-\d{2}_\d{6})\.jpe?g$", re.I), "%Y-%m-%d_%H%M%S")]
+             (re.compile(r"^(?:AeonCrop|PhenoRubus)_(\d{4}-\d{2}-\d{2}_\d{6})\.jpe?g$", re.I), "%Y-%m-%d_%H%M%S")]
 # La foto se nombra al abrir la cámara y el registro se guarda al volver de ella.
 TIME_WINDOW_BEFORE = _dt.timedelta(minutes=20)
 TIME_WINDOW_AFTER = _dt.timedelta(minutes=2)
@@ -669,13 +677,13 @@ def _image_bytes(src: str, zf, html_name: str) -> bytes | None:
 
 
 def _pdf_week_report(path: str):
-    """Datos de un informe semanal en PDF (archivo «phenorubus_semanal.json» incrustado)
+    """Datos de un informe semanal en PDF (archivo «aeoncrop_semanal.json» incrustado)
     y acceso a sus fotos (imágenes JPEG del PDF, por nombre)."""
     from pypdf import PdfReader
-    from pdf_report import WEEKLY_DATA
+    from pdf_report import OLD_WEEKLY_DATA, WEEKLY_DATA
     try:
         reader = PdfReader(path)
-        raw = reader.attachments.get(WEEKLY_DATA)
+        raw = reader.attachments.get(WEEKLY_DATA) or reader.attachments.get(OLD_WEEKLY_DATA)
     except Exception:  # noqa: BLE001 - PDF dañado o de otra aplicación
         return None, {}
     if not raw:

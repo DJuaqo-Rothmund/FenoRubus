@@ -3,7 +3,7 @@ notebook_export.py
 ==================
 Páginas del cuaderno de campo como PDF en Drive, en una carpeta exclusiva:
 
-    PhenoRubus · Imágenes de Fenología/Cuaderno de campo/
+    AeonCrop/Frambuesa/Cuaderno de campo/
         20261026-NV-cuaderno.pdf          ← la página (texto, escritura a mano y fotos)
         20261026-NV-cuaderno.jpg, …-a1.jpg ← sus fotos
 

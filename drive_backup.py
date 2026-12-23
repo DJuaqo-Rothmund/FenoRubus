@@ -5,7 +5,7 @@ Respaldo de fotos en Google Drive (además de la copia en el teléfono).
 
 * Cada foto nueva se encola en `drive_queue` (SQLite): el respaldo funciona sin
   conexión y se sube en cuanto hay red (reintentos con límite).
-* Carpeta en «Mi unidad»:  PhenoRubus · Imágenes de Fenología / Año 2026 / Semana 37 · 07-09-2026 / …
+* Carpeta en «Mi unidad»:  AeonCrop / Frambuesa / … / Año 2026 / Semana 37 · 07-09-2026 / …
 * Permiso mínimo `drive.file`: la app solo ve los archivos que ella misma creó.
 * Android: autorización con Google Identity Services (AuthorizationClient de
   play-services-auth); la subida usa la API REST v3 con urllib (sin librerías extra).
@@ -143,7 +143,7 @@ def urllib_transport(method: str, url: str, headers: dict, body: bytes | None) -
 # Códigos de ApiException (CommonStatusCodes) más frecuentes al conectar.
 API_HINTS = {
     "10": "DEVELOPER_ERROR: Google no reconoce la app. Revise en Google Cloud el ID de cliente "
-          "Android: paquete org.rubus.fenorubus y huella SHA-1 exacta.",
+          "Android: paquete org.aeoncrop.app y huella SHA-1 exacta.",
     "12500": "Error al iniciar sesión: actualice Servicios de Google Play y revise la pantalla "
              "de consentimiento (usuario de prueba agregado).",
     "12501": "Conexión cancelada.",
@@ -657,9 +657,11 @@ class DriveBackup:
         from platform_utils import data_subdir
         folder = data_subdir("backups", "diarios")
         dest = _checkpoint_copy(self.db, os.path.join(
-            folder, f"PhenoRubus_base_{self.db.code + '_' if self.db.code else ''}"
+            folder, f"AeonCrop_base_{self.db.code + '_' if self.db.code else ''}"
                     f"{_dt.datetime.now():%Y-%m-%d_%H%M}.sqlite3"))
-        old = sorted(f for f in os.listdir(folder) if f.endswith(".sqlite3"))
+        # Por fecha, no por nombre: conviven con las copias del nombre anterior de la app.
+        old = sorted((f for f in os.listdir(folder) if f.endswith(".sqlite3")),
+                     key=lambda f: (f[-23:], os.path.getmtime(os.path.join(folder, f))))
         for f in old[:-self.DB_BACKUPS_KEPT]:
             try:
                 os.remove(os.path.join(folder, f))
@@ -867,15 +869,16 @@ class DriveBackup:
             return fid
 
     def root_id(self) -> str:
-        """Carpeta del módulo en Drive: «AeonCrop/<PhenoRubus|PhenoBlue|PhenoCran>».
-        Frambuesa: la primera vez, la carpeta antigua «PhenoRubus · Imágenes de Fenología»
-        (con todo lo respaldado) se mueve ahí y pasa a llamarse «PhenoRubus»."""
+        """Carpeta del módulo en Drive: «AeonCrop/<Frambuesa|Arándano|Cranberry>».
+        La primera vez, la carpeta con el nombre anterior del módulo (Crop.old_app) se renombra
+        con todo adentro: conserva su id, así que los equipos que ya la conocen siguen igual.
+        Frambuesa: también la carpeta antigua (ROOT_FOLDER), que se mueve ahí."""
         import crops
         crop = self.crop
         cache = self.db.get_setting("drive_folders") or {}
         key = f"module/{crop.drive_folder}"
         # Una vez por módulo: se busca de nuevo para juntar carpetas del módulo repetidas
-        # (p. ej. dos «PhenoBlue» creadas a la vez antes del arreglo de duplicados).
+        # (p. ej. dos «Arándano» creadas a la vez antes del arreglo de duplicados).
         once = f"module_dupes_checked_v1/{crop.drive_folder}"
         if key in cache and not self.db.get_setting(once):
             cache.pop(key, None)
@@ -903,6 +906,19 @@ class DriveBackup:
             else:
                 top = self._folder(crops.DRIVE_TOP, None)
         fid = self._find_folder(crop.drive_folder, top)
+        old_name = getattr(crop, "old_app", "")
+        if old_name:
+            prev = self._find_folder(old_name, top)
+            if prev is not None and fid is None:
+                self._call("PATCH", f"{API}/{prev}?fields=id",
+                           json.dumps({"name": crop.drive_folder}).encode(), "application/json; charset=UTF-8")
+                fid = prev
+                self.log(f"Drive: «{crops.DRIVE_TOP}/{old_name}» pasa a llamarse «{crop.drive_folder}»")
+            elif prev is not None:
+                # La creó un equipo con una versión anterior: puede seguir usándola, así que no
+                # se mueve ni se borra; se avisa.
+                self.log(f"Drive: hay otra carpeta «{old_name}», de un equipo con la versión anterior. "
+                         "Actualice ese equipo.", error=True)
         if fid is None and crop.id == "frambuesa":
             old = self._find_folder(ROOT_FOLDER, None)
             if old is not None:
@@ -1027,7 +1043,7 @@ class DriveBackup:
                    json.dumps({"name": fname}).encode(), "application/json; charset=UTF-8")
 
     def put_file(self, path: str, remote: str) -> str:
-        """Sube `path` a «PhenoRubus · …/<remote>» REEMPLAZANDO el archivo del mismo nombre si
+        """Sube `path` a «<módulo>/<remote>» REEMPLAZANDO el archivo del mismo nombre si
         ya existe (p. ej. la página del cuaderno al editarla de nuevo). Devuelve su id."""
         *dirs, fname = remote.split("/")
         parent = self.root_id()
@@ -1080,7 +1096,7 @@ class DriveBackup:
         return moved
 
     def _find_path(self, path: str) -> str | None:
-        """Id de la carpeta «PhenoRubus/<path>» en Drive, o None si no existe (no la crea)."""
+        """Id de la carpeta «<módulo>/<path>» en Drive, o None si no existe (no la crea)."""
         parent = self.root_id()
         for part in path.strip("/").split("/"):
             if part.startswith(SHARE_SEG):
@@ -1234,7 +1250,7 @@ class DriveBackup:
 
     def reorganize(self, force: bool = False) -> int:
         """Ordena en Drive TODAS las fotos del ensayo o predio (del registro, adjuntas y de
-        mediciones), las haya subido este teléfono, otro equipo u otra app (p. ej. PhenoRubus):
+        mediciones), las haya subido este teléfono, otro equipo u otra app:
         se buscan por nombre y la que no esté en su carpeta (semana y, en I+D, variedad o
         parcela) se mueve allá (nada se sube de nuevo). Las carpetas que quedan vacías van a la
         papelera. Corre al sincronizar (como mucho cada 6 h, salvo `force`)."""

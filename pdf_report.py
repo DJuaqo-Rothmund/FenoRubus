@@ -4,7 +4,7 @@ pdf_report.py
 Informes en PDF (A4) a partir de los mismos datos que usan las plantillas HTML:
 semanal, período/mensual, ficha por variedad y matriz comparativa.
 
-El informe semanal lleva incrustado «phenorubus_semanal.json» (estado BBCH, notas y
+El informe semanal lleva incrustado «aeoncrop_semanal.json» (estado BBCH, notas y
 qué foto es cada una) para que «Importar informes» pueda recuperar los registros
 desde el PDF, como antes desde el HTML.
 """
@@ -24,7 +24,8 @@ CONTEXT = "#c9cdc0"
 M = 36                          # margen
 CW = PAGE_W - 2 * M             # ancho útil
 BOTTOM = PAGE_H - 46            # límite inferior del contenido
-WEEKLY_DATA = "phenorubus_semanal.json"
+WEEKLY_DATA = "aeoncrop_semanal.json"
+OLD_WEEKLY_DATA = "phenorubus_semanal.json"     # en los informes ya emitidos
 
 _SEQ_LIGHT, _SEQ_DARK = (0xEE, 0xF0, 0xE2), (0x2B, 0x36, 0x14)
 
@@ -615,7 +616,7 @@ def weekly(ctx: dict, names: dict, num=None) -> Report:
     w = ctx["week"]
     iso_w, iso_y = ph.iso_week(w["start_date"])
     r.attach(WEEKLY_DATA, json.dumps({
-        "app": "PhenoRubus", "kind": "weekly", "season": w["season"], "week_number": w["week_number"],
+        "app": "AeonCrop", "kind": "weekly", "season": w["season"], "week_number": w["week_number"],
         "start_date": w["start_date"], "iso_week": iso_w, "iso_year": iso_y, "cards": [
             {"name": c["variety"]["name"], "code": c["variety"].get("code") or "", "bbch": c["code"],
              "notes": c.get("raw_notes", c.get("notes")) or "", "photos": ctx.get("_names", {}).get(i, {})}

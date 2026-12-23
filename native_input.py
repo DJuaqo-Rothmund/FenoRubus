@@ -120,7 +120,7 @@ def edit(ti, state: dict | None = None) -> None:
         ti.text = text
 
     class Callback(PythonJavaClass):
-        __javainterfaces__ = ["org/rubus/fenorubus/NativeInput$Callback"]
+        __javainterfaces__ = ["org/aeoncrop/NativeInput$Callback"]
         __javacontext__ = "app"
 
         @java_method("()V")
@@ -139,6 +139,6 @@ def edit(ti, state: dict | None = None) -> None:
     # clases de la app) y se mantiene vivo mientras el cuadro está abierto.
     cb = Callback()
     _alive[:] = [cb]
-    NativeInput = autoclass("org.rubus.fenorubus.NativeInput")
+    NativeInput = autoclass("org.aeoncrop.NativeInput")
     activity = autoclass("org.kivy.android.PythonActivity").mActivity
     NativeInput.show(activity, _title(ti), ti.text or "", input_type_for(ti), bool(ti.multiline), cb)

@@ -7,8 +7,8 @@ Imágenes de AeonCrop (la app Lab) a partir de los SVG de assets/src:
     python tools/make_aeon_assets.py /tmp/svg
 
 * assets/ui/aeoncrop.png: logo de AeonCrop (pantalla principal).
-* assets/ui/logo.png y assets/crops/<cultivo>/logo.png: logos de PhenoRubus, PhenoBlue y
-  PhenoCran; fruit.png / fruit_gris.png: el fruto solo (vista previa).
+* assets/ui/logo.png y assets/crops/<cultivo>/logo.png: logos de Frambuesa, Arándano y
+  Cranberry; fruit.png / fruit_gris.png: el fruto solo (vista previa).
 * assets/ui/aeon_ia.png y aeon_iaplus.png: IA e IA+ (dibujo blanco teñido de celeste)
   sobre la burbuja azul con estrellas, centrada en el cerebro; aeon_ia_glow.png: su brillo neón.
 * El ícono de la app en el teléfono (logo grande sobre fondo azul estelar, adaptativo) lo
@@ -93,9 +93,9 @@ def main(src: str):
         return Image.open(os.path.join(src, name + ".png")).convert("RGBA")
 
     # aeoncrop.png y los de IA/IA+ los hace ahora tools/make_module_icons.py (dibujos nuevos).
-    rub = square(load("PhenoRubus"), 384)
+    rub = square(load("Fenologia_Frambuesa"), 384)
     rub.save(os.path.join(UI, "logo.png"))
-    for crop, name in (("arandano", "PhenoBlue"), ("cranberry", "PhenoCran")):
+    for crop, name in (("arandano", "Fenologia_Arandano"), ("cranberry", "Fenologia_Cranberry")):
         d = os.path.join(CROPS, crop)
         os.makedirs(d, exist_ok=True)
         logo = square(load(name), 384)

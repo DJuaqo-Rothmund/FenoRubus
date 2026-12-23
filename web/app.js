@@ -1,6 +1,6 @@
 // AeonCrop Web: inicio de sesión con Google, lectura/escritura de los paquetes de
 // sincronización en Drive (los mismos de la app AeonCrop) y pantallas de muestreo semanal,
-// para cada cultivo (PhenoRubus, PhenoBlue, PhenoCran) y el visor de AeonScout.
+// para cada cultivo (frambuesa, arándano, cranberry) y el visor de AeonScout.
 import * as C from "./core.js";
 import * as NB from "./notebook.js";
 import * as TR from "./train.js";
@@ -24,17 +24,31 @@ const SCOPE = "https://www.googleapis.com/auth/drive.file";
 const API = "https://www.googleapis.com/drive/v3/files";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id";
 // Carpeta del módulo en Drive: «AeonCrop/<módulo>» (como la app AeonCrop). Se encuentra
-// también si sigue como «App Fenología/<módulo>» (nombre anterior) o, para PhenoRubus, la
-// antigua «PhenoRubus · Imágenes de Fenología».
-const TOP = "AeonCrop", TOP_OLD = "App Fenología", MODULE = "PhenoRubus", LEGACY_ROOT = "PhenoRubus · Imágenes de Fenología";
-// Cultivos (= crops.py): módulo, nombre, fruta y su color.
+// también con el nombre anterior del módulo (`old`), dentro de «App Fenología» o, para
+// Frambuesa, en la carpeta antigua LEGACY_ROOT. La web no la renombra: eso lo hace la app.
+const TOP = "AeonCrop", TOP_OLD = "App Fenología", MODULE = "Frambuesa", LEGACY_ROOT = "PhenoRubus · Imágenes de Fenología";
+// Cultivos (= crops.py): módulo, su nombre anterior, nombre, logo y color.
 export const CROPS = [
-  { mod: "PhenoRubus", name: "Frambuesa", logo: "crops/phenorubus.png", color: "#B5174B" },
-  { mod: "PhenoBlue", name: "Arándano", logo: "crops/phenoblue.png", color: "#3F51B5" },
-  { mod: "PhenoCran", name: "Cranberry", logo: "crops/phenocran.png", color: "#A3122B" },
+  { mod: "Frambuesa", old: "PhenoRubus", name: "Frambuesa", logo: "crops/fenologia-frambuesa.png", color: "#B5174B" },
+  { mod: "Arándano", old: "PhenoBlue", name: "Arándano", logo: "crops/fenologia-arandano.png", color: "#3F51B5" },
+  { mod: "Cranberry", old: "PhenoCran", name: "Cranberry", logo: "crops/fenologia-cranberry.png", color: "#A3122B" },
 ];
 // Cultivo abierto (cambia en la pantalla de cultivos). Lo guardado en el navegador (ensayos,
-// paquetes, fotos, pendientes) va por cultivo: PhenoRubus con las claves de siempre.
+// paquetes, fotos, pendientes) va por cultivo: Frambuesa con las claves de siempre.
+// Lo guardado con el nombre anterior del módulo pasa al nuevo (sobre todo los pendientes por subir).
+const newKey = (k) => CROPS.reduce((s, c) => s.split(c.old).join(c.mod), k);
+try {
+  for (const k of Object.keys(localStorage)) {
+    const to = newKey(k);
+    if (to === k) continue;
+    if (localStorage.getItem(to) === null) localStorage.setItem(to, localStorage.getItem(k));
+    localStorage.removeItem(k);
+  }
+  for (const k of ["ac_crop", "ac_iaplus_crop"]) {
+    const v = localStorage.getItem(k);
+    if (v && newKey(v) !== v) localStorage.setItem(k, newKey(v));
+  }
+} catch { /* sin almacenamiento */ }
 let CROP = MODULE;
 const K = (key) => (CROP === MODULE ? key : `${CROP}:${key}`);
 // IA+ entrena cada cultivo por separado: el módulo elegido en su página (train.js).
@@ -147,7 +161,7 @@ async function folder(name, parent, create = true) {
 }
 
 // Carpeta de un módulo (cultivo) en Drive, esté donde esté: «AeonCrop/<módulo>»,
-// «App Fenología/<módulo>» o, para PhenoRubus, la de siempre. Si no existe, se crea en
+// «App Fenología/<módulo>» (con el nombre de ahora o el anterior) o, para Frambuesa, la antigua. Si no existe, se crea en
 // «AeonCrop». No mueve nada.
 async function moduleRoot(mod = CROP, create = true) {
   const key = `module/${mod}`;
@@ -155,7 +169,10 @@ async function moduleRoot(mod = CROP, create = true) {
   let id = null;
   for (const top of [TOP, TOP_OLD]) {
     const t = await folder(top, null, false);
-    id = t && await folder(mod, t, false);
+    for (const name of [mod, CROPS.find((c) => c.mod === mod)?.old]) {
+      id = t && name && await folder(name, t, false);
+      if (id) break;
+    }
     if (id) break;
   }
   if (!id && mod === MODULE) id = await folder(LEGACY_ROOT, null, false);
@@ -182,7 +199,7 @@ async function updateFile(id, blob, mime) {
 }
 
 // Marcas para entrenar el detector (web/train.js): UN archivo para todos los ensayos y
-// predios (es la misma especie), «App Fenología/PhenoRubus/Entrenamiento IA/
+// predios (es la misma especie), «AeonCrop/Frambuesa/Entrenamiento IA/
 // marcas.json», aparte de los registros. Los archivos por ensayo de la primera versión
 // (<código>.json) se suman al leer.
 const TRAIN_DIR = "Entrenamiento IA", TRAIN_FILE = "marcas.json";
@@ -250,7 +267,7 @@ async function aeonModel(progress = () => {}) {
 }
 
 // Fotos extra para IA+ (= extra_photos.py): fotos que no son de un ensayo ni de un predio,
-// solo para entrenar, en «PhenoRubus · …/IA+ Conocimiento ampliado» (con subcarpetas). La
+// solo para entrenar, en «AeonCrop/Frambuesa/IA+ Conocimiento ampliado» (con subcarpetas). La
 // clave de cada foto en marcas.json es «ext/<subcarpetas>/<nombre>».
 const EXTRA_DIR = "IA+ Conocimiento ampliado";
 async function extraDir(create) {
@@ -422,10 +439,32 @@ const idb = new Promise((resolve) => {
     r.onupgradeneeded = () => {
       for (const st of ["bundles", "photos"]) if (!r.result.objectStoreNames.contains(st)) r.result.createObjectStore(st);
     };
-    r.onsuccess = () => resolve(r.result);
+    r.onsuccess = () => migrateKeys(r.result).then(() => resolve(r.result));
     r.onerror = () => resolve(null);
   } catch { resolve(null); }
 });
+// Claves con el nombre anterior del módulo -> el nuevo (una vez; luego no encuentra ninguna).
+async function migrateKeys(db) {
+  try {
+    if (localStorage.getItem("ac_modnames")) return;
+    for (const name of ["bundles", "photos"]) {
+      await new Promise((res, rej) => {
+        const tx = db.transaction(name, "readwrite"), st = tx.objectStore(name);
+        const rk = st.getAllKeys();
+        rk.onsuccess = () => {
+          for (const k of rk.result) {
+            const to = typeof k === "string" ? newKey(k) : k;
+            if (to === k) continue;
+            const g = st.get(k);
+            g.onsuccess = () => { st.put(g.result, to); st.delete(k); };
+          }
+        };
+        tx.oncomplete = res; tx.onerror = tx.onabort = () => rej(tx.error);
+      });
+    }
+    localStorage.setItem("ac_modnames", "1");
+  } catch { /* la caché se vuelve a llenar desde Drive */ }
+}
 async function cacheGet(key, store = "bundles") {
   const db = await idb; if (!db) return null;
   return new Promise((res) => {
@@ -643,7 +682,7 @@ async function weekFolderId(week = S.week, sub = "") {
   return parent;
 }
 
-// Foto del cuaderno: carpeta exclusiva «PhenoRubus · …/Cuaderno de campo» (= notebook_export).
+// Foto del cuaderno: carpeta exclusiva «AeonCrop/Frambuesa/Cuaderno de campo» (= notebook_export).
 async function uploadNotePhoto(day, name, blob) {
   const dir = await folder("Cuaderno de campo", await rootFolder(true), true);
   const id = await upload(dir, name, blob, "image/jpeg");
@@ -1050,7 +1089,7 @@ function openDetail(v) {
 }
 
 // ------------------------------------------------------------ primocaña (opcional, frambuesa)
-const isRubus = () => CROP === "PhenoRubus";
+const isRubus = () => CROP === MODULE;
 const lenStr = (x) => C.numEs ? C.numEs(Math.round(x * 10) / 10) : String(Math.round(x * 10) / 10).replace(".", ",");
 
 function primoBadge(v) {
@@ -3155,8 +3194,8 @@ function showCrops() {
     b.style.setProperty("--crop", c.color);
     b.innerHTML = `<img alt=""><b></b><span></span>`;
     b.querySelector("img").src = c.logo;
-    b.querySelector("b").textContent = c.mod;
-    b.querySelector("span").textContent = c.name;
+    b.querySelector("b").textContent = c.name;
+    b.querySelector("span").textContent = "Fenología y mediciones";
     b.onclick = () => openCrop(c.mod).catch((e) => status(e.message));
     box.appendChild(b);
   }
@@ -3325,7 +3364,7 @@ async function openCrop(mod) {
   store.set("ac_crop", CROP);
   S.bbch = BBCH.crops?.[CROP] || BBCH;
   document.documentElement.style.setProperty("--crop", crop.color);
-  $("cropbtn").textContent = `${crop.mod} · ${crop.name} ▾`;
+  $("cropbtn").textContent = `${crop.name} ▾`;
   $("cropbtn").hidden = false;
   if ($("cosecha")) $("cosecha").hidden = true;      // el calendario de cosecha también se cierra
   if ($("rowfix")) $("rowfix").hidden = true;
@@ -3363,7 +3402,7 @@ async function openCrop(mod) {
     $("profiles").hidden = true;
     $("app").classList.add("empty");
     $("nodatalogo").src = crop.logo;
-    $("nodatatitle").textContent = `${crop.mod} · ${crop.name}`;
+    $("nodatatitle").textContent = crop.name;
     $("nodatamsg").textContent = e.message;
     status("");
     return;

@@ -1,7 +1,7 @@
-// PhenoRubus Web · «IA+»: marcar con cajas las estructuras de la planta (brotes,
+// AeonCrop Web · «IA+»: marcar con cajas las estructuras de la planta (brotes,
 // botones, flores, frutos…) en las fotos de detalle, para entrenar el detector que contará
-// flores y frutos y estimará la etapa BBCH. Se elige el cultivo (PhenoRubus, PhenoBlue o
-// PhenoCran): se trabaja con las fotos de TODOS sus ensayos y predios y las marcas van a un
+// flores y frutos y estimará la etapa BBCH. Se elige el cultivo (Frambuesa, Arándano o
+// Cranberry): se trabaja con las fotos de TODOS sus ensayos y predios y las marcas van a un
 // solo archivo en su carpeta de Drive («…/<módulo>/Entrenamiento IA/marcas.json»).
 import * as C from "./core.js";
 import * as BOX from "./box_ai.js";
@@ -11,34 +11,33 @@ import * as AEON from "./aeon_ai.js";
 // Clases de cajas de cada cultivo (= training_labels.py de AeonCrop). La tecla de cada
 // clase es su posición (0–9). IA+ entrena cada cultivo por separado (su carpeta en Drive).
 const CROP_CLASSES = {
-  PhenoRubus: [
+  Frambuesa: [
     ["yema", "Yema", "#A1887F"], ["brote", "Brote", "#8BC34A"],
     ["boton", "Botón", "#00897B"], ["boton_blanco", "Botón blanco", "#78909C"], ["flor", "Flor", "#F9A825"],
     ["flor_pasada", "Flor pasada", "#8D6E63"], ["fruto_verde", "Fruto verde", "#2E7D32"],
     ["fruto_pinton", "Fruto pintón", "#EC407A"], ["fruto_maduro", "Fruto maduro", "#B71C1C"]],
-  PhenoBlue: [
+  Arándano: [
     ["yema", "Yema", "#A1887F"], ["brote", "Brote", "#8BC34A"], ["boton", "Yema floral", "#00897B"],
     ["racimo", "Racimo floral", "#5C6BC0"], ["flor", "Flor", "#F9A825"], ["flor_pasada", "Flor pasada", "#8D6E63"],
     ["fruto_verde", "Fruto verde", "#2E7D32"], ["fruto_pinton", "Fruto rosado", "#EC407A"],
     ["fruto_maduro", "Fruto azul (maduro)", "#283593"]],
-  PhenoCran: [
+  Cranberry: [
     ["yema", "Yema", "#A1887F"], ["upright", "Brote vertical", "#8BC34A"], ["estolon", "Estolón", "#6D8B3A"],
     ["gancho", "Gancho", "#00897B"], ["flor", "Flor", "#F48FB1"], ["flor_pasada", "Flor pasada", "#8D6E63"],
     ["fruto_verde", "Fruto verde", "#2E7D32"], ["fruto_pinton", "Fruto blush", "#FB8C00"],
     ["fruto_maduro", "Fruto rojo (maduro)", "#B71C1C"]],
 };
-export const cropClasses = (mod) => CROP_CLASSES[mod] || CROP_CLASSES.PhenoRubus;
-const CROP_NAMES = { PhenoRubus: "Frambuesa", PhenoBlue: "Arándano", PhenoCran: "Cranberry" };
-export const CLASSES = [...CROP_CLASSES.PhenoRubus];
+export const cropClasses = (mod) => CROP_CLASSES[mod] || CROP_CLASSES.Frambuesa;
+export const CLASSES = [...CROP_CLASSES.Frambuesa];
 const COLOR = {}, NAME = {};
-let crop = "PhenoRubus";
+let crop = "Frambuesa";
 function useCrop(mod) {
-  crop = CROP_CLASSES[mod] ? mod : "PhenoRubus";
+  crop = CROP_CLASSES[mod] ? mod : "Frambuesa";
   CLASSES.splice(0, CLASSES.length, ...CROP_CLASSES[crop]);
   for (const o of [COLOR, NAME]) for (const k of Object.keys(o)) delete o[k];
   for (const [k, n, c] of CLASSES) { COLOR[k] = c; NAME[k] = n; }
 }
-useCrop("PhenoRubus");
+useCrop("Frambuesa");
 const GOAL = 300;
 const $ = (id) => document.getElementById(id);
 const base = (p) => (p || "").split(/[\\/]/).pop();
@@ -102,7 +101,7 @@ export function init(ctx) {
 }
 
 function savedCrop() {
-  try { return localStorage.getItem("ac_iaplus_crop") || "PhenoRubus"; } catch { return "PhenoRubus"; }
+  try { return localStorage.getItem("ac_iaplus_crop") || "Frambuesa"; } catch { return "Frambuesa"; }
 }
 
 // Cultivo de IA+: sus clases, sus fotos y sus marcas (carpeta del módulo en Drive).
@@ -112,7 +111,7 @@ function setCrop(mod) {
   try { localStorage.setItem("ac_iaplus_crop", crop); } catch { /* sin almacenamiento */ }
   X.setCrop(crop);
   document.querySelectorAll("#tcrop button").forEach((b) => b.classList.toggle("on", b.dataset.m === crop));
-  $("tcropname").textContent = `${crop} · ${CROP_NAMES[crop]}`;
+  $("tcropname").textContent = crop;
   if (changed) { data = null; photos = null; wsFilter = ""; }
   Ed.renderClasses?.();
   load(false);
@@ -318,7 +317,7 @@ async function runBatch(items) {
       if (!url) throw new Error("aún no está en Drive");
       const blob = await (await fetch(url)).blob();
       const bmp = await createImageBitmap(blob).catch(() => null);
-      const boxes = await BOX.suggest(blob, CLASSES, (CROP_NAMES[crop] || "").toLowerCase());
+      const boxes = await BOX.suggest(blob, CLASSES, crop.toLowerCase());
       if (marked(p.name)) continue;
       const rec = { w: bmp?.width || 0, h: bmp?.height || 0, boxes, empty: !boxes.length, review: true, ts: C.nowTs(), by: "IA" };
       data.photos[p.name] = rec;
@@ -511,7 +510,7 @@ const Ed = {
     btn.disabled = true;
     try {
       const blob = await (await fetch(this.img.src)).blob();
-      const got = await BOX.suggest(blob, CLASSES, (CROP_NAMES[crop] || "").toLowerCase(), (t) => { $("tsaved").textContent = `IA: ${t}`; });
+      const got = await BOX.suggest(blob, CLASSES, crop.toLowerCase(), (t) => { $("tsaved").textContent = `IA: ${t}`; });
       if (this.photo !== p) return;
       const before = this.rec.boxes.length;
       this.rec.boxes = BOX.merge(this.rec.boxes, got);
@@ -878,7 +877,7 @@ export async function autoCount(items, mod, progress = () => {}) {
         blob = await (await fetch(url)).blob();
       }
       const bmp = await createImageBitmap(blob).catch(() => null);
-      const boxes = await BOX.suggest(blob, classes, (CROP_NAMES[crop] || "").toLowerCase());
+      const boxes = await BOX.suggest(blob, classes, crop.toLowerCase());
       if (marked(it.name)) continue;
       const rec = { w: bmp?.width || 0, h: bmp?.height || 0, boxes, empty: !boxes.length, review: true, ts: C.nowTs(), by: "IA" };
       data.photos[it.name] = rec;

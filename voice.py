@@ -309,7 +309,7 @@ class Live:
         self._cls = self._act = None
         if IS_ANDROID:
             from jnius import autoclass
-            self._cls = autoclass("org.rubus.fenorubus.LiveDictation")
+            self._cls = autoclass("org.aeoncrop.LiveDictation")
             self._act = autoclass("org.kivy.android.PythonActivity").mActivity
 
     @staticmethod
@@ -318,7 +318,7 @@ class Live:
             return False
         try:
             from jnius import autoclass
-            return bool(autoclass("org.rubus.fenorubus.LiveDictation").available(
+            return bool(autoclass("org.aeoncrop.LiveDictation").available(
                 autoclass("org.kivy.android.PythonActivity").mActivity))
         except Exception:  # noqa: BLE001 (APK sin la clase Java: queda el modo grabar)
             return False

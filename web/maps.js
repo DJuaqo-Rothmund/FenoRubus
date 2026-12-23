@@ -1,4 +1,4 @@
-// PhenoRubus Web · mapas con OpenStreetMap (Leaflet): mapa de calor de dónde se tomaron las
+// AeonCrop Web · mapas con OpenStreetMap (Leaflet): mapa de calor de dónde se tomaron las
 // fotos (= ui/heatmap.py) y marcar la ubicación de un registro (= ui.mapview.MapPicker).
 const CDN = window.__PR_CDN__ || "https://unpkg.com/";
 const DEFAULT_CENTER = [-33.45, -70.66];          // Chile central (= geo.DEFAULT_CENTER)

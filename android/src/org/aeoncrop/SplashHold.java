@@ -1,4 +1,4 @@
-package org.rubus.fenorubus;
+package org.aeoncrop;
 
 import android.app.Activity;
 import android.util.Log;

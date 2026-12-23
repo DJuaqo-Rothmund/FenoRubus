@@ -1,5 +1,5 @@
-# PyInstaller: PhenoRubus para Windows (carpeta con PhenoRubus.exe; el instalador la empaqueta).
-#   pyinstaller tools/windows/phenorubus.spec
+# PyInstaller: AeonCrop para Windows (carpeta con AeonCrop.exe; el instalador la empaqueta).
+#   pyinstaller tools/windows/aeoncrop.spec
 import logging
 import os
 
@@ -25,8 +25,8 @@ hidden = (collect_submodules("ui") + collect_submodules("plyer.platforms.win")
 a = Analysis([os.path.join(ROOT, "main.py")], pathex=[ROOT], datas=datas, hiddenimports=hidden,
              hookspath=[kivymd_hooks_path], excludes=["jnius", "android", "pytest", "tkinter"])
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="PhenoRubus", console=False,
-          icon=os.path.join(ROOT, "tools", "windows", "phenorubus.ico"))
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="AeonCrop", console=False,
+          icon=os.path.join(ROOT, "tools", "windows", "aeoncrop.ico"))
 coll = COLLECT(exe, a.binaries, a.datas,
                *[Tree(p) for p in (sdl2.dep_bins + glew.dep_bins + angle.dep_bins)],
-               name="PhenoRubus")
+               name="AeonCrop")

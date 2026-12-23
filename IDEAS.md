@@ -17,7 +17,7 @@ adelante.
 
 *Conversado el 28/10/2026, al crear «Fotos extra». Se dejó como está por ahora.*
 
-La app usa el permiso `drive.file`: solo ve lo que ella misma (o la web de PhenoRubus)
+La app usa el permiso `drive.file`: solo ve lo que ella misma (o la web de AeonCrop)
 subió. Por eso las fotos de afuera se suben con la web («IA+ › Elegir carpeta») o
 desde el teléfono. Si más adelante se quiere subirlas con la página de Google Drive:
 
@@ -40,12 +40,12 @@ que cada usuario ya guarda en su propio Drive.
 **Propuesta (sin servidor propio, sin Google Workspace):**
 
 1. **Ajuste en la app:** «Respaldo central: correo» (por ensayo o general). Al activarlo,
-   la app comparte con ese correo su carpeta «PhenoRubus · Imágenes de Fenología» (solo
+   la app comparte con ese correo su carpeta «AeonCrop/Frambuesa» (solo
    lectura). El permiso actual (`drive.file`) alcanza: la app puede compartir las carpetas
    que ella creó. El usuario ve y acepta a quién se comparte.
 2. **En la cuenta central:** un Google Apps Script (gratis, corre en los servidores de
    Google con un horario, p. ej. cada noche) recorre «Compartidos conmigo», encuentra las
-   carpetas de PhenoRubus y **copia** lo nuevo a «PhenoRubus · Respaldo central/<correo del
+   carpetas de AeonCrop y **copia** lo nuevo a «AeonCrop · Respaldo central/<correo del
    usuario>/…». Al copiar, el archivo pasa a ser de la cuenta central: si el usuario borra
    algo en su Drive, la copia central se mantiene (un respaldo de verdad, no solo un
    acceso compartido).

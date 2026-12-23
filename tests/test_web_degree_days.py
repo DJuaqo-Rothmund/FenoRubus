@@ -24,7 +24,7 @@ def _weather_bundle(days, mode="propios"):
 
 
 def test_web_degree_days_and_compare(tmp_path, monkeypatch):
-    monkeypatch.setenv("FENORUBUS_DATA", str(tmp_path / "web"))
+    monkeypatch.setenv("AEONCROP_DATA", str(tmp_path / "web"))
     wr = importlib.reload(importlib.import_module("webreport"))
     # ensayo de la app con estados BBCH en dos temporadas
     app = Database(str(tmp_path / "app.sqlite3"), code="EN", workspace={"code": "EN", "name": "Ensayo", "profile": "id"})
@@ -36,7 +36,7 @@ def test_web_degree_days_and_compare(tmp_path, monkeypatch):
             app.update_observation(o["id"], bbch_code=code, observed_at=day.isoformat())
     app.set_setting(gd.SETTING_PREDIO, "PR")
     bundle = sync.export_all(app, str(tmp_path))
-    wr.use_crop("PhenoRubus")
+    wr.use_crop("Frambuesa")
     assert wr.load("EN", json.dumps({"code": "EN", "name": "Ensayo", "profile": "id"}),
                    json.dumps([["b1.json", bundle]])) == 1
     days = [{"day": (gd.biofix(s) + dt.timedelta(days=i)).isoformat(), "tmean": 9 + i * .05}

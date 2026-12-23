@@ -1,12 +1,12 @@
 [app]
 
 # (str) Title of your application
-title = PhenoRubus
+title = AeonCrop
 
-# (str) Package name / domain  ->  org.rubus.fenorubus
-# (notifications.SERVICE_CLASS depende de este nombre: org.rubus.fenorubus.ServiceReminder)
-package.name = fenorubus
-package.domain = org.rubus
+# (str) Package name / domain  ->  org.aeoncrop.app
+# (notifications.SERVICE_CLASS depende de este nombre: org.aeoncrop.app.ServiceReminder)
+package.name = app
+package.domain = org.aeoncrop
 
 # (str) Source code where the main.py live
 source.dir = .
@@ -17,7 +17,7 @@ source.include_exts = py,png,jpg,kv,atlas,html,json,tflite,txt,ttf
 # (list) Directories / files to exclude
 # tools/ (scripts de desarrollo) y assets/src (originales de los dibujos) no se usan en el teléfono.
 source.exclude_dirs = tests, bin, .buildozer, .git, __pycache__, .pytest_cache, web, tools, assets/src
-source.exclude_patterns = assets/splash_lottie.json, assets/logo_source.png, assets/wordmark_source.png, README.md, IDEAS.md
+source.exclude_patterns = assets/splash_lottie.json, assets/logo_source.png, README.md, IDEAS.md
 
 # (str) Application versioning
 version = 1.0.0
@@ -32,7 +32,7 @@ requirements = python3,kivy==2.3.1,kivymd==1.2.0,pillow,numpy,jinja2,markupsafe,
 # (str) Presplash / icon
 presplash.filename = %(source.dir)s/assets/presplash.png
 # Pantalla de carga al abrir: fija y neutra (los tres frutos y «App Fenología»), hasta
-# que aparece la pantalla de cultivos. La animación de cada módulo (la de PhenoRubus, la
+# que aparece la pantalla de cultivos. La animación de cada módulo (la de frambuesa, la
 # de siempre) se ve al elegir el cultivo (ver tools/make_crop_assets.py y splash_native.py).
 icon.filename = %(source.dir)s/assets/icon.png
 # Ícono adaptativo (Android 8+: fondo que llena la forma del ícono y logo encima). CI lo
@@ -126,7 +126,7 @@ android.add_packaging_options = exclude 'lib/x86/libonnxruntime*.so', exclude 'l
 
 # (list) Actividades propias: la cámara de la app (CameraX: zoom, enfoque, varias fotos
 # seguidas y botones de un estabilizador Bluetooth). Ver android/src/…/AeonCamera.java.
-android.add_activities = org.rubus.fenorubus.AeonCamera
+android.add_activities = org.aeoncrop.AeonCamera
 
 # (bool) Enable AndroidX support
 android.enable_androidx = True

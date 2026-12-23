@@ -1,4 +1,4 @@
-package org.rubus.fenorubus;
+package org.aeoncrop;
 
 import android.Manifest;
 import android.annotation.SuppressLint;

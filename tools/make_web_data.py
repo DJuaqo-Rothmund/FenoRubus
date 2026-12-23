@@ -37,7 +37,7 @@ def scale(crop_id: str) -> dict:
 
 def main():
     import crops
-    # Arriba la de frambuesa (PhenoRubus, como siempre); en «crops», la de cada cultivo.
+    # Arriba la de frambuesa (como siempre); en «crops», la de cada cultivo.
     data = {"version": ph.BBCH_SCALE_VERSION, **scale("frambuesa"),
             "crops": {c.app: scale(c.id) for c in crops.CROPS.values()}}
     out = os.path.join(ROOT, "web", "bbch.json")
@@ -111,9 +111,9 @@ def images():
         im.save(os.path.join(web, dst), optimize=True)
     put("assets/ui/aeoncrop.png", "aeon_logo.png", 480)
     put("assets/icon_aeoncrop.png", "aeon_icon.png", 192)
-    put("assets/ui/logo.png", "crops/phenorubus.png", 256)
-    put("assets/crops/arandano/logo.png", "crops/phenoblue.png", 256)
-    put("assets/crops/cranberry/logo.png", "crops/phenocran.png", 256)
+    put("assets/ui/logo.png", "crops/fenologia-frambuesa.png", 256)
+    put("assets/crops/arandano/logo.png", "crops/fenologia-arandano.png", 256)
+    put("assets/crops/cranberry/logo.png", "crops/fenologia-cranberry.png", 256)
     for name in ("scout_logo", "scout_plagas", "scout_malezas", "scout_enfermedades"):
         put(f"assets/ui/{name}.png", f"scout/{name}.png", 192)
 

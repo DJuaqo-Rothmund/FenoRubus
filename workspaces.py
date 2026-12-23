@@ -20,20 +20,22 @@ import datetime as _dt
 import hashlib
 import os
 import re
+import sqlite3
 import unicodedata
 
 import phenology as ph
 from database import Database
 
 COMMON_DB = "comun.sqlite3"
-LEGACY_DB = "fenorubus.sqlite3"          # base de las versiones anteriores (pasa a NV)
+MAIN_DB = "aeoncrop.sqlite3"             # base de siempre (ensayo NV)
+LEGACY_DB = "fenorubus.sqlite3"          # su nombre anterior (se renombra al abrir)
 PROFILES = {"id": "I+D", "predio": "Predio"}
 KINDS = {"variedades": "Ensayo de variedades",
          "tratamientos": "Tratamientos × repeticiones",
          "imagenes": "Solo imágenes (registro fotográfico)",
          "predio": "Predio"}
 INITIAL = [  # (perfil, tipo, nombre, código, archivo)
-    ("id", "variedades", "Nuevas variedades", "NV", LEGACY_DB),
+    ("id", "variedades", "Nuevas variedades", "NV", MAIN_DB),
     ("predio", "predio", "El Amanecer", "AM", "ensayos/AM.sqlite3"),
     ("predio", "predio", "La Esperanza 2", "LE", "ensayos/LE.sqlite3"),
 ]
@@ -79,6 +81,38 @@ def suggest_code(name: str, taken=()) -> str:
     return code
 
 
+def db_path(data_dir: str, file: str) -> str:
+    """Ruta de la base de un ensayo; la principal se encuentra con su nombre nuevo o anterior."""
+    path = os.path.join(data_dir, file)
+    other = {MAIN_DB: LEGACY_DB, LEGACY_DB: MAIN_DB}.get(file)
+    if other and not os.path.exists(path):
+        alt = os.path.join(data_dir, other)
+        if os.path.exists(alt):
+            return alt
+    return path
+
+
+def rename_legacy_db(data_dir: str) -> bool:
+    """Renombra la base principal de las versiones anteriores, con todo lo escrito adentro.
+    Si otro proceso la tiene en uso no se toca (se intenta al abrir de nuevo)."""
+    old, new = os.path.join(data_dir, LEGACY_DB), os.path.join(data_dir, MAIN_DB)
+    if not os.path.exists(old) or os.path.exists(new):
+        return False
+    try:
+        con = sqlite3.connect(old, timeout=2)
+        try:
+            # Salir del modo WAL exige ser la única conexión y deja todo en un solo archivo.
+            mode = con.execute("PRAGMA journal_mode=DELETE").fetchone()[0]
+        finally:
+            con.close()
+        if mode != "delete" or os.path.exists(old + "-wal"):
+            return False
+        os.replace(old, new)
+        return True
+    except (sqlite3.Error, OSError):
+        return False
+
+
 class Workspaces:
     def __init__(self, data_dir: str, crop_id: str | None = None):
         import crops
@@ -93,6 +127,7 @@ class Workspaces:
             for code, label, desc, kw in ph.BBCH_SCALE:
                 self.shared.upsert_bbch(code, label, desc, kw, source="base")
         self.shared.refresh_bbch_scale()   # escala BBCH del frambueso al día (cañas y laterales)
+        self.migrate_db_name()
         self.ensure_initial()
         import catalog
         catalog.ensure(self.shared)
@@ -102,11 +137,18 @@ class Workspaces:
             pass
 
     # ----------------------------------------------------------- registro
+    def migrate_db_name(self) -> None:
+        """La base de siempre pasa a su nombre nuevo (y lo mismo en el registro de ensayos,
+        también al restaurar una copia de una versión anterior)."""
+        rename_legacy_db(self.data_dir)
+        if not os.path.exists(os.path.join(self.data_dir, LEGACY_DB)):
+            self.shared.execute("UPDATE workspaces SET file=? WHERE file=?", (MAIN_DB, LEGACY_DB))
+
     def ensure_initial(self) -> None:
         if self.shared.query_one("SELECT 1 FROM workspaces LIMIT 1"):
             return
         import crops
-        legacy = os.path.join(self.data_dir, LEGACY_DB)
+        legacy = db_path(self.data_dir, MAIN_DB)
         had_data = os.path.exists(legacy)
         initial = INITIAL if self.crop_id == "frambuesa" else INITIAL_OTHER
         for i, (profile, kind, name, code, file) in enumerate(initial):
@@ -175,7 +217,7 @@ class Workspaces:
 
     # ------------------------------------------------------------ abrir
     def path(self, ws: dict) -> str:
-        return os.path.join(self.data_dir, ws["file"])
+        return db_path(self.data_dir, ws["file"])
 
     def open(self, ws: dict) -> Database:
         """Base del ensayo/predio, enlazada a la base común."""

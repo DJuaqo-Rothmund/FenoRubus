@@ -1,4 +1,4 @@
-; Instalador de PhenoRubus para Windows (Inno Setup 6).
+; Instalador de AeonCrop para Windows (Inno Setup 6).
 ;   iscc /DAppVersion=1.1.90 tools\windows\installer.iss
 #ifndef AppVersion
   #define AppVersion "dev"
@@ -6,16 +6,16 @@
 
 [Setup]
 AppId={{7C1B9E52-3E1A-4C55-9F1E-6A3B2D9F0E11}
-AppName=PhenoRubus
+AppName=AeonCrop
 AppVersion={#AppVersion}
-AppPublisher=PhenoRubus
-DefaultDirName={localappdata}\Programs\PhenoRubus
-DefaultGroupName=PhenoRubus
+AppPublisher=AeonCrop
+DefaultDirName={localappdata}\Programs\AeonCrop
+DefaultGroupName=AeonCrop
 PrivilegesRequired=lowest
 OutputDir=..\..\dist
-OutputBaseFilename=PhenoRubus-{#AppVersion}-Windows
-SetupIconFile=phenorubus.ico
-UninstallDisplayIcon={app}\PhenoRubus.exe
+OutputBaseFilename=AeonCrop-{#AppVersion}-Windows
+SetupIconFile=aeoncrop.ico
+UninstallDisplayIcon={app}\AeonCrop.exe
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -26,12 +26,19 @@ Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 [Tasks]
 Name: "desktopicon"; Description: "Crear un acceso directo en el escritorio"; GroupDescription: "Accesos directos:"
 
+; Se instala encima de la versión anterior (mismo AppId): se quitan su programa y sus accesos.
+[InstallDelete]
+Type: files; Name: "{app}\PhenoRubus.exe"
+Type: files; Name: "{autodesktop}\PhenoRubus.lnk"
+Type: files; Name: "{userprograms}\PhenoRubus\PhenoRubus.lnk"
+Type: dirifempty; Name: "{userprograms}\PhenoRubus"
+
 [Files]
-Source: "..\..\dist\PhenoRubus\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\dist\AeonCrop\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\PhenoRubus"; Filename: "{app}\PhenoRubus.exe"
-Name: "{autodesktop}\PhenoRubus"; Filename: "{app}\PhenoRubus.exe"; Tasks: desktopicon
+Name: "{group}\AeonCrop"; Filename: "{app}\AeonCrop.exe"
+Name: "{autodesktop}\AeonCrop"; Filename: "{app}\AeonCrop.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\PhenoRubus.exe"; Description: "Abrir PhenoRubus"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\AeonCrop.exe"; Description: "Abrir AeonCrop"; Flags: nowait postinstall skipifsilent

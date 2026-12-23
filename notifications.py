@@ -31,8 +31,9 @@ from dataclasses import asdict, dataclass
 import phenology as ph
 from platform_utils import IS_ANDROID, android_api_level, android_context
 
-SERVICE_CLASS = "org.rubus.fenorubus.ServiceReminder"   # en la app Lab el paquete cambia (ver _service_class)
-CHANNEL_ID = "fenorubus_muestreo"
+SERVICE_CLASS = "org.aeoncrop.app.ServiceReminder"   # AeonScout tiene otro paquete (ver _service_class)
+CHANNEL_ID = "aeoncrop_muestreo"
+OLD_CHANNEL_ID = "fenorubus_muestreo"
 CHANNEL_NAME = "Recordatorios de muestreo"
 REQUEST_CODE = 7091
 NOTIFICATION_ID = 7092
@@ -165,7 +166,7 @@ def notify(title: str, message: str, notif_id: int | None = None) -> None:
 
 
 def _service_class(ctx) -> str:
-    """Clase del servicio según el paquete instalado (org.rubus.fenorubus o …fenorubuslab)."""
+    """Clase del servicio según el paquete instalado (org.aeoncrop.app u org.rubus.aeonscout)."""
     try:
         return f"{ctx.getPackageName()}.ServiceReminder"
     except Exception:  # noqa: BLE001
@@ -179,7 +180,7 @@ def _pending_intent(ctx, code: int = REQUEST_CODE, arg: str = "alarm"):
     PendingIntent = autoclass("android.app.PendingIntent")
     Service = autoclass(_service_class(ctx))
     title = "Calendario de cosecha" if arg == "harvest" else "Recordatorio de muestreo"
-    intent = Service.getDefaultIntent(ctx, "", "PhenoRubus", title, arg)
+    intent = Service.getDefaultIntent(ctx, "", "AeonCrop", title, arg)
     flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
     if android_api_level() >= 26:
         return PendingIntent.getForegroundService(ctx, code, intent, flags)
@@ -282,6 +283,7 @@ def android_post_notification(title: str, message: str, notif_id: int = NOTIFICA
                                       NotificationManager.IMPORTANCE_HIGH)
         channel.setDescription("Aviso semanal para registrar fotos y estado BBCH")
         nm.createNotificationChannel(channel)
+        nm.deleteNotificationChannel(OLD_CHANNEL_ID)
         builder = Builder(ctx, CHANNEL_ID)
     else:
         builder = Builder(ctx)

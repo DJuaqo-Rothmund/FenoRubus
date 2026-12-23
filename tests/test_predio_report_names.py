@@ -52,7 +52,7 @@ def test_predio_pdf_has_variety_equipo_sector(tmp_path, monkeypatch):
     o = phone.get_or_create_observation(uid, week["id"])
     phone.update_observation(o["id"], bbch_code=61)
     bundle = sync.export_changes(phone, str(tmp_path / "phone"))
-    monkeypatch.setenv("FENORUBUS_DATA", str(tmp_path / "web"))
+    monkeypatch.setenv("AEONCROP_DATA", str(tmp_path / "web"))
     import webreport
     monkeypatch.setattr(webreport, "DATA", str(tmp_path / "web"))
     webreport.load("AM", json.dumps({"code": "AM", "name": "El Amanecer", "profile": "predio"}),

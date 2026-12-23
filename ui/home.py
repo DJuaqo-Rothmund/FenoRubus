@@ -30,14 +30,14 @@ from ui.common import DriveDial, app, form_dialog, when_text
 # Home
 # ===========================================================================
 class SplashScreen(MDScreen):
-    """Pantalla de carga de cada módulo: logo animado, nombre y firma. PhenoRubus usa su
-    animación de siempre; PhenoBlue y PhenoCran, la de su logo simple. La animación la
+    """Pantalla de carga de cada módulo: logo animado, nombre y firma. Frambuesa usa su
+    animación de siempre; Arándano y Cranberry, la de su logo simple. La animación la
     maneja la app (main.choose_crop)."""
 
     def __init__(self, **kw):
         super().__init__(**kw)
         if theme.crop_id != "frambuesa":
-            # PhenoBlue y PhenoCran: la misma animación que PhenoRubus, con sus capas.
+            # Arándano y Cranberry: la misma animación que Frambuesa, con sus capas.
             from platform_utils import resource_path
             from ui.splash_anim import LogoAnim
             old = self.ids.logo
@@ -246,7 +246,7 @@ class AeonLogo(ButtonBehavior, KivyImage):
 
 
 class CropScreen(MDScreen):
-    """Pantalla principal de AeonCrop: los cultivos (PhenoRubus, PhenoBlue, PhenoCran)
+    """Pantalla principal de AeonCrop: los cultivos (frambuesa, arándano, cranberry)
     flotando, IA e IA+ aparte, ajustes, sincronizar y la cuenta de Google (una para todos).
     Sin cuenta, todo queda guardado en el teléfono hasta conectarla."""
     sync_angle = NumericProperty(0)
@@ -734,7 +734,7 @@ class NotifSheet:
 
 
 # Cultivos disponibles en «Fenología» (los demás se ven en gris con candado). Se habilitan
-# en el ajuste global «crops_enabled» (por ahora solo PhenoRubus).
+# en el ajuste global «crops_enabled» (por ahora solo Frambuesa).
 DEFAULT_ENABLED = ["frambuesa"]
 
 

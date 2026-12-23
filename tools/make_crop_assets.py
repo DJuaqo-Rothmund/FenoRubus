@@ -3,8 +3,8 @@ tools/make_crop_assets.py
 =========================
 Imágenes por cultivo y por estilo (ver crops.py y ui/theme.py):
 
-* assets/crops/<cultivo>/logo.png, wordmark.png: logos simples de PhenoBlue y PhenoCran
-  (fruto con reloj y anillo punteado, como el de PhenoRubus) y su nombre.
+* assets/crops/<cultivo>/logo.png: logos simples de arándano y cranberry
+  (fruto con reloj y anillo punteado, como el de frambuesa).
 * assets/crops/<cultivo>/background.jpg, start_bg.jpg, blob_id.png: fondos pastel con el
   color de la fruta (los de frambuesa, con el rosado llevado al azul o al carmesí).
 * assets/styles/<estilo>/background.jpg: fondos de los estilos Bosque, Lino y Noche.
@@ -47,7 +47,7 @@ def _down(im, n):
 
 
 def _ring(d, n, color):
-    """Anillo punteado alrededor del fruto (como el logo de PhenoRubus)."""
+    """Anillo punteado alrededor del fruto (como el logo de AeonCrop)."""
     cx = cy = n * SS / 2
     r = n * SS * .44
     for k in range(48):
@@ -139,35 +139,6 @@ def cranberry_logo(n=384):
     return _down(im, n)
 
 
-def wordmark(name, top, bottom, w=700, h=248):
-    """«PhenoBlue / App» en letra gruesa con degradado y contorno, como el de PhenoRubus."""
-    im = Image.new("RGBA", (w * 2, h * 2), (0, 0, 0, 0))
-    font = ImageFont.truetype(_font_path(), 230)
-    small = ImageFont.truetype(_font_path(), 190)
-    for text, f, y in ((name, font, -10), ("App", small, 255)):
-        tw = f.getbbox(text)[2]
-        x = (w * 2 - tw) // 2
-        mask = Image.new("L", im.size, 0)
-        ImageDraw.Draw(mask).text((x, y), text, font=f, fill=255)
-        edge = mask.filter(ImageFilter.MaxFilter(11))
-        outline = Image.new("RGBA", im.size, (40, 40, 48, 255))
-        im.paste(outline, (0, 0), edge)
-        grad = np.zeros((im.size[1], im.size[0], 4), np.uint8)
-        t = np.linspace(0, 1, im.size[1])[:, None]
-        for i in range(3):
-            grad[..., i] = (top[i] * (1 - t) + bottom[i] * t).astype(np.uint8)
-        grad[..., 3] = 255
-        im.paste(Image.fromarray(grad, "RGBA"), (0, 0), mask)
-        shine = mask.filter(ImageFilter.MinFilter(9)).point(lambda v: v * 55 // 255)
-        hl = Image.new("RGBA", im.size, (255, 255, 255, 0))
-        hl.putalpha(shine)
-        top_half = Image.new("L", im.size, 0)
-        ImageDraw.Draw(top_half).rectangle((0, 0, im.size[0], y + f.size * .55), fill=255)
-        hl.putalpha(Image.fromarray(np.minimum(np.asarray(shine), np.asarray(top_half))))
-        im.alpha_composite(hl)
-    return im.resize((w, h), Image.LANCZOS)
-
-
 def hue_shift(path, out, target_h, sat=1.0, val=1.0):
     """Lleva los rosados/rojos de frambuesa al tono del fruto (H en 0-255 de PIL), con un
     peso suave según cuán rosado es cada píxel (sin bordes marcados)."""
@@ -247,8 +218,7 @@ def presplash(w=1080, h=2340, bg=(242, 244, 238)):
 
 
 def main():
-    for crop, logo, top, bottom in (("arandano", blueberry_logo, (96, 120, 200), (40, 54, 120)),
-                                    ("cranberry", cranberry_logo, (214, 70, 92), (110, 16, 36))):
+    for crop, logo in (("arandano", blueberry_logo), ("cranberry", cranberry_logo)):
         d = os.path.join(ROOT, "assets", "crops", crop)
         os.makedirs(d, exist_ok=True)
         logo().save(os.path.join(d, "logo.png"))
@@ -258,8 +228,6 @@ def main():
         gray = fruit.convert("LA").convert("RGBA")
         gray.putalpha(fruit.getchannel("A").point(lambda v: v * 6 // 10))
         gray.save(os.path.join(d, "fruit_gris.png"))
-        wordmark({"arandano": "PhenoBlue", "cranberry": "PhenoCran"}[crop], top, bottom).save(
-            os.path.join(d, "wordmark.png"))
     blue_h, cran_h = 160, 246          # tonos de PIL (0-255): azul arándano, carmesí
     d = os.path.join(ROOT, "assets", "crops")
     hue_shift(os.path.join(UI, "background.jpg"), os.path.join(d, "arandano", "background.jpg"), blue_h, .85)

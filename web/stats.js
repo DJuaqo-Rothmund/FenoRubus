@@ -1,4 +1,4 @@
-// PhenoRubus Web · estadística de ensayos de tratamientos × repeticiones (= trial_stats.py):
+// AeonCrop Web · estadística de ensayos de tratamientos × repeticiones (= trial_stats.py):
 // ANOVA de bloques completos al azar (o de un factor si faltan datos), valor p por la
 // distribución F y letras LSD de Fisher. Se prueba contra Python en tests/test_web.py.
 export const ALPHA = 0.05;
