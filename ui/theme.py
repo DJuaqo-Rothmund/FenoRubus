@@ -6,6 +6,7 @@ KivyMD 1.2 solo acepta paletas con nombre; se re-definen las rampas «Green»
 (-> verde hoja) y «Pink» (-> frambuesa) antes de construir la app.
 """
 import os
+import re
 
 from kivy.utils import get_color_from_hex
 
@@ -452,6 +453,59 @@ def default_layout(style_name: str | None) -> str:
 
 def is_dark() -> bool:
     return style in DARK_STYLES
+
+
+# --- legibilidad: colores fijos (verde oscuro, frambuesa…) sobre las tarjetas de los estilos oscuros
+def _lum(hex_color: str) -> float:
+    v = [int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    v = [x / 12.92 if x <= .03928 else ((x + .055) / 1.055) ** 2.4 for x in v]
+    return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]
+
+
+def contrast(a: str, b: str) -> float:
+    x, y = sorted((_lum(a), _lum(b)), reverse=True)
+    return (x + .05) / (y + .05)
+
+
+def panel() -> str:
+    """Fondo de tarjetas y fichas: blanco, o la superficie oscura del estilo."""
+    return SURFACE[:7] if is_dark() else "#FFFFFF"
+
+
+def readable(color: str, ratio: float = 4.5) -> str:
+    """El mismo color, aclarado lo justo para leerse sobre panel() en los estilos oscuros."""
+    if not is_dark() or len(color) not in (7, 9):
+        return color
+    own = {"#1F3B2D": LEAF_DARK, "#1E4A3A": LEAF_DARK, "#A8184A": BERRY}.get(color.upper())
+    if own:                                   # los de la app: su versión en este estilo
+        color = own
+    rgb, tail = [int(color[i:i + 2], 16) for i in (1, 3, 5)], color[7:]
+    out = color[:7]
+    for _ in range(40):
+        if contrast(out, panel()) >= ratio:
+            break
+        rgb = [round(v + (255 - v) * .1 + .5) for v in rgb]
+        out = "#%02X%02X%02X" % tuple(min(255, v) for v in rgb)
+    return out + tail
+
+
+def fit_markup(text: str) -> str:
+    """readable() para los [color=…] de un texto (los íconos conservan su color)."""
+    if not is_dark() or "[color=" not in text:
+        return text
+    return re.sub(r"\[color=(#[0-9A-Fa-f]{6})\](?!\[font)", lambda m: f"[color={readable(m[1])}]", text)
+
+
+def fill(color: str) -> str:
+    """Fondo de un botón elegido: en los estilos oscuros, el verde y la frambuesa del estilo."""
+    if is_dark():
+        return {"#1F3B2D": LEAF, "#1E4A3A": LEAF, "#A8184A": BERRY}.get(color.upper(), color)
+    return color
+
+
+def on(color: str) -> str:
+    """Letra blanca u oscura, la que se lea mejor sobre ese color."""
+    return "#FFFFFF" if contrast("#FFFFFF", color[:7]) >= 3 else "#101512"
 
 
 def configure(crop: str | None = None, style_name: str | None = None, layout_name: str | None = None,

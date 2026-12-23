@@ -152,7 +152,7 @@ def _freq_row(box, measure: dict | None = None):
         for k, b in buttons.items():
             on = k == box.freq["mode"]
             b.md_bg_color = c(theme.LEAF_DARK) if on else c("#FFFFFF", 0)
-            b.text_color = c("#FFFFFF") if on else c(theme.LEAF_DARK)
+            b.text_color = c(theme.ON_BERRY) if on else c(theme.LEAF_DARK)
         if box.freq["mode"] == "weekly":
             note.text = "Aparece todas las semanas."
         else:
@@ -240,7 +240,7 @@ def _measure_form(measure: dict | None = None):
         for k, b in buttons.items():
             on = k == kind
             b.md_bg_color = c(theme.LEAF_DARK) if on else c("#FFFFFF", 0)
-            b.text_color = c("#FFFFFF") if on else c(theme.LEAF_DARK)
+            b.text_color = c(theme.ON_BERRY) if on else c(theme.LEAF_DARK)
         hint.text = ("Una planilla como Excel. Diga cómo tomará los datos y queda ordenada y lista "
                      "para llenar (si deja las evaluaciones vacías, se crea con 3 columnas para nombrar)."
                      if kind == "table" else "Fotos con descripción y, si quiere, la variedad.")

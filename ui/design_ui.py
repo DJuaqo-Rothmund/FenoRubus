@@ -199,7 +199,7 @@ class DesignsHome(PlScreen):
         st = [T.row_stats(r, d["spacing"]) for r in d["rows"]]
         box = Factory.PlCard()
         box.padding = (dp(4), dp(6), dp(4), dp(6))
-        row = PlRow(title=d["name"], value="Abrir ›", swatch=swatch(GREEN),
+        row = PlRow(title=d["name"], value="Abrir ›", swatch=swatch(theme.readable(GREEN, 3)),
                     subtitle=" · ".join(x for x in (T.location(d), f"{len(d['rows'])} hileras",
                                                     f"{sum(s['plants'] for s in st)} plantas") if x))
         row.bind(on_release=lambda *_: open_editor(d["uid"]))
@@ -1258,7 +1258,7 @@ class FloatingLegend(MDBoxLayout):
         with self.canvas.before:
             Color(0, 0, 0, .16)
             self._sh = RoundedRectangle(radius=[dp(16)])
-            Color(*c("#FFFFFF", .97))
+            Color(*c(theme.panel(), .97))
             self._bg = RoundedRectangle(radius=[dp(16)])
         self.bind(pos=self._bgd, size=self._bgd)
         self.build()
@@ -1276,7 +1276,7 @@ class FloatingLegend(MDBoxLayout):
         from kivymd.uix.label import MDIcon
         head.add_widget(MDIcon(icon="chevron-up" if self.open_ else "chevron-down", size_hint=(None, None),
                                size=(dp(24), dp(24)), pos_hint={"center_y": .5}, theme_text_color="Custom",
-                               text_color=c(GREEN)))
+                               text_color=c(theme.readable(GREEN))))
         self.head = head
         self.add_widget(head)
         if self.open_:

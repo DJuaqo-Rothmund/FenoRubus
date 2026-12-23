@@ -132,7 +132,7 @@ KV = """
                     size: self.size
                     radius: [dp(22), dp(22), 0, 0]
                 Color:
-                    rgba: c("#FFFFFF", .97)
+                    rgba: c(theme.panel(), .97)
                 RoundedRectangle:
                     pos: self.pos
                     size: self.size
@@ -145,11 +145,16 @@ KV = """
     spacing: dp(6)
     canvas.before:
         Color:
-            rgba: c("#FFFFFF", .9)
+            rgba: c(theme.panel(), .9)
         RoundedRectangle:
             pos: self.pos
             size: self.size
             radius: [dp(18)]
+        Color:
+            rgba: c(theme.GLASS_EDGE) if theme.is_dark() else (0, 0, 0, 0)
+        Line:
+            rounded_rectangle: (self.x, self.y, self.width, self.height, dp(18))
+            width: 1
 
 <PlRow>:
     orientation: "horizontal"
@@ -159,7 +164,7 @@ KV = """
     spacing: dp(10)
     canvas.before:
         Color:
-            rgba: c("#000000", .05 if self.state == "down" else 0)
+            rgba: c("#FFFFFF" if theme.is_dark() else "#000000", .06 if self.state == "down" else 0)
         RoundedRectangle:
             pos: self.pos
             size: self.size
@@ -180,7 +185,7 @@ KV = """
         pos_hint: {"center_y": .5}
         adaptive_height: True
         MDLabel:
-            text: root.title
+            text: theme.fit_markup(root.title)
             markup: True
             bold: True
             adaptive_height: True
@@ -189,7 +194,7 @@ KV = """
             theme_text_color: "Custom"
             text_color: c(theme.INK)
         MDLabel:
-            text: root.subtitle
+            text: theme.fit_markup(root.subtitle)
             markup: True
             font_style: "Caption"
             size_hint_y: None
@@ -198,7 +203,7 @@ KV = """
             text_color: c(theme.MUTED)
             opacity: 1 if root.subtitle else 0
     MDLabel:
-        text: root.value
+        text: theme.fit_markup(root.value)
         markup: True
         bold: True
         halign: "right"
@@ -238,8 +243,8 @@ def card():
 
 
 def lbl(text, size=14, bold=False, color=None, halign="left", **kw):
-    w = MDLabel(text=text, markup=True, bold=bold, adaptive_height=True, halign=halign,
-                font_size=sp(size), theme_text_color="Custom", text_color=c(color or theme.INK), **kw)
+    w = MDLabel(text=theme.fit_markup(text), markup=True, bold=bold, adaptive_height=True, halign=halign,
+                font_size=sp(size), theme_text_color="Custom", text_color=c(theme.readable(color or theme.INK)), **kw)
     return w
 
 
@@ -260,7 +265,7 @@ def pill(text, on_release=None, selected=False, width=None, color=ACCENT, height
                    font_size=sp(font), bold=True)
     if width:
         b.width = dp(width) if width > 1 else width
-    b.bg_on = c(color)
+    b.bg_on, b.fg_on = c(theme.fill(color)), c(theme.on(theme.fill(color)))
     b.selected = selected
     if on_release:
         b.bind(on_release=lambda *_: on_release())
@@ -288,7 +293,8 @@ def buttons(items, height=46):
     for text, cb, style in items:
         b = PillButton(text=text, size_hint=(1, None), height=dp(height), font_size=sp(14), bold=True)
         b.selected = style in ("p", "d")
-        b.bg_on = c(ACCENT if style == "p" else GREEN)
+        bg = theme.fill(ACCENT if style == "p" else GREEN)
+        b.bg_on, b.fg_on = c(bg), c(theme.on(bg))
         b.bind(on_release=lambda *_, cb=cb: cb())
         row.add_widget(b)
     return row
@@ -456,7 +462,7 @@ class FieldScreen(PlMapScreen):
         row.add_widget(name)
         from kivymd.uix.button import MDIconButton
         tune = MDIconButton(icon="tune-variant", pos_hint={"center_y": .5}, theme_icon_color="Custom",
-                            icon_color=c(GREEN))
+                            icon_color=c(theme.readable(GREEN)))
         tune.bind(on_release=lambda *_: self.pick_trials())
         row.add_widget(tune)
         row.add_widget(Widget())

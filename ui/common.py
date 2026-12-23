@@ -268,6 +268,13 @@ class PillButton(ButtonBehavior, Label):
     edge = ColorProperty(c(theme.GLASS_EDGE))
     press_tint = ColorProperty(c("#000000", .10))
 
+    def __init__(self, **kw):
+        # los colores del estilo de ahora (los de la clase son los de cuando se abrió la app)
+        for k, v in (("bg_on", c(theme.BERRY)), ("bg_off", c(theme.SURFACE, .55)), ("fg_on", c(theme.ON_BERRY)),
+                     ("fg_off", c(theme.LEAF_DARK)), ("edge", c(theme.GLASS_EDGE))):
+            kw.setdefault(k, v)
+        super().__init__(**kw)
+
 
 class SegButton(PillButton):
     pass
@@ -921,6 +928,20 @@ class TopBar(MDTopAppBar):
         super().__init__(**kwargs)
         # Se asigna tras construir los ids internos (en la regla KV falla en KivyMD 1.2).
         Clock.schedule_once(lambda *_: setattr(self, "specific_text_color", c(theme.LEAF_DARK)))
+
+    def update_action_bar(self, box, items):
+        super().update_action_bar(box, items)
+        # si los botones se crean antes de tener el color, KivyMD los deja negros
+        for t in (0, .15, .7, 1.6):
+            Clock.schedule_once(lambda *_: self._tint(box), t)
+
+    def _tint(self, box):
+        col = c(theme.LEAF_DARK)
+        for b in box.children:
+            b.theme_text_color, b.text_color = "Custom", col
+            lb = b.ids.get("lbl_ic")
+            if lb is not None:
+                lb.theme_text_color, lb.text_color = "Custom", col
 
 
 class NavTile(ButtonBehavior, BoxLayout):

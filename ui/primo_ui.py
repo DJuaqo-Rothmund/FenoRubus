@@ -19,6 +19,7 @@ from kivymd.uix.boxlayout import MDBoxLayout
 
 import phenology as ph
 from ui.common import app, confirm, fast_clear
+from ui import theme
 from ui.theme import c
 
 PRIMO_INK = "#A8184A"
@@ -88,7 +89,7 @@ class PrimoSection(MDBoxLayout):
         grid = Factory.MDGridLayout(cols=2, spacing=dp(10), adaptive_height=True)
         proxy = _SlotProxy(self)
         slot = Factory.PhotoSlot(kind="canopy", caption="PRIMOCAÑA · FOTO", screen=proxy)
-        slot.md_bg_color = c("#FFFFFF", .6)
+        slot.md_bg_color = c(theme.panel(), .6)
         self.slots["canopy"] = slot
         grid.add_widget(slot)
         grid.add_widget(self._lengths_box())
@@ -111,7 +112,7 @@ class PrimoSection(MDBoxLayout):
         a = app()
         box = Factory.GlassCard(orientation="vertical", padding=dp(10), spacing=dp(6), size_hint_y=None,
                                 height=dp(318), radius=[dp(16)])
-        box.md_bg_color = c("#FFFFFF", .6)
+        box.md_bg_color = c(theme.panel(), .6)
         box.add_widget(Factory.SectionLabel(text="LARGO DE PRIMOCAÑAS"))
         self.lengths = Factory.Field(hint_text="cm, ej.: 120 135 98,5", multiline=True)
         self.lengths.input_filter = lambda t, undo: "".join(ch for ch in t if ch in "0123456789,. ;\n")

@@ -119,7 +119,7 @@ def pick_day(title, on_pick, day=None):
     d = day or _dt.date.today()
     picker = MDDatePicker(year=d.year, month=d.month, day=d.day, title=title.upper(),
                           primary_color=c(GREEN), accent_color=c("#FFFFFF"), selector_color=c("#2E7D5B"),
-                          text_toolbar_color=c("#FFFFFF"), text_button_color=c(GREEN))
+                          text_toolbar_color=c("#FFFFFF"), text_button_color=c(theme.readable(GREEN)))
     picker.bind(on_save=lambda _w, value, _r: on_pick(value))
     picker.open()
 
@@ -289,14 +289,14 @@ def _cell(text, hint):
     from kivy.uix.textinput import TextInput
     t = TextInput(text=text, hint_text=hint, multiline=False, write_tab=False, font_size=sp(14),
                   halign="center", size_hint=(None, None), size=(dp(62), dp(38)), padding=(dp(4), dp(10)),
-                  background_normal="", background_active="", background_color=(1, 1, 1, 1),
-                  foreground_color=c(theme.INK), hint_text_color=c("#A7B0AA"), cursor_color=c(GREEN),
+                  background_normal="", background_active="", background_color=c(theme.SPLASH_BG[:7] if theme.is_dark() else "#FFFFFF"),
+                  foreground_color=c(theme.INK), hint_text_color=c("#A7B0AA"), cursor_color=c(theme.readable(GREEN)),
                   input_filter=lambda ch, undo: ch if (ch.isdigit() or ch in ",.") else "")
 
     def frame(*_):
         t.canvas.after.clear()
         with t.canvas.after:
-            Color(*c("#1F3B2D" if t.focus else "#CFD8D1"))
+            Color(*c(theme.readable(GREEN) if t.focus else theme.LINE if theme.is_dark() else "#CFD8D1"))
             Line(rounded_rectangle=(t.x, t.y, t.width, t.height, dp(6)), width=dp(1.4) if t.focus else 1)
     t.bind(pos=frame, size=frame, focus=frame)
     return t
@@ -406,9 +406,13 @@ class DayCell(ButtonBehavior, Widget):
         lb.bold = today
         x, y, w, h = self.x + dp(1.5), self.y + dp(1.5), self.width - dp(3), self.height - dp(3)
         with self.canvas.before:
-            Color(*c("#EAE6DD" if self.off else "#FFFFFF", .95))
+            dark = theme.is_dark()
+            if dark:
+                Color(*(c("#B9B2A3", .24) if self.off else c(theme.SPLASH_BG[:7], .6)))
+            else:
+                Color(*c("#EAE6DD" if self.off else "#FFFFFF", .95))
             RoundedRectangle(pos=(x, y), size=(w, h), radius=[dp(9)])
-            Color(*c("#EFE7D8"))
+            Color(*c(theme.LINE if dark else "#EFE7D8"))
             Line(rounded_rectangle=(x, y, w, h, dp(9)), width=1)
             if self.off:              # sin cosecha: rayado suave
                 Color(*c("#B9B2A3", .7))
@@ -438,7 +442,7 @@ class DayCell(ButtonBehavior, Widget):
                     Color(*c(col))
                     Ellipse(pos=(cx - r / 2, cy - r / 2), size=(r, r))
             if today:
-                Color(*c(GREEN))
+                Color(*c(theme.readable(GREEN)))
                 Line(rounded_rectangle=(x, y, w, h, dp(9)), width=dp(1.6))
 
 
@@ -757,7 +761,7 @@ class HarvestSite(PlScreen):
         ser = K.harvest_series(s, des)
         src = f"plantas del diseño «{des['name']}»" if des else ("plantas anotadas" if s["plants"] else "sin plantas")
         pha = f"{round(s['plants_ha']):,}".replace(",", ".")
-        k.add_widget(lbl(f"{pl['total']} plantas ({src}) · {pha} plantas/ha · {ic('circle', GREEN, 10)} línea gruesa = todo el ensayo",
+        k.add_widget(lbl(f"{pl['total']} plantas ({src}) · {pha} plantas/ha · {ic('circle', theme.readable(GREEN), 10)} línea gruesa = todo el ensayo",
                          12, False, theme.MUTED))
         exp = [("Ensayo: tratamientos, repeticiones y plantas (CSV)", lambda: self.export(s, des, True), "g")] \
             if pl["parcela"] else []
@@ -859,12 +863,12 @@ class YieldChart(Widget):
         X = lambda d: self.x + L + ((_dt.date.fromisoformat(d) - d0).days / span) * W if span else self.x + L + W / 2  # noqa: E731
         Y = lambda v: self.y + B + v / vmax * H * .92                                                                      # noqa: E731
         with self.canvas:
-            Color(*c("#1F3B2D", .12))
+            Color(*(c(theme.LINE) if theme.is_dark() else c("#1F3B2D", .12)))
             for i in range(5):
                 y = self.y + B + H * .92 * i / 4
                 Line(points=[self.x + L, y, self.x + L + W, y], width=1)
             for name, col, pts, w in lines:
-                Color(*c(col))
+                Color(*c(theme.readable(col, 3)))
                 xy = [v for d, val in pts for v in (X(d), Y(val))]
                 if len(xy) >= 4:
                     Line(points=xy, width=w)

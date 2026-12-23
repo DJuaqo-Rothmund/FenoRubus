@@ -293,7 +293,7 @@ class GpsTrackScreen(PlScreen):
         sel = t["key"] == self.sel
         k = card()
         if sel:
-            k.md_bg_color = c("#EEF5EF")
+            k.md_bg_color = c(theme.LEAF_SOFT if theme.is_dark() else "#EEF5EF")
         head = MDBoxLayout(size_hint_y=None, height=dp(24))
         head.add_widget(lbl(t["label"], 14, True, GREEN))
         k.add_widget(head)
@@ -370,7 +370,8 @@ class GpsTrackScreen(PlScreen):
         box.add_widget(self.mk_main)
         box.add_widget(self.mk_sub)
         box.add_widget(self.mk_bar)
-        self.mk_ok = MDRaisedButton(text="GUARDAR MARCA", disabled=True, md_bg_color=c(GREEN),
+        self.mk_ok = MDRaisedButton(text="GUARDAR MARCA", disabled=True, md_bg_color=c(theme.fill(GREEN)),
+                                    theme_text_color="Custom", text_color=c(theme.on(theme.fill(GREEN))),
                                     on_release=lambda *_: self.finish_mark())
         from ui.common import dialog_bg
         self.mk_dialog = MDDialog(title=f"Marcando: {t['label']}", type="custom", content_cls=box,
@@ -399,7 +400,7 @@ class GpsTrackScreen(PlScreen):
         bar = self.mk_bar
         bar.canvas.clear()
         with bar.canvas:
-            Color(*c("#E3E9E2"))
+            Color(*c(theme.LEAF_SOFT if theme.is_dark() else "#E3E9E2"))
             from kivy.graphics import RoundedRectangle
             RoundedRectangle(pos=bar.pos, size=bar.size, radius=[dp(4)])
             Color(*c(_acc_color(a["acc"])))

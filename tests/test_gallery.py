@@ -23,3 +23,20 @@ def test_models_have_previews():
             assert st in styles and len(cc) == 3
             for n in (1, 2, 3):
                 assert os.path.getsize(os.path.join(ROOT, "assets", "previews", f"{key}_{st}_{n}.jpg")) > 5000
+
+
+def test_dark_styles_are_readable():
+    from ui import theme
+    was = theme.style
+    try:
+        for st in theme.DARK_STYLES:
+            theme.configure(None, st)
+            for col in ("#1F3B2D", "#1E4A3A", "#A8184A", "#C62828", "#6E7E75", theme.INK, theme.MUTED):
+                assert theme.contrast(theme.readable(col)[:7], theme.panel()) >= 4.5, (st, col)
+            for col in ("#1F3B2D", "#A8184A"):
+                assert theme.contrast(theme.on(theme.fill(col)), theme.fill(col)) >= 3, (st, col)
+        theme.configure(None, "pastel")
+        assert theme.readable("#1F3B2D") == "#1F3B2D" and theme.panel() == "#FFFFFF"
+        assert theme.fit_markup("[color=#A8184A]x[/color]") == "[color=#A8184A]x[/color]"
+    finally:
+        theme.configure(None, was)

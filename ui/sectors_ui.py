@@ -92,7 +92,7 @@ def sector_map_block(box, plan, status, selected, on_select, satellite=None):
         row.add_widget(chip)
     if plan.get("geo"):              # fondo: imagen satelital o plano solo (se recuerda)
         sat = PillButton(text="Satélite", font_size="13sp", bold=True, size_hint=(None, None), height=dp(34),
-                         bg_on=c(theme.LEAF_DARK), fg_on=c("#FFFFFF"), bg_off=c("#FFFFFF", .6),
+                         bg_on=c(theme.LEAF_DARK), fg_on=c(theme.ON_BERRY), bg_off=c(theme.panel(), .6),
                          fg_off=c(theme.LEAF_DARK), edge=c(theme.LEAF_DARK, .6))
         sat.selected = mp.satellite
         sat.text_size = (None, None)
@@ -113,7 +113,7 @@ def sector_map_block(box, plan, status, selected, on_select, satellite=None):
     box.add_widget(mp)
     full = AnchorLayout(anchor_x="right", size_hint_y=None, height=dp(34))
     full_btn = PillButton(text="Pantalla completa", font_size="13sp", size_hint=(None, None), height=dp(32),
-                          width=dp(150), bg_off=c("#FFFFFF", .7), fg_off=c(theme.LEAF_DARK),
+                          width=dp(150), bg_off=c(theme.panel(), .7), fg_off=c(theme.LEAF_DARK),
                           edge=c(theme.LEAF_DARK, .4))
     full_btn.bind(on_release=lambda *_: sector_map_fullscreen(plan, mp, on_select))
     full.add_widget(full_btn)
