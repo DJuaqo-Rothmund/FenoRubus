@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cl.aeoncrop.estudio">
+    <!-- Sin permiso de internet: todo va dentro de la app. Exportar usa el selector de archivos de Android. -->
+    <application android:label="Estudio AeonCrop" android:icon="@mipmap/icono" android:theme="@style/Tema"
+        android:allowBackup="true" android:hasCode="true">
+        <activity android:name=".Estudio" android:exported="true" android:windowSoftInputMode="adjustResize"
+            android:launchMode="singleTask" android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|density|uiMode|fontScale">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
