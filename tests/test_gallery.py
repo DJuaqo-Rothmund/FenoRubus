@@ -3,6 +3,8 @@ import ast
 import os
 import re
 
+import pytest
+
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 
 
@@ -26,6 +28,7 @@ def test_models_have_previews():
 
 
 def test_dark_styles_are_readable():
+    pytest.importorskip("kivy")          # ui.theme usa Kivy (las pruebas de CI no lo instalan)
     from ui import theme
     was = theme.style
     try:
