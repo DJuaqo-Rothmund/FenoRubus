@@ -174,6 +174,9 @@ class AssistantLayer(FloatLayout):
     def on_screen(self, name: str):
         if mode() == "nunca" or name not in TIPS:
             return
+        from ui import theme
+        if name == "crops" and theme.layout == "campo":   # taparía la ficha del mapa
+            return
         if mode() == "tocar" and name in self.seen:
             return
         self.seen.add(name)

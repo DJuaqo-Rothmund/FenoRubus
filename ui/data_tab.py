@@ -18,7 +18,6 @@ from ui import theme
 from ui.theme import c
 from ui.common import app, fast_clear
 
-GREEN = "#1F3B2D"
 
 
 def _long(d: _dt.date) -> str:
@@ -84,7 +83,7 @@ class DataTab(MDScreen):
         row = MDBoxLayout(adaptive_height=True, spacing=dp(8))
         lab = MDLabel(text=f"[b]{_long(self.day)}[/b]" + ("  · hoy" if self.day == _dt.date.today() else ""),
                       markup=True, font_style="Subtitle1", adaptive_height=True, pos_hint={"center_y": .5},
-                      theme_text_color="Custom", text_color=c(GREEN))
+                      theme_text_color="Custom", text_color=c(theme.INK))
         row.add_widget(lab)
         b = Factory.GhostButton(icon="calendar-edit", text="Cambiar")
         b.size_hint_x = None
@@ -177,7 +176,7 @@ class DataTab(MDScreen):
                                                                   if last["acc_kg_ha"] is not None else "")
                   if last else "Sin kilos anotados aún"),
             markup=True, font_style="Subtitle1", adaptive_height=True, theme_text_color="Custom",
-            text_color=c(GREEN)))
+            text_color=c(theme.INK)))
         k.add_widget(self._caption(
             f"{n_pass} pasada(s) de la máquina · {pl['total']} plantas"
             + (f" · {len(pl['trat'])} tratamientos × {len(pl['reps'])} repeticiones" if pl["trat"] else "")))

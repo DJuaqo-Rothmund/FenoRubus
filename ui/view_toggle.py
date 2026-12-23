@@ -11,6 +11,8 @@ from kivy.uix.label import Label
 from kivy.uix.widget import Widget
 from kivy.utils import get_color_from_hex as hexc
 
+from ui import theme
+
 BERRY = "#A8184A"
 
 
@@ -95,8 +97,8 @@ class TodayChip(ButtonBehavior, BoxLayout):
         kw.setdefault("size", (dp(62), dp(28)))
         super().__init__(padding=(dp(8), 0), spacing=dp(4), **kw)
         from ui.plantas_ui import ic
-        self.add_widget(Label(text=ic("calendar-today", "#1F3B2D", 14) + " [b]Hoy[/b]", markup=True,
-                              color=hexc("#1F3B2D"), font_size=dp(12)))
+        self.add_widget(Label(text=ic("calendar-today", theme.INK, 14) + " [b]Hoy[/b]", markup=True,
+                              color=hexc(theme.INK), font_size=dp(12)))
         self.bind(pos=self._draw, size=self._draw)
 
     def _draw(self, *_):

@@ -240,6 +240,9 @@ class FenoRubusApp(MDApp):
 
     def _make_crops(self):
         """Pantalla principal: el inicio nuevo (todo en un panel) o el clásico (Ajustes)."""
+        if theme.layout == "campo":
+            from ui.campo_ui import CampoHome
+            return CampoHome(name="crops")
         if theme.layout != "panel":
             return CropScreen(name="crops")
         from ui.aeon_home import AeonHome
@@ -352,13 +355,18 @@ class FenoRubusApp(MDApp):
         pick_dialog("Colores de la app", opts)
 
     def pick_layout(self):
-        """Ajustes › Diseño (cómo se ve el inicio); se combina con cualquier color."""
-        from ui.screens import pick_dialog
-        opts = []
-        for key, (name, desc) in theme.LAYOUTS.items():
-            mark = "✓ " if key == theme.layout else ""
-            opts.append((mark + name, desc, lambda key=key: self.set_layout(key)))
-        pick_dialog("Diseño de la app", opts)
+        """Ajustes › Cambiar diseño: la galería de modelos, con capturas y colores."""
+        from ui.gallery import open_gallery
+        open_gallery()
+
+    def use_design(self, layout: str, style: str) -> None:
+        """Aplica un modelo de la galería con sus colores y muestra el inicio."""
+        from platform_utils import global_set
+        global_set("layout", layout)
+        global_set("style", style)
+        theme.configure(None, style, layout)
+        self._redraw_style(home=True)
+        self.toast(f"Diseño: {theme.LAYOUTS[layout][0]}")
 
     def pick_avatar(self):
         """Ajustes › Avatar: el personaje de los íconos (y sus colores)."""
@@ -407,9 +415,10 @@ class FenoRubusApp(MDApp):
         theme.configure(None, style)
         self._redraw_style()
 
-    def _redraw_style(self) -> None:
-        """Rehace las pantallas con los colores e íconos nuevos (estilo o avatar)."""
-        inside = self.sm.current not in ("crops", "launch")
+    def _redraw_style(self, home: bool = False) -> None:
+        """Rehace las pantallas con los colores e íconos nuevos (estilo o avatar).
+        home: termina en el inicio de la app, no en el del cultivo."""
+        inside = not home and self.sm.current not in ("crops", "launch")
         theme.apply(self.theme_cls)
         self._bg.source = theme.BACKGROUND
         self._apply_mono()
@@ -1273,6 +1282,9 @@ class FenoRubusApp(MDApp):
                 return True
             if self._file_manager and self._file_manager._window_manager_open:
                 self._file_manager.close()
+                return True
+            handler = getattr(self.sm.current_screen, "on_back", None)   # p. ej. alejar el mapa
+            if handler is not None and handler():
                 return True
             if self.sm.current == "home":   # desde el inicio de un ensayo -> pantalla de inicio
                 self.open_start()

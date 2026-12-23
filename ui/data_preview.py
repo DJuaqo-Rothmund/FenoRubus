@@ -8,7 +8,6 @@ from ui import theme
 from ui.theme import c
 from ui.common import app, fast_clear
 
-GREEN = "#1F3B2D"
 
 
 def _num(v):
@@ -104,7 +103,7 @@ def fill(box):
     last = ser[-1]
     k2.add_widget(cap(f"Acumulado: [b]{_fmt(last['acc_kg'])} kg[/b]"
                       + (f" · [b]{_fmt(last['acc_kg_ha'])} kg/ha[/b]" if last["acc_kg_ha"] is not None else "")
-                      + f" · {len(ser)} cosecha(s)", GREEN, "Subtitle1"))
+                      + f" · {len(ser)} cosecha(s)", theme.INK, "Subtitle1"))
     acc = {}
     for r in ser:
         for code, v in r["trat"].items():

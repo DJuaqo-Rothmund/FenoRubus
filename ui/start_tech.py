@@ -387,7 +387,7 @@ KV = """
             TechTile:
                 id: ic_id
                 source: theme.START_ID
-                label: "Fenología y mediciones"
+                label: "Fenología"
                 accent: "#FF2D82"
                 on_release: root.open_pheno()
             TechTile:
@@ -411,7 +411,7 @@ KV = """
             TechTile:
                 id: ic_cosecha
                 source: theme.START_COSECHA
-                label: "Calendario de cosecha"
+                label: "Cosecha"
                 accent: "#FF2D82"
                 on_release: app.open_cosecha()
 """

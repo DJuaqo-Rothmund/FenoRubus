@@ -281,6 +281,7 @@ STYLES = {
 }
 # Diseño (independiente del color): cómo se ven el inicio y sus módulos.
 LAYOUTS = {
+    "campo": ("Campo", "La app es el terreno: te acercas al sector, al ensayo y a la parcela, y su matriz de datos"),
     "panel": ("Panel", "El inicio de AeonCrop con todos los módulos en tarjetas y el cultivo arriba"),
     "ilustrado": ("Ilustrado", "Íconos dibujados que flotan sobre su burbuja"),
     "tarjetas": ("Tarjetas", "Datos al frente: avance de la semana y una tarjeta por módulo"),
