@@ -44,7 +44,13 @@ jobs:
           sudo apt-get install -y -qq git zip unzip autoconf libtool pkg-config zlib1g-dev \
             libncurses-dev cmake libffi-dev libssl-dev automake libltdl-dev build-essential ccache lld
       - name: Buildozer
-        run: pip install "cython<3.1" buildozer==1.6.0 setuptools
+        run: |
+          pip install "cython<3.1" buildozer==1.6.0 setuptools
+          # Buildozer pide las build-tools más nuevas aunque sean preliminares (38.0.0-rc2), y esas
+          # no las puede bajar («Aidl not found»): se queda con la última versión final.
+          F=$(python -c "import buildozer.targets.android as a; print(a.__file__)")
+          sed -i 's/^\( *\)build_tools_versions.append(parse(version))$/\1if not parse(version).is_prerelease: build_tools_versions.append(parse(version))/' "$F"
+          grep -n "is_prerelease" "$F"
       # Solo se cachea el SDK/NDK (~/.buildozer), no las compilaciones del proyecto,
       # para no arrastrar estados rotos entre ejecuciones. Se guarda aunque falle.
       - name: Restaurar caché de SDK/NDK
