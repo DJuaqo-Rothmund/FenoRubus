@@ -746,8 +746,9 @@ class DriveBackup:
         return fid
 
     # Dónde puede estar la carpeta de PhenoRubus: AeonCrop (la app Lab) la ordena en
-    # «AeonCrop/PhenoRubus»; una versión de prueba usó «App Fenología/PhenoRubus».
-    MODULE_PATHS = (("AeonCrop", "PhenoRubus"), ("App Fenología", "PhenoRubus"))
+    # «AeonCrop/Frambuesa» (antes «AeonCrop/PhenoRubus»); una versión de prueba usó
+    # «App Fenología/PhenoRubus».
+    MODULE_PATHS = (("AeonCrop", "Frambuesa"), ("AeonCrop", "PhenoRubus"), ("App Fenología", "PhenoRubus"))
 
     def root_id(self) -> str:
         """Carpeta de PhenoRubus en Drive, esté donde esté (no mueve nada); si no hay

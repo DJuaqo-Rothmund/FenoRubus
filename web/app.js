@@ -124,14 +124,16 @@ async function folder(name, parent, create = true) {
 }
 
 // Carpeta de un módulo (cultivo) en Drive, esté donde esté: «AeonCrop/<módulo>» (la app
-// AeonCrop), «App Fenología/<módulo>» o, para PhenoRubus, la de siempre. No mueve nada.
+// AeonCrop, que ahora la llama por su cultivo: NEW_NAMES), «App Fenología/<módulo>» o, para
+// PhenoRubus, la de siempre. No mueve nada.
+const NEW_NAMES = { PhenoRubus: "Frambuesa", PhenoBlue: "Arándano", PhenoCran: "Cranberry" };
 async function moduleRoot(mod = MODULE, create = true) {
   const key = `module/${mod}`;
   if (S.folders.has(key)) return S.folders.get(key);
   let id = null;
   for (const top of ["AeonCrop", TOP]) {
     const t = await folder(top, null, false);
-    id = t && await folder(mod, t, false);
+    id = t && (await folder(NEW_NAMES[mod], t, false) || await folder(mod, t, false));
     if (id) break;
   }
   if (!id && mod === MODULE) id = await folder(LEGACY_ROOT, null, false);

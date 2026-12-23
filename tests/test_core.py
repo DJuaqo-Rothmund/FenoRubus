@@ -2311,14 +2311,16 @@ def test_extra_sampling_from_web_bundle(tmp_path):
     assert db.query_one("SELECT bbch_code FROM observations WHERE week_id=?", (week["id"],)) is None
 
 
-def test_drive_root_found_where_aeoncrop_left_it(db):
-    """AeonCrop (app Lab) ordena la carpeta en «AeonCrop/PhenoRubus»: PhenoRubus la encuentra
-    ahí, sin moverla ni crear otra."""
+@pytest.mark.parametrize("name", ["PhenoRubus", "Frambuesa"])
+def test_drive_root_found_where_aeoncrop_left_it(db, name):
+    """AeonCrop (app Lab) ordena la carpeta en «AeonCrop/Frambuesa» (antes «AeonCrop/PhenoRubus»):
+    PhenoRubus la encuentra ahí, sin moverla ni crear otra."""
     import json
     import urllib.parse
     from drive_backup import DriveBackup
 
-    tree = {"top": {"name": "AeonCrop", "parents": ["root"]}, "rub": {"name": "PhenoRubus", "parents": ["top"]}}
+    tree = {"top": {"name": "AeonCrop", "parents": ["root"]}, "rub": {"name": name, "parents": ["top"]}}
+    folder_name = name
 
     def transport(method, url, headers, body):
         assert method == "GET", "no debe crear ni mover carpetas"
@@ -2333,7 +2335,7 @@ def test_drive_root_found_where_aeoncrop_left_it(db):
             return "t"
 
     drive = DriveBackup(db, authorizer=Auth(), transport=transport, metered=lambda: False)
-    assert drive.root_id() == "rub"
+    assert drive.root_id() == "rub" and tree["rub"]["name"] == folder_name
 
 
 class SharedFakeDrive(FakeDrive):
