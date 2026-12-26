@@ -283,11 +283,6 @@ STYLES = {
 LAYOUTS = {
     "campo": ("Campo", "La app es el terreno: te acercas al sector, al ensayo y a la parcela, y su matriz de datos"),
     "panel": ("Panel", "El inicio de AeonCrop con todos los módulos en tarjetas y el cultivo arriba"),
-    "ilustrado": ("Ilustrado", "Íconos dibujados que flotan sobre su burbuja"),
-    "tarjetas": ("Tarjetas", "Datos al frente: avance de la semana y una tarjeta por módulo"),
-    "lista": ("Lista", "Filas grandes con ícono, nombre y su dato; se usa con una mano"),
-    "mosaico": ("Mosaicos", "Cuatro bloques grandes de color, cada uno con su ícono y su dato"),
-    "terreno": ("Terreno", "Alto contraste y botones enormes: para pleno sol y con guantes"),
 }
 DEFAULT_LAYOUT = "panel"
 layout = DEFAULT_LAYOUT
@@ -445,9 +440,9 @@ def is_mono() -> bool:
     return style in MONO_STYLES
 
 
-def default_layout(style_name: str | None) -> str:
-    """Diseño para quien nunca lo eligió: el que traía su estilo (Aurora y Cristal: tarjetas)."""
-    return "tarjetas" if style_name in TECH_STYLES else DEFAULT_LAYOUT
+def default_layout(_style_name: str | None) -> str:
+    """Diseño para quien nunca lo eligió."""
+    return DEFAULT_LAYOUT
 
 
 def is_dark() -> bool:
@@ -579,6 +574,12 @@ def crop_accent(crop: str) -> str:
     if style in DARK_STYLES:
         return FRUIT_GLOW.get(crop, FRUIT_GLOW["frambuesa"])["BERRY"]
     return FRUIT.get(crop, FRUIT["frambuesa"])["BERRY"]
+
+
+def crop_face(crop: str) -> str:
+    """El personaje del cultivo (assets/avatars/<cultivo>/cara.png); si aún no tiene, su fruto."""
+    own = resource_path("assets", "avatars", crop, "cara.png")
+    return own if os.path.exists(own) else fruit_icon(crop)
 
 
 def fruit_icon(crop: str) -> str:

@@ -679,17 +679,17 @@ class PinGuard:
     MAX_ATTEMPTS = 5
     LOCKOUT_S = 30
 
-    def __init__(self, db):
-        self.db = db
+    def __init__(self, db, key: str = "ai_pin"):
+        self.db, self.key = db, key
         self._fails = 0
         self._locked_until = 0.0
-        if not db.get_setting("ai_pin_hash"):
+        if not db.get_setting(f"{self.key}_hash"):
             self._store(DEFAULT_PIN)
 
     def _store(self, pin: str) -> None:
         salt = os.urandom(8).hex()
-        self.db.set_setting("ai_pin_salt", salt)
-        self.db.set_setting("ai_pin_hash", hashlib.sha256((salt + pin).encode()).hexdigest())
+        self.db.set_setting(f"{self.key}_salt", salt)
+        self.db.set_setting(f"{self.key}_hash", hashlib.sha256((salt + pin).encode()).hexdigest())
 
     @property
     def locked_seconds(self) -> int:
@@ -698,9 +698,9 @@ class PinGuard:
     def verify(self, pin: str) -> bool:
         if self.locked_seconds:
             return False
-        salt = self.db.get_setting("ai_pin_salt", "")
+        salt = self.db.get_setting(f"{self.key}_salt", "")
         ok = hashlib.sha256((salt + (pin or "")).encode()).hexdigest() == \
-            self.db.get_setting("ai_pin_hash")
+            self.db.get_setting(f"{self.key}_hash")
         if ok:
             self._fails = 0
         else:
@@ -716,5 +716,5 @@ class PinGuard:
         if not self.verify(old):
             return False
         self._store(new)
-        self.db.log("update", "ai_pin", None, "PIN cambiado")
+        self.db.log("update", self.key, None, "PIN cambiado")
         return True

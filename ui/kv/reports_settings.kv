@@ -434,11 +434,45 @@
                     Muted:
                         id: sync_text
                     GhostButton:
+                        id: missing_btn
+                        icon: "image-search-outline"
+                        text: "Fotos que faltan del otro equipo"
+                        on_release: root.show_missing()
+                    GhostButton:
                         icon: "link-variant-off"
                         text: "Desconectar"
                         on_release: root.drive_disconnect()
                 Muted:
                     text: "Cada foto nueva queda en el teléfono y además se sube a «Mi unidad › AeonCrop › (Frambuesa, Arándano o Cranberry)», por ensayo y semana. Sin señal, se guarda en cola y se sube sola al volver la conexión."
+            PaperCard:
+                id: card_data
+                SectionLabel:
+                    text: "COPIA DE SEGURIDAD Y DATOS"
+                Muted:
+                    id: data_text
+                GhostButton:
+                    icon: "archive-arrow-down-outline"
+                    text: "Copia de seguridad completa (con fotos)"
+                    on_release: root.full_backup()
+                GhostButton:
+                    icon: "backup-restore"
+                    text: "Restaurar copia de seguridad"
+                    on_release: root.restore_backup()
+                GhostButton:
+                    icon: "account-multiple-plus-outline"
+                    text: "Combinar datos de otro teléfono"
+                    on_release: root.merge_backup()
+                GhostButton:
+                    icon: "file-import-outline"
+                    text: "Importar informes semanales"
+                    on_release: root.import_reports()
+                GhostButton:
+                    icon: "history"
+                    text: "Ver bitácora de cambios"
+                    on_release: root.show_audit()
+                Muted:
+                    id: backup_text
+                    text: "La copia completa se guarda en Descargas › AeonCrop. «Restaurar» acepta esa copia o el archivo .sqlite3 de «Respaldar base de datos» de versiones anteriores, y recupera las fotos tomadas con la app desde «Imágenes de Fenología» (o «FenoRubus» en las primeras versiones). «Restaurar» REEMPLAZA los datos de este teléfono. Para sumar los de otra persona (su «Copia de seguridad completa» de AeonCrop) use «Combinar»: une los ensayos sin borrar nada de aquí. Los informes semanales (PDF, o .html/.zip de versiones anteriores) completan lo que falte."
             PaperCard:
                 SectionLabel:
                     text: "INTELIGENCIA ARTIFICIAL (EDGE AI)"
@@ -481,32 +515,3 @@
                     icon: "folder-account-outline"
                     text: "Ensayos compartidos conmigo"
                     on_release: root.shared_with_me()
-            PaperCard:
-                id: card_data
-                SectionLabel:
-                    text: "TRAZABILIDAD Y DATOS"
-                Muted:
-                    id: data_text
-                GhostButton:
-                    icon: "history"
-                    text: "Ver bitácora de cambios"
-                    on_release: root.show_audit()
-                GhostButton:
-                    icon: "archive-arrow-down-outline"
-                    text: "Copia de seguridad completa (con fotos)"
-                    on_release: root.full_backup()
-                GhostButton:
-                    icon: "backup-restore"
-                    text: "Restaurar copia de seguridad"
-                    on_release: root.restore_backup()
-                GhostButton:
-                    icon: "account-multiple-plus-outline"
-                    text: "Combinar datos de otro teléfono"
-                    on_release: root.merge_backup()
-                GhostButton:
-                    icon: "file-import-outline"
-                    text: "Importar informes semanales"
-                    on_release: root.import_reports()
-                Muted:
-                    id: backup_text
-                    text: "La copia completa se guarda en Descargas › AeonCrop. «Restaurar» acepta esa copia o el archivo .sqlite3 de «Respaldar base de datos» de versiones anteriores, y recupera las fotos tomadas con la app desde «Imágenes de Fenología» (o «FenoRubus» en las primeras versiones). «Restaurar» REEMPLAZA los datos de este teléfono. Para sumar los de otra persona (su «Copia de seguridad completa» de AeonCrop) use «Combinar»: une los ensayos sin borrar nada de aquí. Los informes semanales (PDF, o .html/.zip de versiones anteriores) completan lo que falte."

@@ -18,7 +18,7 @@ def test_models_have_previews():
     src = open(os.path.join(ROOT, "ui", "gallery.py"), encoding="utf-8").read()
     models = _dict("ui/gallery.py", "MODELS")
     layouts, styles = _dict("ui/theme.py", "LAYOUTS"), _dict("ui/theme.py", "STYLES")
-    assert len(models) == 5 and re.search("Usar ", src)
+    assert set(models) == set(layouts) and re.search("Usar ", src)
     for key, (_d, caps, cols) in models.items():
         assert key in layouts and len(caps) == 3 and len(cols) == 3
         for st, _n, cc in cols:

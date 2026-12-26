@@ -84,9 +84,9 @@ theme.install_palette()  # antes de cargar widgets KivyMD con color
 from android_bridge import create_media, make_thumbnail, request_runtime_permissions  # noqa: E402
 from notifications import ReminderManager  # noqa: E402
 from platform_utils import data_subdir, get_data_dir, resource_path  # noqa: E402
-from ui.screens import (AILabScreen, CropScreen, HomeScreen, LaunchScreen,  # noqa: E402
+from ui.screens import (AILabScreen, HomeScreen, LaunchScreen,  # noqa: E402
                         MeasureScreen, ObservationScreen,
-                        PinForm, SectorsScreen, SettingsScreen, SplashScreen, StartScreen, TimelineScreen,
+                        PinForm, SectorsScreen, SettingsScreen, TimelineScreen,
                         VarietyScreen,
                         WorkspacesScreen, form_dialog)
 from workspaces import Workspaces  # noqa: E402
@@ -221,7 +221,7 @@ class AeonCropApp(MDApp):
         for name in ("classifier", "reports", "drive", "pin", "sync"):
             self.__dict__.pop(name, None)
         for name in list(self.sm.screen_names):
-            if name not in ("crops", "launch", "splash"):
+            if name not in ("crops", "launch"):
                 self.sm.remove_widget(self.sm.get_screen(name))
         self.home = None
         self._history = []
@@ -239,33 +239,73 @@ class AeonCropApp(MDApp):
         self._loaded = (crop_id, theme.style, theme.avatar)
         self._preloaded = False
         self._preload = self._preload_steps()
+        self._entered_once = False
 
     def _make_crops(self):
-        """Pantalla principal: el inicio nuevo (todo en un panel) o el clásico (Ajustes)."""
+        """Pantalla principal: todo en un panel, o el mapa del predio (diseño Campo)."""
         if theme.layout == "campo":
             from ui.campo_ui import CampoHome
             return CampoHome(name="crops")
-        if theme.layout != "panel":
-            return CropScreen(name="crops")
         from ui.aeon_home import AeonHome
         return AeonHome(name="crops")
 
     def open_in_crop(self, target: str) -> None:
-        """Abre un módulo del cultivo desde el inicio de AeonCrop. La primera vez (o con otro
-        cultivo) se cargan sus datos con la pantalla de carga; al volver, se regresa al inicio."""
+        """Abre un módulo del cultivo desde el inicio de AeonCrop (al volver, se regresa ahí)."""
         import crops
-        cid = crops.current().id
-        if self.home is not None and getattr(self, "_loaded", None) == (cid, theme.style, theme.avatar):
+        self._with_crop(crops.current().id, lambda: self._run_crop_target(target))
+
+    def _with_crop(self, crop_id: str, then) -> None:
+        """Ejecuta `then` con los datos del cultivo cargados. Casi siempre ya lo están (se
+        precargan detrás del inicio); si no, un aviso breve mientras tanto."""
+        import crops
+        if self.home is not None and self._loaded == (crop_id, theme.style, theme.avatar):
             self._history = []
-            self._run_crop_target(target)
+            self._entered()
+            then()
             return
-        self._crop_target = target
-        self.choose_crop(cid)
+        if getattr(self, "_opening", False):       # doble toque
+            return
+        self._opening = True
+        from ui.home import opening_card
+        card = opening_card(crops.get(crop_id).name)
+
+        def work(*_):
+            try:
+                self._prepare_crop(crop_id)
+            finally:
+                self._opening = False
+                card.dismiss()
+            then()
+        Clock.schedule_once(work, .15)             # un momento: que alcance a verse el aviso
+
+    def _prepare_crop(self, crop_id: str) -> None:
+        from platform_utils import global_set
+        global_set("crop", crop_id)
+        if self._loaded != (crop_id, theme.style, theme.avatar):
+            self._load_module(crop_id)
+        while self._preload and self.home is None:
+            self._run_preload_step()
+        self.title = "AeonCrop"
+        self._entered()
+
+    def _entered(self) -> None:
+        """Lo que corre una vez al entrar a los módulos de un cultivo (alarmas, sincronizar)."""
+        if not self._entered_once:
+            self._entered_once = True
+            Clock.schedule_once(lambda *_: _gc_freeze(), 1)
+            self._after_enter()
+
+    def _preload_idle(self, *_):
+        """Precarga detrás del inicio, de a un paso, para que los módulos abran al instante."""
+        if self._preload and self._loaded[1:] == (theme.style, theme.avatar):
+            if self.sm.current == "crops":
+                self._run_preload_step()
+            Clock.schedule_once(self._preload_idle, .35)
 
     def _run_crop_target(self, target: str) -> None:
         if target == "pheno":
             from ui.home import PhenoChooser
-            PhenoChooser(self.start.open_profile).open()
+            PhenoChooser(self.open_workspaces).open()
             return
         getattr(self, target)()
         if self._history and self._history[0] != "crops":
@@ -296,56 +336,16 @@ class AeonCropApp(MDApp):
         self.sm.current = "crops"
 
     def choose_crop(self, crop_id: str) -> None:
-        """Entra al módulo del cultivo: su pantalla de carga (con su logo animado) y luego
-        su inicio. Si es otro cultivo, sus datos e interfaz se preparan detrás."""
-        import crops
-        from platform_utils import global_set
-        global_set("crop", crop_id)
-        if self._loaded != (crop_id, theme.style, theme.avatar):
-            self._load_module(crop_id)
-        if self.sm.has_screen("splash"):
-            self.sm.remove_widget(self.sm.get_screen("splash"))
-        splash = SplashScreen(name="splash")
-        self.sm.add_widget(splash)
-        self.sm.current = "splash"
-        # Más rápida y siguiendo el reloj (una traba de la carga no la pone en cámara lenta).
-        splash.ids.logo.start(0.0, speed=self.MODULE_SPEED, realtime=True)
-        self._t_enter = time.monotonic()
-        self.title = "AeonCrop"
-        Clock.schedule_once(self._enter_next, 0)
-
-    def _enter_next(self, *_):
-        """Un paso de precarga por cuadro mientras se ve el logo; luego, el inicio."""
-        elapsed = time.monotonic() - self._t_enter
-        if self._preload and elapsed < self.SPLASH_MAX_S:
-            # Mientras los dibujos giran (≈0,8 s) no se carga nada: el giro va fluido. La
-            # carga va después, con el logo ya armado (ahí una traba no se nota).
-            if elapsed >= self.MODULE_ANIM_S:
-                self._run_preload_step()
-            Clock.schedule_once(self._enter_next, 0)
-            return
-        if self.home is None:          # se agotó el tiempo: lo mínimo para entrar
-            self.home = HomeScreen(name="home")
-            self.sm.add_widget(self.home)
-            self.home.refresh_current()
-        wait = self.MODULE_MIN_S - (time.monotonic() - self._t_enter)
-        Clock.schedule_once(self._enter_module, max(0, wait))
-
-    def _enter_module(self, *_):
-        self.sm.get_screen("splash").ids.logo.stop()
-        self.sm.transition = FadeTransition(duration=0.25)
-        target = getattr(self, "_crop_target", None)
-        self._crop_target = None
-        if target:                     # desde el inicio de AeonCrop, directo al módulo
+        """Cambia de cultivo y queda en el inicio de AeonCrop, con sus colores y sus datos."""
+        if crop_id == theme.crop_id and self.home is not None:
             self.open_crops()
-            self._run_crop_target(target)
-        else:
-            self.open_start()
-        Clock.schedule_once(lambda *_: setattr(self.sm, "transition", NoTransition()), 0.3)
-        Clock.schedule_once(lambda *_: self.sm.has_screen("splash")
-                            and self.sm.remove_widget(self.sm.get_screen("splash")), 0.6)
-        Clock.schedule_once(lambda *_: _gc_freeze(), 1)
-        self._after_enter()
+            return
+
+        def then():
+            if self.sm.has_screen("crops"):
+                self.sm.remove_widget(self.sm.get_screen("crops"))
+            self.open_crops()
+        self._with_crop(crop_id, then)
 
     def pick_style(self):
         """Ajustes › Colores de la app (también en la pantalla de cultivos)."""
@@ -402,8 +402,6 @@ class AeonCropApp(MDApp):
                 if type(w).__name__ == "SettingsTab":
                     w.refresh()
                     break
-        if self.sm.has_screen("start"):
-            self.sm.remove_widget(self.sm.get_screen("start"))
         if self.sm.has_screen("crops") and self.sm.current != "crops":     # el inicio de AeonCrop
             self.sm.remove_widget(self.sm.get_screen("crops"))
             self.sm.add_widget(self._make_crops())
@@ -429,11 +427,10 @@ class AeonCropApp(MDApp):
             self.sm.remove_widget(self.sm.get_screen("crops"))
         self.sm.add_widget(self._make_crops())
         if inside:
-            import crops
-            self.choose_crop(crops.current().id)     # se rehace el módulo con el estilo nuevo
-        else:
-            self._load_module(theme.crop_id)
             self.sm.current = "crops"
+        self._load_module(theme.crop_id)             # se rehace todo con el estilo nuevo
+        self.sm.current = "crops"
+        Clock.schedule_once(self._preload_idle, 1.6)
 
     # --------------------------------------- carga diferida (arranque rápido)
     @cached_property
@@ -880,28 +877,6 @@ class AeonCropApp(MDApp):
     def sectors(self):
         return self._screen(SectorsScreen, "sectors")
 
-    @property
-    def start(self):
-        """Inicio del cultivo según el diseño elegido (Ajustes › Diseño)."""
-        if self.sm.has_screen("start") and getattr(self.sm.get_screen("start"), "layout_key", None) != theme.layout:
-            self.sm.remove_widget(self.sm.get_screen("start"))
-        if theme.is_tech():                 # Tarjetas: avance de la semana y datos al frente
-            from ui.start_tech import StartTech
-            scr = self._screen(StartTech, "start")
-        elif theme.layout in ("lista", "mosaico", "terreno"):
-            from ui import start_layouts
-            scr = self._screen(start_layouts.CLASSES[theme.layout], "start")
-        else:
-            scr = self._screen(StartScreen, "start")
-        scr.layout_key = theme.layout
-        return scr
-
-    def open_start(self):
-        """Pantalla de inicio (I+D, Predio, Entrenador IA, cuenta de Google)."""
-        self.start
-        self._history = []
-        self.sm.current = "start"
-
     @perf.timed("inicio.entrar a muestreo")
     def enter_home(self):
         self._history = []
@@ -978,7 +953,7 @@ class AeonCropApp(MDApp):
             pass
         elif target == "sectors":   # predio: lista de sectores; «atrás» vuelve a la lista de predios
             self.sectors
-            self._history = ["start", "workspaces"]
+            self._history = ["crops", "workspaces"]
             self.sm.current = "sectors"
         else:
             self.sm.current = "home"
@@ -997,9 +972,6 @@ class AeonCropApp(MDApp):
 
     # --------------------------------------------- apertura y precarga
     SPLASH_MAX_S = 12.0   # pase lo que pase, a los 12 s se entra a la app
-    MODULE_SPEED = 1.5    # al entrar a un módulo: el logo gira 1,5× más rápido
-    MODULE_ANIM_S = 0.85  # …y sus dibujos llegan a su sitio en ≈0,8 s (sin cargar nada)
-    MODULE_MIN_S = 1.25   # se ve al menos esto (el logo completo un instante)
 
     def on_start(self):
         """La pantalla de carga de Android (los tres frutos) se quita apenas está lista la
@@ -1011,6 +983,7 @@ class AeonCropApp(MDApp):
         self.workers.submit(self._preload_modules)
         self._preloaded = False
         self._preload = self._preload_steps()
+        self._entered_once = False
         self._crops_ready = False
         from app_flavor import is_scout
         if is_scout():
@@ -1129,10 +1102,9 @@ class AeonCropApp(MDApp):
             self.home = HomeScreen(name="home")
             self.sm.add_widget(self.home)
 
-        # Solo lo necesario para entrar (mientras corre la animación del módulo): cada
-        # pantalla tarda 40-250 ms en armarse y trababa la animación. Las demás (registro,
+        # Solo lo necesario para entrar: cada pantalla tarda 40-250 ms en armarse. Las demás (registro,
         # ajustes, ficha, mediciones, línea de tiempo, IA…) se arman al abrirlas.
-        return [lambda: self.start, home, lambda: self.home.refresh_current(),
+        return [home, lambda: self.home.refresh_current(),
                 lambda: self.workspaces_screen, self._preload_images]
 
     def _preload_modules(self):
@@ -1156,6 +1128,7 @@ class AeonCropApp(MDApp):
 
     def _after_launch(self):
         """Una vez, al ver la pantalla de cultivos."""
+        Clock.schedule_once(self._preload_idle, 1.6)     # cuando ya se abrieron las tarjetas
         _step("permisos")
         request_runtime_permissions()
         if self.safe_mode:
@@ -1295,9 +1268,6 @@ class AeonCropApp(MDApp):
                 self._history.pop()
             if self._history:
                 self._history.pop()
-            if target == "start":
-                self.open_start()
-                return
             if target == "crops":
                 self.open_crops()
                 return
@@ -1323,13 +1293,10 @@ class AeonCropApp(MDApp):
             handler = getattr(self.sm.current_screen, "on_back", None)   # p. ej. alejar el mapa
             if handler is not None and handler():
                 return True
-            if self.sm.current == "home":   # desde el inicio de un ensayo -> pantalla de inicio
-                self.open_start()
-                return True
-            if self.sm.current == "start":  # del inicio del módulo -> pantalla de cultivos
+            if self.sm.current == "home":   # desde el muestreo -> inicio de AeonCrop
                 self.open_crops()
                 return True
-            if self.sm.current in ("splash", "launch"):
+            if self.sm.current == "launch":
                 return True
             from app_flavor import is_scout
             if is_scout() and self.sm.current == "scout":
@@ -1377,6 +1344,11 @@ class AeonCropApp(MDApp):
         """general_only: desde el inicio, solo los ajustes generales (sin la pestaña de
         registros del ensayo)."""
         home = self.sm.current == "crops"
+        import crops
+        if home and self._loaded[0] != crops.current().id:
+            # Cultivo recién elegido y sin abrir: la copia de seguridad debe ser la suya.
+            self._with_crop(crops.current().id, lambda: self.open_settings(general_only))
+            return
         if getattr(self, "_settings_home", None) != home and self.sm.has_screen("settings"):
             self.sm.remove_widget(self.sm.get_screen("settings"))   # otras tarjetas
         self._settings_home = home
@@ -1435,20 +1407,30 @@ class AeonCropApp(MDApp):
         view.add_widget(card)
         view.open()
 
-    def _ask_pin(self, on_ok) -> None:
+    def open_aeonlab(self) -> None:
+        """AeonLab, el módulo experimental: con su propia clave (1234 por defecto)."""
+        from ai_classifier import PinGuard
+        from platform_utils import GlobalSettings
+        from ui import aeonlab
+        if getattr(self, "_lab_pin", None) is None:
+            self._lab_pin = PinGuard(GlobalSettings(), "aeonlab_pin")
+        self._ask_pin(aeonlab.open_home, self._lab_pin, "AeonLab · clave")
+
+    def _ask_pin(self, on_ok, guard=None, title: str = "Acceso restringido · IA") -> None:
+        guard = guard or self.pin
         form = PinForm()
 
         def ok(f):
-            if self.pin.verify(f.ids.pin.text):
+            if guard.verify(f.ids.pin.text):
                 Clock.schedule_once(lambda *_: on_ok(), 0.1)
                 return True
-            wait = self.pin.locked_seconds
+            wait = guard.locked_seconds
             f.ids.msg.text = (f"Demasiados intentos. Espere {wait} s." if wait
                               else "PIN incorrecto.")
             f.ids.pin.text = ""
             return False
 
-        dialog = form_dialog("Acceso restringido · IA", form, ok, "INGRESAR")
+        dialog = form_dialog(title, form, ok, "INGRESAR")
         form.ids.pin.bind(on_text_validate=lambda *_: ok(form) and dialog.dismiss())
 
     def sync_all_crops(self) -> None:

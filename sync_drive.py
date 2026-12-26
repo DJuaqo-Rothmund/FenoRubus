@@ -573,6 +573,57 @@ class DriveSync:
         return not (self.drive.wifi_only and self.drive.metered())
 
 
+def _describe(db, path: str) -> str:
+    """De qué registro es la foto: «Ensayo · parcela · día»."""
+    parts = []
+    ws = getattr(db, "workspace", None) or {}
+    if ws.get("name"):
+        parts.append(ws["name"])
+    names = {"photos": "", "primo_photos": "primocaña", "variety_attachments": "foto adjunta",
+             "measure_entries": "medición", "notebook_photos": "cuaderno de campo",
+             "yield_photos": "estimación de rendimiento", "plant_photos": "ficha de planta",
+             "scout_photos": "AeonScout"}
+    for table, col in sync.PATH_COLUMNS.items():
+        try:
+            row = db.query_one(f"SELECT * FROM {table} WHERE {col}=?", (path,))
+        except Exception:  # noqa: BLE001 (tabla que esta base no tiene)
+            continue
+        if not row:
+            continue
+        row = dict(row)
+        vid = row.get("variety_id")
+        if table == "photos":
+            obs = db.query_one("SELECT variety_id FROM observations WHERE id=?", (row["observation_id"],))
+            vid = obs and obs["variety_id"]
+            names["photos"] = "canopia" if row.get("kind") == "canopy" else "detalle"
+        if vid:
+            v = db.query_one("SELECT name FROM varieties WHERE id=?", (vid,))
+            if v:
+                parts.append(v["name"])
+        parts.append(names.get(table, table))
+        when = str(row.get("captured_at") or row.get("created_at") or "")[:10]
+        if len(when) == 10:
+            parts.append(f"{when[8:]}-{when[5:7]}-{when[:4]}")
+        break
+    return " · ".join(parts)
+
+
+def missing_photos(dbs) -> list[dict]:
+    """[{file, what, tries}] de las fotos que se esperan de otro equipo y no están en Drive."""
+    out = []
+    for db in dbs:
+        for r in db.query("SELECT path, tries FROM sync_missing WHERE tries < ? ORDER BY path", (GIVE_UP_TRIES,)):
+            if not os.path.exists(r["path"]):
+                out.append({"file": os.path.basename(r["path"]), "what": _describe(db, r["path"]), "tries": r["tries"]})
+    return out
+
+
+def set_missing(dbs, tries: int = GIVE_UP_TRIES) -> None:
+    """tries=0: se vuelven a buscar; por defecto, se dejan de esperar (el registro queda)."""
+    for db in dbs:
+        db.execute("UPDATE sync_missing SET tries=?", (tries,))
+
+
 def summary(res: dict) -> str:
     """«Sincronizado: 12 cambios recibidos, 3 enviados» para la tarjeta de Ajustes."""
     parts = []
@@ -583,5 +634,5 @@ def summary(res: dict) -> str:
     if res.get("downloaded"):
         parts.append(f"{res['downloaded']} foto(s) descargada(s)")
     if res.get("pending_photos"):
-        parts.append(f"{res['pending_photos']} foto(s) del otro equipo aún sin subir a Drive")
+        parts.append(f"{res['pending_photos']} foto(s) del otro equipo aún sin subir a Drive (vea cuáles en Ajustes)")
     return "Sincronizado: " + ", ".join(parts)

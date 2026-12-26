@@ -628,6 +628,25 @@ class StartScreen(StartMini):
     TILES = ("ic_feno", "ic_nb", "ic_yield", "ic_plantas")
 
 
+def opening_card(name: str):
+    """«Abriendo…»: aviso breve si se toca un módulo antes de que termine la precarga."""
+    from kivy.graphics import Color, RoundedRectangle
+    from kivy.uix.modalview import ModalView
+    from kivymd.uix.label import MDLabel
+    view = ModalView(size_hint=(None, None), size=(dp(230), dp(64)), background="", background_color=(0, 0, 0, 0),
+                     overlay_color=(0, 0, 0, .18), auto_dismiss=False)
+    box = MDBoxLayout(padding=(dp(14), 0))
+    with box.canvas.before:
+        Color(*(c("#1A231E") if theme.is_dark() else c("#FFFFFF")))
+        bg = RoundedRectangle(radius=[dp(22)])
+    box.bind(pos=lambda w, v: setattr(bg, "pos", v), size=lambda w, v: setattr(bg, "size", v))
+    box.add_widget(MDLabel(text=f"Abriendo {name}…", halign="center", bold=True, theme_text_color="Custom",
+                           text_color=c(theme.LEAF_DARK)))
+    view.add_widget(box)
+    view.open(animation=False)
+    return view
+
+
 class PhenoChooser:
     """Hoja que sube desde abajo con los dos caminos de «Fenología y mediciones»: I+D
     (ensayos) y Predio (sectores), con sus íconos de siempre."""
@@ -744,10 +763,12 @@ def crops_enabled() -> list[str]:
 
 
 class CropPicker:
-    """Hoja de «Fenología»: elegir el cultivo. Los que aún no están disponibles van en gris y
-    con candado; al final, un espacio para los cultivos que vendrán."""
+    """Hoja para elegir el cultivo: su personaje (o su fruto si aún no tiene), y al final
+    AeonLab, el módulo experimental con clave. Los no disponibles van en gris.
+    on_pick(cultivo)."""
 
-    def __init__(self):
+    def __init__(self, on_pick=None):
+        self.on_pick = on_pick or (lambda cid: app().choose_crop(cid))
         import crops
         from kivy.graphics import Color, RoundedRectangle
         from kivy.uix.modalview import ModalView
@@ -767,18 +788,22 @@ class CropPicker:
             gr = RoundedRectangle(pos=grab.pos, size=grab.size, radius=[dp(3)])
         grab.bind(pos=lambda w, v: setattr(gr, "pos", v), size=lambda w, v: setattr(gr, "size", v))
         box.add_widget(grab)
-        box.add_widget(MDLabel(text=crops.MODULE, bold=True, halign="center", font_style="H6", adaptive_height=True,
+        box.add_widget(MDLabel(text="Cultivo", bold=True, halign="center", font_style="H6", adaptive_height=True,
                                theme_text_color="Custom", text_color=c(theme.LEAF_DARK)))
-        box.add_widget(MDLabel(text="Elija el cultivo", halign="center", font_style="Caption", adaptive_height=True,
+        box.add_widget(MDLabel(text="Todos los módulos trabajan con el que elija", halign="center", font_style="Caption", adaptive_height=True,
                                theme_text_color="Custom", text_color=c(theme.MUTED)))
         from kivy.uix.scrollview import ScrollView
         on = crops_enabled()
         grid = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(4), padding=(0, dp(8), 0, 0))
         # Lista simple: fruto dibujado, nombre y si ya está disponible (disponibles primero).
         cat = sorted(crops.CATALOG, key=lambda x: not (x[0] in crops.CROPS and x[0] in on))
-        for cid, name, group, _mascot in cat:
+        for cid, name, group, mascot in cat:
             ready = cid in crops.CROPS and cid in on
+            if ready and theme.crop_face(cid) != theme.fruit_icon(cid):
+                group = f"{group} · {mascot}"
             grid.add_widget(self._row(cid, name, group, ready))
+            if ready and cid == cat[sum(1 for x in cat if x[0] in crops.CROPS and x[0] in on) - 1][0]:
+                grid.add_widget(self._lab_row())     # justo después de los disponibles
         sv = ScrollView(do_scroll_x=False, bar_width=dp(3))
         sv.add_widget(grid)
         grid = sv
@@ -811,7 +836,12 @@ class CropPicker:
         t.bind(on_release=lambda *_: (on_pick if enabled else on_locked)())
         return t
 
-    def _row(self, cid, name, group, ready):
+    def _lab_row(self):
+        from ui import aeonlab
+        return self._row("aeonlab", aeonlab.NAME, "General · experimentos y educación", True, face=aeonlab.FACE,
+                         accent=aeonlab.COLOR, on_open=lambda: app().open_aeonlab(), icon="lock-outline")
+
+    def _row(self, cid, name, group, ready, face=None, accent=None, on_open=None, icon="chevron-right"):
         from kivy.graphics import Color, RoundedRectangle
         from kivymd.uix.label import MDIcon, MDLabel
 
@@ -819,23 +849,31 @@ class CropPicker:
             pass
         r = _R(size_hint_y=None, height=dp(60), padding=(dp(10), dp(6)), spacing=dp(12))
         with r.canvas.before:
-            Color(*c(theme.crop_accent(cid) if cid in __import__("crops").CROPS else theme.LEAF_SOFT,
+            Color(*c(accent or (theme.crop_accent(cid) if cid in __import__("crops").CROPS else theme.LEAF_SOFT),
                      .10 if ready else .05))
             bg = RoundedRectangle(pos=r.pos, size=r.size, radius=[dp(14)])
         r.bind(pos=lambda w, v: setattr(bg, "pos", v), size=lambda w, v: setattr(bg, "size", v))
-        r.add_widget(KivyImage(source=theme.fruit_icon(cid), fit_mode="contain", mipmap=True,
+        r.add_widget(KivyImage(source=face or theme.crop_face(cid), fit_mode="contain", mipmap=True,
                                size_hint=(None, 1), width=dp(48), opacity=1 if ready else .5))
         r.add_widget(MDLabel(text=f"[b]{name}[/b]\n[size=12sp]{group}[/size]", markup=True,
                              theme_text_color="Custom",
                              text_color=c(theme.INK if ready else theme.MUTED)))
-        r.add_widget(MDLabel(text="Abrir" if ready else "Próximamente", halign="right",
+        r.add_widget(MDLabel(text=("En uso" if cid == theme.crop_id else "Abrir") if ready else "Próximamente", halign="right",
                              font_style="Caption", size_hint_x=None, width=dp(96),
                              theme_text_color="Custom",
                              text_color=c(theme.LEAF_DARK if ready else theme.MUTED)))
         if ready:
-            r.add_widget(MDIcon(icon="chevron-right", size_hint_x=None, width=dp(24),
+            r.add_widget(MDIcon(icon=icon, size_hint_x=None, width=dp(24),
                                 theme_text_color="Custom", text_color=c(theme.LEAF_DARK)))
-        r.bind(on_release=lambda *_: self.pick(cid) if ready else self.locked(name))
+        def tap(*_):
+            if on_open:
+                self.view.dismiss()
+                Clock.schedule_once(lambda *_: on_open(), .1)
+            elif ready:
+                self.pick(cid)
+            else:
+                self.locked(name)
+        r.bind(on_release=tap)
         return r
 
     def open(self):
@@ -846,4 +884,4 @@ class CropPicker:
 
     def pick(self, crop_id):
         self.view.dismiss()
-        Clock.schedule_once(lambda *_: app().choose_crop(crop_id), .1)
+        Clock.schedule_once(lambda *_: self.on_pick(crop_id), .1)

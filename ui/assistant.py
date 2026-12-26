@@ -58,6 +58,7 @@ TIPS = {
     "mapa_ensayos": ("kairo", "Cada ensayo sobre sus hileras reales."),
     "scout": ("kairo", "A buscar plagas, enfermedades y malezas."),
     "ailab": ("kairo", "Enséñame con tus fotos y aprendo."),
+    "aeonlab": ("kairo", "Este es nuestro laboratorio: aquí probamos ideas nuevas."),
     "settings": ("kairo", "Aquí cambias colores, íconos y a nosotros."),
 }
 

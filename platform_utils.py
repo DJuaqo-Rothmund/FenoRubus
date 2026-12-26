@@ -74,6 +74,19 @@ def get_data_dir() -> str:
     return path
 
 
+class GlobalSettings:
+    """Los ajustes globales del teléfono con la misma forma que los de una base de datos."""
+
+    def get_setting(self, key, default=None):
+        return global_get(key, default)
+
+    def set_setting(self, key, value):
+        global_set(key, value)
+
+    def log(self, *_a):
+        pass
+
+
 def crop_data_dir(subdir: str | None) -> str:
     """Carpeta de datos de un cultivo cualquiera, SIN cambiar el cultivo activo de la app
     (sincronizar los otros cultivos en segundo plano no debe tocar el abierto)."""

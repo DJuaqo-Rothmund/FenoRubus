@@ -44,7 +44,7 @@ class SettingsTab(MDScreen):
     def refresh(self):
         a = app()
         home = getattr(a, "_settings_return", None) == "crops"
-        for key in ("card_reminder", "card_season", "card_data", "card_share"):
+        for key in ("card_season", "card_share"):
             self._card(key, not home)
         name, desc = theme.STYLES[theme.style]
         self.ids.style_text.text = f"[b]Colores: {name}[/b] · {desc}"
@@ -89,6 +89,9 @@ class SettingsTab(MDScreen):
         self.ids.ai_text.text = (f"{engine}{n} fotos de referencia. "
                                  "Todo el análisis se ejecuta en el teléfono, sin conexión.")
         self.ids.data_text.text = f"AeonCrop · {_crop().name} · versión {app_version()} · datos locales: {a.db.path}"
+        if home:      # aquí no hay un ensayo abierto: los informes van al último usado
+            from workspaces import Workspaces
+            self.ids.data_text.text += f". Los informes semanales se importan a: {Workspaces.title(a.workspace)}."
         self.refresh_drive()
         self.refresh_sync()
 
@@ -199,6 +202,35 @@ class SettingsTab(MDScreen):
                                    "Los registros y fotos se comparten con el PC, la web y otros "
                                    "teléfonos con esta misma cuenta de Google (al abrir y cada 10 "
                                    "minutos; también desde el ícono de Drive del inicio).")
+
+    def show_missing(self):
+        """Fotos de registros de otro equipo que no están en Drive: cuáles son y qué hacer."""
+        from sync_drive import missing_photos, set_missing
+        a = app()
+        dbs = a.all_dbs() + [a.yields]
+        try:
+            from ui import plantas_ui
+            dbs.append(plantas_ui.db())
+        except Exception:  # noqa: BLE001 (módulo sin usar)
+            pass
+        rows = missing_photos(dbs)
+        if not rows:
+            a.toast("No falta ninguna foto")
+            return
+
+        def again():
+            set_missing(dbs, 0)
+            a.run_sync(manual=True)
+
+        def stop():
+            set_missing(dbs)
+            a.toast("Listo: no se avisará más por esas fotos")
+        text = "\n\n".join(f"{i}. {r['what']}\n{r['file']}" for i, r in enumerate(rows[:20], 1))
+        if len(rows) > 20:
+            text += f"\n\n… y {len(rows) - 20} más"
+        confirm(f"Faltan {len(rows)} foto(s)", text + "\n\nEl registro llegó, pero la foto no está en Drive: "
+                "abra la app en el equipo que la tomó y sincronice. Si ya no existe ahí, deje de avisar "
+                "(el registro no se borra).", [("Buscar", again), ("Dejar de avisar", stop)])
 
     def drive_existing(self):
         a = app()

@@ -36,18 +36,6 @@ MODELS = {
               [("pastel", "Pastel", ("#EAF3EA", "#2F6B4F", "#A8184A")),
                ("atardecer", "Atardecer", ("#FBE9DC", "#8A5A2B", "#C4502E")),
                ("noche", "Noche", ("#1B1830", "#6FCF97", "#FF5C8D"))]),
-    "ilustrado": ("El clásico: íconos dibujados que flotan sobre su burbuja.", ("Inicio", "Fenología", "Datos"),
-                  [("pastel", "Pastel", ("#EAF3EA", "#2F6B4F", "#A8184A")),
-                   ("lino", "Lino", ("#F5EFE2", "#6B6A35", "#A8184A")),
-                   ("bosque", "Bosque", ("#16241B", "#7FB58F", "#D6336C"))]),
-    "tarjetas": ("Los datos al frente: el avance de la semana y una tarjeta por módulo.", ("Inicio", "Fenología", "Datos"),
-                 [("cristal", "Cristal", ("#FFFFFF", "#111111", "#A8184A")),
-                  ("menta", "Menta", ("#E6F7F1", "#1F8A70", "#A8184A")),
-                  ("aurora", "Aurora", ("#0B1220", "#4FE3B0", "#B08CFF"))]),
-    "lista": ("Filas grandes con su dato, para usar la app con una sola mano.", ("Inicio", "Fenología", "Datos"),
-              [("pastel", "Pastel", ("#EAF3EA", "#2F6B4F", "#A8184A")),
-               ("cristal", "Cristal", ("#FFFFFF", "#111111", "#A8184A")),
-               ("grafito", "Grafito", ("#1A1C1E", "#C9CED2", "#E0527F"))]),
 }
 RATIO = 936 / 432
 

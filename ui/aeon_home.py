@@ -95,7 +95,7 @@ def modules():
 class Tile(ButtonBehavior, FloatLayout):
     """Una tarjeta: la ilustración sobre un halo de su color, el nombre y una línea de detalle."""
     pop = NumericProperty(0)          # 0 → 1 al «abrirse» (entrada)
-    press = NumericProperty(1)
+    squeeze = NumericProperty(1)     # (no «press»: chocaría con el evento on_press)
     title = StringProperty()
 
     def __init__(self, key, title, detail, src, color, action, wide=False, **kw):
@@ -134,7 +134,7 @@ class Tile(ButtonBehavior, FloatLayout):
                          color=c(theme.MUTED), size_hint=(None, None))
         self.add_widget(self.lbl)
         self.add_widget(self.sub)
-        self.bind(pos=self._lay, size=self._lay, pop=self._anim, press=self._anim)
+        self.bind(pos=self._lay, size=self._lay, pop=self._anim, squeeze=self._anim)
         self.opacity = 0
 
     def _lay(self, *_):
@@ -186,18 +186,18 @@ class Tile(ButtonBehavior, FloatLayout):
             self.icon.center = (cx, cy)
 
     def _anim(self, *_):
-        k = (.86 + .14 * self.pop) * self.press
+        k = (.86 + .14 * self.pop) * self.squeeze
         self._sc.origin = self.center
         self._sc.x = self._sc.y = k
         self.opacity = min(1, self.pop * 1.2)
 
     def on_press(self):
-        Animation.cancel_all(self, "press")
-        Animation(press=.95, d=.08).start(self)
+        Animation.cancel_all(self, "squeeze")
+        Animation(squeeze=.95, d=.08).start(self)
 
     def on_release(self):
-        Animation.cancel_all(self, "press")
-        Animation(press=1, d=.18, t="out_back").start(self)
+        Animation.cancel_all(self, "squeeze")
+        Animation(squeeze=1, d=.18, t="out_back").start(self)
         Clock.schedule_once(lambda *_: self.action(), .12)
 
 
@@ -213,7 +213,7 @@ class CropButton(ButtonBehavior, MDBoxLayout):
             Color(*c(theme.BERRY, .35))
             self._ln = Line(width=dp(1.1))
         self.bind(pos=self._lay, size=self._lay)
-        self.img = Image(size_hint=(None, None), size=(dp(34), dp(34)), pos_hint={"center_y": .5}, mipmap=True)
+        self.img = Image(size_hint=(None, None), size=(dp(42), dp(42)), fit_mode="contain", pos_hint={"center_y": .5}, mipmap=True)
         # Label de Kivy (no MDLabel): el ancho sale del texto y nunca se parte en líneas,
         # tampoco con la letra grande del teléfono.
         from kivy.uix.label import Label
@@ -233,7 +233,7 @@ class CropButton(ButtonBehavior, MDBoxLayout):
         import crops
         cid = theme.crop_id
         row = next((x for x in crops.CATALOG if x[0] == cid), crops.CATALOG[0])
-        self.img.source = theme.fruit_icon(cid)
+        self.img.source = theme.crop_face(cid)
         self.name.text = row[1]
         self.kind.text = f"{row[2]} · {row[3]}"
 
@@ -243,6 +243,59 @@ class CropButton(ButtonBehavior, MDBoxLayout):
 
     def on_release(self):
         self.on_pick()
+
+
+def week_progress(a) -> dict | None:
+    """Avance del muestreo de la semana en el último ensayo o predio usado."""
+    from workspaces import Workspaces
+    import phenology as ph
+    ws, units = a.workspace, a.db.pheno_units()
+    if not ws or not units:
+        return None
+    ids = {v["id"] for v in units}
+    done = sum(1 for r in a.db.query("SELECT variety_id FROM observations WHERE week_id=? AND bbch_code IS NOT NULL",
+                                     (a.week["id"],)) if r["variety_id"] in ids)
+    return {"text": f"Semana {ph.week_of_year(a.week)} · {done} de {len(units)}", "ws": Workspaces.title(ws),
+            "frac": done / len(units)}
+
+
+class WeekProgress(ButtonBehavior, FloatLayout):
+    """Una línea con el avance de la semana; tocarla abre ese ensayo."""
+
+    def __init__(self, on_open, **kw):
+        super().__init__(size_hint=(1, None), height=0, opacity=0, **kw)
+        from kivy.uix.label import Label
+        self.on_open, self.frac = on_open, 0
+        with self.canvas.before:
+            Color(*c(theme.LEAF_DARK, .12))
+            self._bg = Line(width=dp(2.6), cap="round")
+            Color(*c(theme.LEAF))
+            self._fg = Line(width=dp(2.6), cap="round")
+        self.lbl = Label(bold=True, font_size=_fs(13), color=c(theme.LEAF_DARK), halign="left", valign="middle",
+                         size_hint=(None, None))
+        self.sub = Label(font_size=_fs(12.5), color=c(theme.MUTED), halign="right", valign="middle",
+                         shorten=True, shorten_from="right", size_hint=(None, None))
+        self.add_widget(self.lbl)
+        self.add_widget(self.sub)
+        self.bind(pos=self._lay, size=self._lay)
+
+    def show(self, info):
+        self.height, self.opacity, self.disabled = (dp(38), 1, False) if info else (0, 0, True)
+        if info:
+            self.lbl.text, self.sub.text, self.frac = info["text"], info["ws"], info["frac"]
+        self._lay()
+
+    def _lay(self, *_):
+        x, w, y = self.x + dp(6), self.width - dp(12), self.y + dp(5)
+        self._bg.points = [x, y, x + w, y]
+        self._fg.points = [x, y, x + w * self.frac, y] if self.frac else []
+        self.lbl.size = self.lbl.text_size = (w * .5, dp(22))
+        self.lbl.pos = (x, y + dp(9))
+        self.sub.size = self.sub.text_size = (w * .5, dp(22))
+        self.sub.pos = (x + w * .5, y + dp(9))
+
+    def on_release(self):
+        self.on_open()
 
 
 # ============================================================================ pantalla
@@ -272,6 +325,7 @@ class AeonHome(MDScreen):
         b = self.body
         bar = FloatLayout(size_hint=(1, None), height=dp(44))
         b.add_widget(bar)
+        from kivy.factory import Factory
         # cabecera: logo, saludo y semana
         head = MDBoxLayout(size_hint_y=None, height=dp(96), spacing=dp(12))
         self.logo = Image(source=theme.AEON_LOGO, size_hint=(None, None), size=(dp(92), dp(92)), mipmap=True,
@@ -290,6 +344,8 @@ class AeonHome(MDScreen):
         # cultivo
         self.crop_btn = CropButton(self.pick_crop)
         b.add_widget(self.crop_btn)
+        self.weekbar = WeekProgress(lambda: app().open_in_crop("enter_home"))
+        b.add_widget(self.weekbar)
         # secciones
         from kivy.core.window import Window
         W = Window.width - dp(32)
@@ -328,7 +384,6 @@ class AeonHome(MDScreen):
         self.account = MDLabel(halign="center", font_size=sp(11.5), adaptive_height=True, theme_text_color="Custom",
                                text_color=c(theme.MUTED))
         foot.add_widget(self.account)
-        from kivy.factory import Factory
         try:
             self.google = Factory.GoogleButton()
             self.google.bind(on_release=lambda *_: self.connect_google())
@@ -352,6 +407,9 @@ class AeonHome(MDScreen):
         self.bind(sync_angle=lambda *_: setattr(self._rot, "angle", self.sync_angle))
         bar.add_widget(gear)
         bar.add_widget(self.syncbtn)
+        self.bell = Factory.BellButton(pos_hint={"right": 1, "center_y": .5})
+        self.bell.bind(on_release=lambda *_: self.open_tasks())
+        bar.add_widget(self.bell)
         self._built = True
 
     def _section(self, title):
@@ -375,6 +433,30 @@ class AeonHome(MDScreen):
         self.crop_btn.refresh()
         self.refresh_greeting()
         self.refresh_account()
+        Clock.schedule_once(lambda *_: self.refresh_today(), .1)     # consultas: después de verse
+
+    def refresh_today(self):
+        """Campana (lo que falta hoy) y avance del muestreo de la semana en el último ensayo."""
+        import crops
+        a = app()
+        if a._loaded[0] != crops.current().id:       # cultivo elegido, aún sin abrir
+            self.bell.pending = 0
+            self.weekbar.show(None)
+            return
+        try:
+            from ui.pending import today_tasks
+            self.bell.pending = sum(1 for t in today_tasks() if not t["done"])
+        except Exception as exc:  # noqa: BLE001 - nunca bloquear el inicio
+            __import__("crashguard").quiet(exc, "inicio: pendientes")
+        try:
+            self.weekbar.show(week_progress(a))
+        except Exception as exc:  # noqa: BLE001
+            __import__("crashguard").quiet(exc, "inicio: avance de la semana")
+
+    def open_tasks(self):
+        from ui.home import NotifSheet
+        from ui.pending import today_tasks
+        app()._with_crop(theme.crop_id, lambda: NotifSheet(today_tasks(), on_close=self.refresh_today).open())
 
     def on_enter(self, *_):
         self.open_tiles()
@@ -446,16 +528,8 @@ class AeonHome(MDScreen):
 
     # ------------------------------------------------------------ cultivo
     def pick_crop(self):
-        import crops
-        from ui.common import pick_dialog
-        items = []
-        for cid, name, kind, mascot in crops.CATALOG:
-            from ui.home import crops_enabled
-            ok = cid in crops.CROPS and cid in crops_enabled()
-            items.append((name, f"{kind} · {mascot}" + ("" if ok else " · próximamente"),
-                          (lambda cid=cid: self.set_crop(cid)) if ok else (lambda: app().toast("Próximamente")),
-                          theme.BERRY if cid == theme.crop_id else None))
-        pick_dialog("Cultivo", items, subtitle="Los módulos de arriba trabajan con el cultivo elegido")
+        from ui.home import CropPicker
+        CropPicker(self.set_crop).open()
 
     def set_crop(self, cid):
         if cid == theme.crop_id:
