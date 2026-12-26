@@ -19,28 +19,28 @@ export const MEDIDAS = {
 
 // ---------------------------------------------------------------- estadios
 // hojas: cantidad · tam: largo del folíolo (m) · pec: largo del pecíolo (m) · echada: 0 erguida a 1 pegada al suelo
-// racimos: inflorescencias · v: avance de la flor primaria (0-1 botón, 1-1,25 flor, 1,25-2 fruto verde, 2-3 maduración)
+// coronas: la planta adulta forma varias, y de cada una salen hojas · racimos: inflorescencias · v: avance de la flor primaria (0-1 botón, 1-1,25 flor, 1,25-2 fruto verde, 2-3 maduración)
 // d: atraso de secundarias y terciarias · guias: estolones · largo: cuánto se han alargado (0 a 1) · hijas: hojas de cada
 // planta hija · arraigo: raíces de la hija (0 a 1) · otono: 0 verde, 1 rojiza, 2 seca · cosecha: parte ya cosechada
 const MACROS = [["p", "Plantación"], ["0", "Brotación"], ["1", "Hojas"], ["4", "Estolones"], ["5", "Botón floral"], ["6", "Floración"], ["7", "Fruto"], ["8", "Maduración"], ["9", "Latencia"]];
 const E = (macro, cod, nombre, texto, o) => ({ macro, cod, nombre, texto, hojas: 12, tam: .070, pec: .15, echada: .1, racimos: 0, v: -1, d: 1, guias: 0, largo: 0, hijas: 0, arraigo: 0, otono: 0, corona: 3, ...o });
-const llena = { hojas: 14, tam: .074, pec: .165, racimos: 4 }, verano = { hojas: 15, tam: .076, pec: .17, guias: 4 };
+const llena = { hojas: 26, tam: .076, pec: .165, racimos: 4, coronas: 3 }, verano = { hojas: 28, tam: .078, pec: .17, guias: 4, coronas: 3 };
 const ESTADIOS = [
   E("p", "Nueva", "Recién plantada", "Plantín con la corona a ras de suelo, sin enterrarla. Se planta pasado el riesgo de heladas y con el suelo sobre 12 °C.", { hojas: 3, tam: .036, pec: .055, echada: .25, corona: 0 }),
   E("p", "Arraigo", "Planta arraigada", "Raíces nuevas y primeras hojas propias. Da su primera fruta cerca de 3 meses después de plantarla.", { hojas: 6, tam: .048, pec: .075, echada: .3, corona: 1 }),
   E("0", "00", "Dormancia", "Hojas echadas y en parte muertas. La planta descansa con el frío.", { hojas: 7, tam: .052, pec: .075, echada: .95, otono: 1.5 }),
   E("0", "03", "Hinchazón de la yema", "La yema principal se hincha al centro de la corona.", { hojas: 7, tam: .052, pec: .075, echada: .8, otono: .9, brote: 1 }),
   E("1", "10", "Asoma la primera hoja", "Sale la primera hoja nueva, todavía plegada.", { hojas: 7, tam: .053, pec: .075, echada: .65, otono: .5, brote: 2 }),
-  E("1", "13", "Tercera hoja desplegada", "Hojas nuevas de tres folíolos, cada vez más grandes.", { hojas: 7, tam: .058, pec: .095, echada: .35 }),
-  E("1", "15", "Quinta hoja desplegada", "La roseta se llena y los pecíolos se alargan.", { hojas: 9, tam: .064, pec: .120, echada: .2 }),
-  E("1", "19", "Nueve o más hojas", "Planta con su follaje completo, lista para florecer.", { hojas: 12 }),
+  E("1", "13", "Tercera hoja desplegada", "Hojas nuevas de tres folíolos, cada vez más grandes.", { hojas: 9, tam: .058, pec: .095, echada: .35 }),
+  E("1", "15", "Quinta hoja desplegada", "La roseta se llena y los pecíolos se alargan.", { hojas: 12, tam: .064, pec: .120, echada: .2 }),
+  E("1", "19", "Nueve o más hojas", "Planta con su follaje completo, lista para florecer.", { hojas: 17, coronas: 2 }),
   E("4", "41", "Empiezan los estolones", "Salen las primeras guías, de unos 2 cm. Si se busca fruta, se cortan apenas aparecen.", { ...verano, guias: 3, largo: .10 }),
   E("4", "42", "Primera planta hija visible", "En el segundo nudo de la guía aparece la planta hija.", { ...verano, largo: .72, hijas: 1 }),
   E("4", "43", "La hija echa raíces", "La planta hija empieza a formar raíces.", { ...verano, largo: .88, hijas: 2, arraigo: .45 }),
   E("4", "45", "Hija lista para plantar", "La primera planta hija ya tiene raíces: se puede separar.", { ...verano, largo: 1, hijas: 3, arraigo: 1 }),
   E("4", "49", "Varias plantas hijas", "Cada guía sigue y forma más hijas, listas para plantar.", { ...verano, guias: 5, largo: 1, hijas: 4, arraigo: 1, cadena: 1 }),
-  E("5", "55", "Botones al fondo de la roseta", "Se ven los primeros botones, apretados entre las hojas.", { ...llena, hojas: 12, racimos: 3, v: .16, d: .3 }),
-  E("5", "56", "La inflorescencia se alarga", "El tallo floral empieza a estirarse.", { ...llena, hojas: 12, racimos: 3, v: .46, d: .4 }),
+  E("5", "55", "Botones al fondo de la roseta", "Se ven los primeros botones, apretados entre las hojas.", { ...llena, hojas: 20, racimos: 3, v: .16, d: .3 }),
+  E("5", "56", "La inflorescencia se alarga", "El tallo floral empieza a estirarse.", { ...llena, hojas: 22, racimos: 3, v: .46, d: .4 }),
   E("5", "57", "Botones separados", "Botones a la vista, todavía cerrados.", { ...llena, racimos: 3, v: .74, d: .6 }),
   E("5", "58", "Primeros globos", "Los pétalos de las primeras flores forman una bolita hueca.", { ...llena, v: .92, d: .8 }),
   E("5", "59", "Mayoría en globo", "La mayoría de las flores está en globo, aún sin abrir.", { ...llena, v: .99, d: .12 }),
@@ -55,9 +55,9 @@ const ESTADIOS = [
   E("8", "87", "Cosecha principal", "La mayoría de los primeros frutos está roja. Se cosechan con su cáliz.", { ...llena, racimos: 5, v: 2.94, d: .62 }),
   E("8", "89", "Segunda cosecha", "Ya salieron los primarios; colorean los secundarios y terciarios.", { ...llena, racimos: 5, v: 3.25, d: 1.0, cosecha: 1 }),
   E("9", "91", "Yemas axilares", "Se forman yemas en las axilas: serán coronas y flores de la próxima temporada.", { ...verano, guias: 2, largo: 1, hijas: 3, arraigo: 1, echada: .25 }),
-  E("9", "92", "Hojas nuevas más chicas", "Las hojas nuevas salen chicas y de pecíolo corto.", { hojas: 11, tam: .062, pec: .110, echada: .45, otono: .35 }),
-  E("9", "93", "Mueren las hojas viejas", "Las hojas viejas toman color y se secan; las jóvenes se encorvan.", { hojas: 9, tam: .056, pec: .085, echada: .75, otono: 1.1 }),
-  E("9", "97", "Hojas viejas muertas", "Queda la corona con pocas hojas, en reposo.", { hojas: 6, tam: .050, pec: .070, echada: 1, otono: 2 }),
+  E("9", "92", "Hojas nuevas más chicas", "Las hojas nuevas salen chicas y de pecíolo corto.", { hojas: 18, coronas: 3, tam: .062, pec: .110, echada: .45, otono: .35 }),
+  E("9", "93", "Mueren las hojas viejas", "Las hojas viejas toman color y se secan; las jóvenes se encorvan.", { hojas: 14, coronas: 3, tam: .056, pec: .085, echada: .75, otono: 1.1 }),
+  E("9", "97", "Hojas viejas muertas", "Queda la corona con pocas hojas, en reposo.", { hojas: 9, coronas: 3, tam: .050, pec: .070, echada: 1, otono: 2 }),
 ];
 // Época aproximada en el sur interior de Chile (Los Ríos), sin túnel y con variedades de día neutro.
 const EPOCAS = {"Nueva": "mediados de octubre a mediados de noviembre", "Arraigo": "noviembre", "00": "junio a agosto", "03": "fines de agosto", "10": "septiembre", "13": "septiembre", "15": "octubre", "19": "octubre", "41": "enero", "42": "enero", "43": "febrero", "45": "febrero", "49": "marzo", "55": "octubre", "56": "octubre", "57": "fines de octubre", "58": "noviembre", "59": "noviembre", "60": "noviembre", "61": "noviembre", "65": "noviembre", "67": "fines de noviembre", "71": "fines de noviembre", "73": "diciembre", "81": "diciembre", "85": "diciembre", "87": "diciembre a febrero", "89": "febrero, hasta las primeras heladas", "91": "marzo", "92": "abril", "93": "mayo", "97": "junio"};
@@ -106,7 +106,7 @@ const tono = (t, m) => { let i = 1; while (i < t.length - 1 && m > t[i][0]) i++;
 class Frutilla extends Planta {
   constructor(escena, mat) { super(escena, mat); this.apartar = { hoja: .05, escapo: .05, ramita: .025, fruto: .03, flor: .025, boton: .02, estolon: .06, hija: .05, raiz: .04, corona: 0 }; }
   bancos(b, mat) {
-    return { hoja: b(F.foliolo(mat.ancho, 10, 12), mat.hoja, 700), peciolo: b(F.peciolo(), mat.verde, 10), aguijon: b(escama(), mat.flor, 260), fruto: b(fruto(), mat.fruto, 160), aquenio: b(aquenios(), mat.aquenio, 160), flor: b(flor(), mat.flor, 160), boton: b(boton(), mat.flor, 160), globo: b(boton(true), mat.flor, 160), cuaja: b(cuaja(), mat.flor, 160), caliz: b(caliz(1.62), mat.flor, 160) };
+    return { hoja: b(F.foliolo(mat.ancho, 10, 12), mat.hoja, 900), peciolo: b(F.peciolo(), mat.verde, 10), aguijon: b(escama(), mat.flor, 400), fruto: b(fruto(), mat.fruto, 160), aquenio: b(aquenios(), mat.aquenio, 160), flor: b(flor(), mat.flor, 160), boton: b(boton(), mat.flor, 160), globo: b(boton(true), mat.flor, 160), cuaja: b(cuaja(), mat.flor, 160), caliz: b(caliz(1.62), mat.flor, 160) };
   }
   niveles() { const h = (x, y) => F.foliolo(this.mat.ancho, x, y); return { hoja: [this.b.hoja.m.geometry, h(6, 8), h(4, 5)], fruto: [this.b.fruto.m.geometry, fruto(20, 14, 0), fruto(14, 9, 0)], aquenio: [this.b.aquenio.m.geometry, aquenios(1, 4, 3), aquenios(2, 4, 2)], flor: [this.b.flor.m.geometry, flor(1), flor(2)] }; }
   livianas() { return { hoja: F.foliolo(this.mat.ancho, 4, 4), peciolo: F.peciolo(3, 1), aguijon: escama(), fruto: fruto(12, 8, 0), aquenio: aquenios(3, 4, 2), flor: flor(2), boton: boton(false, 0), globo: boton(true, 0), cuaja: cuaja(), caliz: caliz(1.62) }; }
@@ -124,20 +124,21 @@ class Frutilla extends Planta {
     const raiz = this.iniciar(semilla, est, false), giro = this.r() * 6.283, otra = (k) => (this.r = azar(semilla * 7919 + 131 * k)), t = .55 + est.corona * .15; this.giro = giro;
     otra(1); this.coronita(raiz, t, est);
     const lado = Math.sign(this.base.position.x);                  // hacia afuera del camellón: ahí cuelga la fruta
-    for (let i = 0; i < est.hojas; i++) { otra(10 + i); this.hojaF(raiz, giro + i * 2.4, est.hojas > 1 ? i / (est.hojas - 1) : 1, est.tam * (this.vigor || 1), est.pec * (this.vigor || 1), est, V(), t); }
+    for (let i = 0; i < est.hojas; i++) { otra(10 + i); this.hojaF(raiz, giro + i * 2.4, est.hojas > 1 ? i / (est.hojas - 1) : 1, est.tam * (this.vigor || 1), est.pec * (this.vigor || 1), est, this.sede(i, est, giro), t); }
     if (est.brote) { otra(9); this.hojaF(raiz, giro + 1, 0, est.tam * .35 * est.brote, est.pec * .22 * est.brote, { ...est, otono: 0, echada: 0 }, V(), t); }
     for (let k = 0; k < est.racimos; k++) { otra(60 + k); const az = lado ? Math.atan2(0, lado) + (k - (est.racimos - 1) / 2) * .62 + (this.r() - .5) * .3 : giro + k * 6.283 / est.racimos + this.r() * .5; this.racimo(raiz, -az, est, k); }
     for (let k = 0; k < est.guias; k++) { otra(90 + k); this.guia(raiz, giro + .6 + k * 6.283 / est.guias + (this.r() - .5) * .5, est, t); }
     this.aplicarOcultos(); this.separar(this.separacion); this.sincronizar(raiz);
   }
+  sede(i, est, giro) { const n = est.coronas || 1, k = i % n, a = giro + 1 + k * 6.283 / n; return n > 1 ? V(Math.cos(a) * .016, 0, Math.sin(a) * .016) : V(); }      // de cuál corona sale cada hoja
   // Corona: tallo corto y grueso, cubierto por restos de estípulas, del que sale todo.
   coronita(raiz, t, est) {
-    const r = this.r, g = new THREE.SphereGeometry(1, 18, 14), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + .10 * Math.sin(x * 6 + z * 5) + .08 * Math.sin(y * 11 + x * 4); p.setXYZ(i, x * .0135 * t * k * (y < 0 ? 1.05 : .92), y * .024 * t * k, z * .0135 * t * k); } g.computeVertexNormals(); this.malla(raiz, g, this.mat.corona);
-    for (let i = 0; i < 9 + est.corona * 3; i++) { const a = i * 2.4, y = -.004 + r() * .018 * t, d = V(Math.cos(a), 0, Math.sin(a)); this.b.aguijon.poner(raiz, M().compose(d.clone().multiplyScalar(.0105 * t).setY(y), Q().setFromUnitVectors(UP, d.clone().multiplyScalar(.42).setY(1).normalize()).multiply(Q().setFromAxisAngle(UP, -a + Math.PI / 2)), V(1, 1, 1).multiplyScalar(.013 + r() * .008)), C(r() < .5 ? "#c99a78" : "#9a6a4a")); }
+    const r = this.r, n = est.coronas || 1; for (let c = 0; c < n; c++) { const o = this.sede(c, est, this.giro), g = new THREE.SphereGeometry(1, 18, 14), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + .10 * Math.sin(x * 6 + z * 5) + .08 * Math.sin(y * 11 + x * 4); p.setXYZ(i, x * .0135 * t * k * (y < 0 ? 1.05 : .92), y * .024 * t * k, z * .0135 * t * k); } g.translate(o.x, 0, o.z); g.computeVertexNormals(); this.malla(raiz, g, this.mat.corona);
+    for (let i = 0; i < 9 + est.corona * 3; i++) { const a = i * 2.4, y = -.004 + r() * .018 * t, d = V(Math.cos(a), 0, Math.sin(a)); this.b.aguijon.poner(raiz, M().compose(d.clone().multiplyScalar(.0105 * t).setY(y).add(o), Q().setFromUnitVectors(UP, d.clone().multiplyScalar(.42).setY(1).normalize()).multiply(Q().setFromAxisAngle(UP, -a + Math.PI / 2)), V(1, 1, 1).multiplyScalar(.013 + r() * .008)), C(r() < .5 ? "#c99a78" : "#9a6a4a")); } }
     for (let i = 0; i < 8 + est.corona * 5; i++) this.raicilla(raiz, i / (8 + est.corona * 5) * 6.283 + r() * .4, (.09 + r() * .13) * t, .0011 + r() * .0007, 0);
   }
   hojaF(padre, az, f, L, pec, est, p0, t = 1) {   // f: 0 la más nueva, al centro, a 1 la más vieja, afuera
-    const r = this.r, joven = f < .10, crece = Math.min(1, .42 + f * 2.2), inc = Math.min(1.42, .10 + f * .78 + est.echada * (.25 + f * .75) + (r() - .5) * .16), fuera = V(Math.cos(az), 0, Math.sin(az)), dir = fuera.clone().multiplyScalar(Math.sin(inc)).setY(Math.cos(inc)), l = pec * crece * (.86 + r() * .28); L *= crece * (.9 + r() * .2);
+    const r = this.r, joven = f < .10, crece = Math.min(1, .42 + f * 2.2), inc = Math.min(1.42, .10 + f * .78 + est.echada * (.25 + f * .75) + (r() - .5) * .16), fuera = V(Math.cos(az), 0, Math.sin(az)), dir = fuera.clone().multiplyScalar(Math.sin(inc)).setY(Math.cos(inc)), l = (1.08 - .30 * r()) * pec * crece; L *= crece * (.9 + r() * .2);
     const seca = est.otono > 1 ? r() < (est.otono - 1) * f * 1.6 + (est.otono >= 2 ? .25 : 0) : false, roja = est.otono > 0 && r() < est.otono * (.25 + f * .7);
     const pts = this.camino(p0.clone().addScaledVector(fuera, .009 * t).add(V(0, .010 * t, 0)), dir, l, 8, .22 + est.echada * .4, .0021 * Math.min(1, .5 + l * 5), .0013, L * .22), o = this.tallo("hoja", padre, V(), Q(), dir.clone(), pts, 6); o.s = 0; o.foliolos = 3;
     const fin = pts[pts.length - 1], m = F.enS(o.m, l), ad = m.t.clone(); ad.y = ad.y * .30 - est.echada * .10 - f * .10; ad.addScaledVector(fuera, .35).normalize(); const n = UP.clone().addScaledVector(ad, -ad.y).normalize(), x = V().crossVectors(ad, n), B = M().makeBasis(x, ad, n), qb = Q().setFromRotationMatrix(B);
