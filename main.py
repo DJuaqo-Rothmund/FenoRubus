@@ -91,6 +91,7 @@ from ui.screens import (AILabScreen, CropScreen, HomeScreen, LaunchScreen,  # no
                         WorkspacesScreen, form_dialog)
 from workspaces import Workspaces  # noqa: E402
 import crashguard  # noqa: E402
+import background  # noqa: E402
 from crashguard import PAUSED, step as _step  # noqa: E402
 
 MIME = {".html": "text/html", ".zip": "application/zip", ".sqlite3": "application/x-sqlite3",
@@ -113,6 +114,7 @@ class AeonCropApp(MDApp):
         import crashguard
         crashguard.begin()     # rastro del arranque: si la vez anterior se cerró, modo seguro
         crashguard.install(notify=lambda text: self.toast(text))
+        background.prepare()   # sincronizar con la app minimizada
         self.safe_mode = crashguard.previous_failure() is not None
         import native_input
         native_input.install()   # Android: campos de texto con el teclado real del teléfono
@@ -496,10 +498,14 @@ class AeonCropApp(MDApp):
         def work():
             from drive_backup import _detach
             try:
-                if manual:
-                    d.backup.progress_cb = lambda f, t="": task_badges.update("backup", f, f"AeonScout · {t}")
+                def prog(f, t=""):
+                    job.update(f, t)
+                    if manual:
+                        task_badges.update("backup", f, f"AeonScout · {t}")
                 d.last_sync = None
-                n = d.run()
+                with background.task("Respaldando AeonScout", minor=True) as job:
+                    d.backup.progress_cb = prog
+                    n = d.run()
                 got = (d.last_sync or {}).get("applied", 0) + (d.last_sync or {}).get("downloaded", 0)
                 if got:      # llegaron capturas o fotos de otro teléfono / cuenta
                     from ui import scout_ai_ui
@@ -557,9 +563,11 @@ class AeonCropApp(MDApp):
                                        f"{moved} archivo(s) ordenados en Drive" if moved
                                        else "Todo estaba respaldado en Google Drive")
                     return
-                d.progress_cb = lambda f, t="": task_badges.update("backup", f, t)
-                n = d.flush()
-                st = d.status()
+                with background.task("Respaldando en Google Drive") as job:
+                    d.progress_cb = lambda f, t="": (task_badges.update("backup", f, t), job.update(f, t))
+                    n = d.flush()
+                    st = d.status()
+                    job.done("Respaldo terminado", f"{n} archivo(s) subidos · faltan {st['pending'] + st['errors']}")
                 left = st["pending"] + st["errors"]
                 if left:
                     task_badges.finish("backup", "error",
@@ -600,9 +608,13 @@ class AeonCropApp(MDApp):
         def work():
             from drive_backup import _detach
             try:
-                if manual:
-                    d.backup.progress_cb = lambda f, t="": task_badges.update("backup", f, f"Rendimiento · {t}")
-                n = d.run()
+                def prog(f, t=""):
+                    job.update(f, t)
+                    if manual:
+                        task_badges.update("backup", f, f"Rendimiento · {t}")
+                with background.task("Respaldando estimaciones", minor=True) as job:
+                    d.backup.progress_cb = prog
+                    n = d.run()
                 if manual:
                     task_badges.finish("backup", "done" if n else "empty",
                                        f"Rendimiento: {n} foto(s) subidas" if n else "Rendimiento: todo estaba respaldado")
@@ -663,11 +675,21 @@ class AeonCropApp(MDApp):
         if manual:
             task_badges.start("sync")
 
+        job = background.task("Sincronizando con Google Drive")
+
         def progress(f, text=""):
+            job.update(f, text)
             if getattr(self, "_sync_badge", False):
                 task_badges.update("sync", f, text)
 
         def work():
+            if only:                 # vuelta rápida de un ensayo compartido: dura un instante
+                sync_once()
+                return
+            with job:
+                sync_once()
+
+        def sync_once():
             from drive_backup import Offline, explain
             from sync_drive import summary
             res = None
@@ -679,6 +701,17 @@ class AeonCropApp(MDApp):
                         _step("sincroniza")
                         with perf.timed("sync.total", "manual" if manual else "automática"):
                             res = self.sync.run(manual=manual, progress=progress, only=only)
+                        # Minimizada, el reloj de la app no corre: las fotos que faltan se
+                        # siguen bajando aquí mismo y no recién al volver.
+                        while (background.paused and not only and res.get("downloaded")
+                               and res.get("pending_photos")):
+                            more = self.sync.run(manual=manual, progress=progress)
+                            for k in ("received", "sent", "applied", "created", "downloaded",
+                                      "uploaded", "moved"):
+                                more[k] = more.get(k, 0) + res.get(k, 0)
+                            again, res = more["downloaded"] > res["downloaded"], more
+                            if not again:
+                                break
                         msg = summary(res)
                         if not only:
                             _step("cuaderno → PDF")
@@ -697,6 +730,7 @@ class AeonCropApp(MDApp):
                 self._syncing = False
             stamp = _dt.datetime.now().strftime("%d/%m %H:%M")
             self.workspaces.shared.set_setting("sync_last", f"{stamp} · {msg}")
+            job.done("No se pudo sincronizar" if msg.startswith("No se pudo") else "Sincronización terminada", msg)
             Clock.schedule_once(lambda *_: self._after_sync(res, msg, manual))
         self.workers.submit(work)
 
@@ -1217,6 +1251,7 @@ class AeonCropApp(MDApp):
 
     def on_pause(self):
         _step(PAUSED)    # en segundo plano: no cuenta como cierre al abrir
+        background.set_paused(True)      # lo que esté sincronizando sigue (background.py)
         return True
 
     def on_resume(self):
@@ -1225,9 +1260,11 @@ class AeonCropApp(MDApp):
         # refrescar Ajustes) cerraba la app con un fallo nativo. Todo se hace un momento
         # después, ya en un cuadro normal de Kivy.
         _step("vuelve")
+        background.set_paused(False)
         Clock.schedule_once(self._after_resume, .4)
 
     def _after_resume(self, *_):
+        background.clear_done()
         self.week = self.db.current_week() if self.week is None else self.week
         if "drive" in self.__dict__:
             self.drive.flush_async()
@@ -1441,10 +1478,13 @@ class AeonCropApp(MDApp):
             from sync_drive import DriveSync, summary
             msgs, did, failed = [], False, False
             all_crops = list(crops.CROPS.values())
+            job = background.task("Sincronizando con Google Drive")
+            job.__enter__()
             try:
                 for k, crop in enumerate(all_crops):
                     def prog(f, text="", k=k, name=crop.name):
                         task_badges.update("sync", (k + f) / len(all_crops), f"{name}: {text}" if text else name)
+                        job.update((k + f) / len(all_crops), f"{name}: {text}" if text else name)
                     try:
                         if crop.id == loaded:
                             res = self.sync.run(manual=True, progress=prog)
@@ -1464,7 +1504,9 @@ class AeonCropApp(MDApp):
                         msgs.append(f"{crop.name}: {explain(str(exc))}")
             finally:
                 self._syncing = False
-            text = " · ".join(msgs)
+                text = " · ".join(msgs)
+                job.done("Sincronización con errores" if failed else "Sincronización terminada", text)
+                job.__exit__()
             task_badges.finish("sync", "error" if failed else "done" if did else "empty",
                                text if (failed or did) else "No había nada nuevo que sincronizar")
             Clock.schedule_once(lambda *_: self.toast(text))

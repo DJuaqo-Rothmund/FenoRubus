@@ -169,6 +169,36 @@ def _ended_ok(lines: list[str]) -> bool:
     return paused > back
 
 
+BY_USER = "cerrada por el usuario"
+_REASONS = {1: "se cerró sola", 2: "señal del sistema", 3: "faltó memoria", 4: "error de Java",
+            5: "error nativo", 6: "dejó de responder (ANR)", 7: "no alcanzó a iniciar",
+            8: "cambió un permiso", 9: "usaba demasiados recursos", 10: BY_USER, 11: BY_USER,
+            12: "se cerró otro componente", 13: "otro motivo", 14: "congelada por el sistema",
+            15: "cambió el estado del paquete", 16: "se actualizó la app"}
+
+
+def _exit_reason() -> str:
+    """Por qué terminó la apertura anterior, según Android 11+ («» si no se sabe)."""
+    from platform_utils import IS_ANDROID, android_api_level, android_context
+    if not IS_ANDROID:
+        return ""
+    try:
+        if android_api_level() < 30:
+            return ""
+        ctx = android_context()
+        pkg = ctx.getPackageName()
+        infos = ctx.getSystemService("activity").getHistoricalProcessExitReasons(pkg, 0, 6)
+        for i in range(infos.size()):
+            info = infos.get(i)
+            if info.getProcessName() != pkg:       # el servicio de recordatorios va aparte
+                continue
+            code = info.getReason()
+            return f"{_REASONS.get(code, f'motivo {code}')} · {info.getDescription() or 'sin detalle'}"[:600]
+    except Exception as exc:  # noqa: BLE001 (nunca debe impedir abrir la app)
+        print("motivo del cierre:", exc)
+    return ""
+
+
 def begin() -> None:
     """Al abrir la app: lee el rastro anterior (¿terminó?) y empieza uno nuevo."""
     global _trail, _native, _previous
@@ -178,6 +208,7 @@ def begin() -> None:
     except OSError:
         prev = []
     _previous = prev if prev and not _ended_ok(prev) else None
+    why = _exit_reason() if _previous else ""
     native = ""
     try:
         with open(_native_path(), encoding="utf-8", errors="replace") as f:
@@ -195,7 +226,10 @@ def begin() -> None:
         pass
     if _previous:
         _append(f"=== {_dt.datetime.now():%Y-%m-%d %H:%M:%S} · v{app_version()} · la app se cerró "
-                f"al abrir\nÚltimos pasos:\n" + "\n".join(_previous[-8:]) + "\n")
+                f"al abrir\n" + (f"Motivo según Android: {why}\n" if why else "")
+                + "Últimos pasos:\n" + "\n".join(_previous[-8:]) + "\n")
+        if why.startswith(BY_USER):
+            _previous = None          # la cerró el usuario: no es una falla ni pide modo seguro
     try:
         _trail = open(_trail_path(), "w", encoding="utf-8")
     except OSError:

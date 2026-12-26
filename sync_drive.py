@@ -268,7 +268,7 @@ class DriveSync:
         return stats
 
     # ------------------------------------------------------------ fotos
-    def fetch_missing(self, db, limit: int | None = MAX_DOWNLOADS) -> tuple[int, int]:
+    def fetch_missing(self, db, limit: int | None = MAX_DOWNLOADS, progress=None) -> tuple[int, int]:
         """Baja de Drive las fotos de registros que llegaron del otro equipo. Se buscan por su
         nombre (fecha, código del ensayo y tipo: no se repiten), de a varias por consulta, y se
         bajan THREADS a la vez; si el otro equipo aún no la subió, se reintenta en la próxima
@@ -294,6 +294,8 @@ class DriveSync:
         got = 0
         for i in range(0, len(todo), 20):       # de a 20: lo bajado se guarda aunque luego se corte
             chunk = todo[i:i + 20]
+            if progress:
+                progress(i / len(todo), f"bajando fotos {i + 1} de {len(todo)}")
             for (path, fid), data in zip(chunk, self._parallel(lambda t: self._get(t[1]), chunk)):
                 self._store(db, path, fid, data)
                 got += 1
@@ -391,7 +393,8 @@ class DriveSync:
                 total[k] += res[k]
             if self.photos_allowed():
                 with perf.timed("sync.bajar fotos", lambda: f"{code}: {got} bajadas, {left} pendientes"):
-                    got, left = self.fetch_missing(db, None if manual else MAX_DOWNLOADS)
+                    got, left = self.fetch_missing(db, None if manual else MAX_DOWNLOADS, lambda f, t, b=base, s=step,
+                                                   n=name: p(b + s * (.8 + .2 * f), f"{n}: {t}"))
                 total["downloaded"] += got
                 total["pending_photos"] += left
             else:

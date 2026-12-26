@@ -172,6 +172,10 @@ jobs:
           "$BT/apksigner" verify --print-certs "$APK" | tee /tmp/certs.txt
           grep -qi "SHA-1 digest: edb0585ce094df75d479d547c10cc0810ef04038" /tmp/certs.txt
           "$BT/aapt" dump badging "$APK" | head -1 || true
+          # Sin esta declaración la app no puede sincronizar minimizada (tools/p4a_hook.py).
+          "$BT/aapt" dump xmltree "$APK" AndroidManifest.xml > /tmp/manifest.txt
+          grep -A4 "org.aeoncrop.SyncService" /tmp/manifest.txt
+          grep -q "FOREGROUND_SERVICE_DATA_SYNC" /tmp/manifest.txt
       # Qué ocupa espacio en el APK (para decidir recortes con datos, no a ciegas).
       - name: Contenido del APK (tamaños)
         if: success()

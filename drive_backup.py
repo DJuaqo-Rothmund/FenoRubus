@@ -215,9 +215,13 @@ class AndroidAuthorizer:
         if threading.current_thread() is threading.main_thread():
             return fn()
         from kivy.clock import Clock
+        import background
         ev, box = threading.Event(), {}
+        once = threading.Lock()
 
         def run(*_):
+            if not once.acquire(blocking=False):
+                return                    # ya corrió por el otro hilo, o se dejó de esperar
             try:
                 box["value"] = fn()
             except Exception as exc:  # noqa: BLE001
@@ -225,7 +229,18 @@ class AndroidAuthorizer:
             ev.set()
 
         Clock.schedule_once(run, 0)
-        if not ev.wait(timeout):
+        end, via_ui = time.monotonic() + timeout, False
+        while not ev.wait(.25):
+            if background.paused and not via_ui:
+                # App minimizada: el bucle de Kivy está detenido; se usa el hilo de Android
+                # (así el permiso de Google se renueva en una sincronización larga).
+                via_ui = background.run_on_ui(run)
+            if time.monotonic() < end:
+                continue
+            if not once.acquire(blocking=False):
+                ev.wait(timeout)          # justo empezó: se espera su respuesta
+                if ev.is_set():
+                    break
             raise DriveError("La app no respondió (hilo principal ocupado)")
         if "error" in box:
             raise box["error"]
@@ -312,7 +327,8 @@ class AndroidAuthorizer:
 
         token, pending_intent = self._on_main(read_result)
         if pending_intent is not None:
-            if not interactive:
+            import background
+            if not interactive or background.paused:      # minimizada no se puede abrir la ventana
                 raise NeedsConsent("Conecte su cuenta de Google en Ajustes")
             self.log("Abriendo el selector de cuenta de Google…")
             return self._resolve(pending_intent)
@@ -1634,8 +1650,18 @@ class DriveBackup:
             threading.Thread(target=self._flush_thread, daemon=True).start()
 
     def _flush_thread(self) -> None:
+        import background
         try:
-            self.flush()
+            n = self.db.query_one("SELECT COUNT(*) AS n FROM drive_queue WHERE status='pending'")["n"]
+            if not n or self.running:
+                self.flush()
+                return
+            with background.task("Subiendo fotos a Google Drive", minor=True) as t:
+                self.flush_cb = t.update
+                try:
+                    self.flush()
+                finally:
+                    self.flush_cb = None
         finally:
             _detach()
 
@@ -1710,8 +1736,9 @@ class DriveBackup:
                     i = start + 1
                     self._set_message(f"Subiendo {i} de {len(rows)}…")
                     cb = getattr(self, "progress_cb", None)
-                    if cb:
-                        cb(start / len(rows), f"Subiendo {i} de {len(rows)}")
+                    for c in (cb, getattr(self, "flush_cb", None)):
+                        if c:
+                            c(start / len(rows), f"Subiendo {i} de {len(rows)}")
                     for r in chunk:
                         if not os.path.exists(r["path"]):
                             # Foto borrada o reemplazada en la app: no hay nada que subir.

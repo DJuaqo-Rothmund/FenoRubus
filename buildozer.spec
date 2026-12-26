@@ -63,6 +63,7 @@ fullscreen = 0
 # - USE_EXACT_ALARM (Android 13+): concede alarmas exactas sin ajuste manual.
 #   ¡Quitarla si la app se publicará en Google Play (política restringida a apps de alarma/calendario)!
 # - FOREGROUND_SERVICE: servicio de recordatorio.
+# - FOREGROUND_SERVICE_DATA_SYNC: seguir sincronizando con la app minimizada (SyncService.java).
 # - INTERNET / ACCESS_NETWORK_STATE: respaldo de fotos en Google Drive (solo Wi-Fi opcional).
 # - ACCESS_FINE/COARSE_LOCATION: ubicación GPS opcional de cada muestra (se pide al usarla).
 # - ACCESS_MEDIA_LOCATION: leer las coordenadas GPS guardadas en las fotos de la galería.
@@ -84,6 +85,7 @@ android.permissions = INTERNET,
     SCHEDULE_EXACT_ALARM,
     USE_EXACT_ALARM,
     FOREGROUND_SERVICE,
+    FOREGROUND_SERVICE_DATA_SYNC,
     VIBRATE,
     (name=android.permission.BLUETOOTH;maxSdkVersion=30),
     (name=android.permission.BLUETOOTH_ADMIN;maxSdkVersion=30),
@@ -139,6 +141,9 @@ android.allow_backup = False
 
 # (str) Bootstrap
 p4a.bootstrap = sdl2
+
+# (str) Declara en el manifiesto el servicio SyncService (sincronizar minimizada).
+p4a.hook = tools/p4a_hook.py
 
 # (str) The format used to package the app for debug/release mode
 android.debug_artifact = apk

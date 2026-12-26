@@ -26,11 +26,18 @@ from ui.common import (_crop, app, confirm, fast_clear, form_dialog, list_dialog
 # ===========================================================================
 class SettingsTab(MDScreen):
     _loading = False
+    _cards: dict | None = None
 
     def _card(self, key: str, show: bool) -> None:
         """Tarjetas propias de cada cultivo: fuera cuando Ajustes se abre desde la pantalla
         principal de AeonCrop (ahí solo lo general; la app rehace Ajustes al cambiar de lugar)."""
-        w = self.ids[key]
+        # Referencia FUERTE: `ids` solo guarda referencias débiles; al sacar la tarjeta, Kivy la
+        # borraba (con sus botones) y Ajustes fallaba al abrirlo por segunda vez.
+        if self._cards is None:
+            self._cards = {}
+        if key not in self._cards:
+            self._cards[key] = self.ids[key].__self__
+        w = self._cards[key]
         if not show and w.parent is not None:
             w.parent.remove_widget(w)
 

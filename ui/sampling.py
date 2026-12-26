@@ -29,9 +29,10 @@ class SettingsScreen(MDScreen):
     def on_general_only(self, _w, only):
         """Solo «General»: la fila de pestañas se SACA (oculta y desactivada seguía tomando
         los toques junto a la flecha de volver)."""
-        row = self.ids.tabs
-        # Referencia fuerte a la fila: `ids` solo guarda referencias débiles, y al sacarla de
-        # la pantalla Kivy la borraba de la memoria (ReferenceError al volver a Ajustes).
+        row = getattr(self, "_tabs_row", None) or self.ids.tabs.__self__
+        # Referencia fuerte a la fila (`__self__`: el objeto real; lo que entrega `ids` es solo
+        # una referencia débil): al sacarla de la pantalla, Kivy la borraba de la memoria y
+        # Ajustes fallaba al abrirlo de nuevo.
         self._tabs_row = row
         if only and row.parent:
             self._tabs_box = row.parent
