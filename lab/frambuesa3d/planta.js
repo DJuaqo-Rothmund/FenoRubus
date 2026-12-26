@@ -36,7 +36,7 @@ export class Planta {
     this.escena = escena; this.mat = mat; this.cuerpos = []; this.separacion = 0; this.oculto = new Set();
     const b = (g, m, n) => new Banco(escena, g, m, n);
     this.b = { hoja: b(F.foliolo(mat.ancho), mat.hoja, 4200), peciolo: b(F.peciolo(), mat.verde, 4200), aguijon: b(F.aguijon(), mat.aguijon, 1700), fruto: b(F.fruto(), mat.fruto, 1000),
-      flor: b(F.flor(), mat.flor, 700), boton: b(F.boton(), mat.flor, 900), caliz: b(F.caliz(), mat.flor, 1000), receptaculo: b(F.receptaculo(), mat.receptaculo, 1000) };
+      flor: b(F.flor(), mat.flor, 1000), boton: b(F.boton(), mat.flor, 1000), globo: b(F.boton(16, 10, true), mat.flor, 1000), anteras: b(F.anteras(), mat.flor, 1000), gancho: b(F.gancho(), mat.flor, 1000), caliz: b(F.caliz(), mat.flor, 1000), receptaculo: b(F.receptaculo(), mat.receptaculo, 1000) };
     this.base = new THREE.Group(); this.base.position.set(0, ALTO - .012, 0); escena.add(this.base);
   }
   mallas() { return [...Object.values(this.b).map((b) => b.m), ...this.tallos]; }
@@ -45,7 +45,7 @@ export class Planta {
   // De lejos se dibujan formas más simples: con una caña real hay cientos de frutos.
   detalle(d) {                             // d: distancia de la cámara. 0 de cerca, 1 a media distancia, 2 la planta entera
     const n = d < .75 ? 0 : d < 2.1 ? 1 : 2; if (n === this.nivel) return; this.nivel = n; const hoja = (x, y) => F.foliolo(this.mat.ancho, x, y);
-    const g = (this.geos ||= { fruto: [F.fruto(20, 12), F.fruto(14, 9), F.fruto(10, 7)], caliz: [this.b.caliz.m.geometry, F.calizSimple(), F.calizSimple()], flor: [this.b.flor.m.geometry, this.b.flor.m.geometry, F.florSimple()], receptaculo: [this.b.receptaculo.m.geometry, F.receptaculo(4, 10), F.receptaculo(3, 7)], hoja: [this.b.hoja.m.geometry, hoja(4, 6), hoja(2, 4)] });
+    const g = (this.geos ||= { fruto: [F.fruto(20, 12), F.fruto(14, 9), F.fruto(10, 7)], caliz: [this.b.caliz.m.geometry, F.calizSimple(), F.calizSimple()], flor: [this.b.flor.m.geometry, F.flor(1), F.florSimple()], anteras: [this.b.anteras.m.geometry, F.anteras(1), F.anteras(2)], boton: [this.b.boton.m.geometry, F.boton(10, 8), F.boton(6, 5)], globo: [this.b.globo.m.geometry, F.boton(10, 7, true), F.boton(6, 4, true)], gancho: [this.b.gancho.m.geometry, F.gancho(5, 3), F.gancho(3, 3)], receptaculo: [this.b.receptaculo.m.geometry, F.receptaculo(4, 10), F.receptaculo(3, 7)], hoja: [this.b.hoja.m.geometry, hoja(4, 6), hoja(2, 4)] });
     for (const k in g) this.b[k].m.geometry = g[k][n]; this.mat.ramillete.visible = n < 2;
   }
   crear(semilla, est, amarre = false) {          // est: uno de ESTADIOS
@@ -214,8 +214,8 @@ export class Planta {
     if (nf) { const m = F.enS(o.m, largo), v = this.avance(avance); this.organoFloral(o, m, this.haciaAbajo(m.t.clone(), abajo, v), .014 + r() * .006, v); }
     return o;
   }
-  avance(dif) { const v = this.est.v; return Math.max(v > 2.3 ? 1.55 : .05, Math.min(3, v + dif)); }       // ver «v» en estadios.js
-  haciaAbajo(d, abajo, v) { return d.normalize().addScaledVector(abajo, v > 1.4 ? .55 + Math.max(0, v - 2) * .9 : v > .75 && v < 1 ? .7 : -.25).normalize(); }
+  avance(dif) { const v = this.est.v; return Math.max(v > 2.3 ? 1.55 : .05, Math.min(this.est.techo || (v < .9 ? .87 : v < 1 ? .99 : 3), v + dif)); }       // ver «v» en estadios.js
+  haciaAbajo(d, abajo, v) { return d.normalize().addScaledVector(abajo, v > 1.4 ? .55 + Math.max(0, v - 2) * .9 : v > .60 ? 1.15 : v > .45 ? .2 : -.25).normalize(); }
   ramillete(lat, m, lado, largo, v, abajo, extra) {      // eje que sale de la axila: su fruto terminal y 1 o 2 más atrasados
     const r = this.r, y = lado.addScaledVector(m.t, .85).normalize(), q = Q().setFromUnitVectors(UP, y), ab = abajo.clone().applyQuaternion(q.clone().invert()), pts = [], n = 6, d = V(0, 1, 0), p = V();
     for (let i = 0; i <= n; i++) { pts.push({ p: p.clone(), r: .0015 * (1 - i / n * .35), s: i / n * largo }); if (v > 1.3) d.addScaledVector(ab, .13); d.normalize(); p.addScaledVector(d, largo / n); }
@@ -231,10 +231,11 @@ export class Planta {
   organoFloral(o, m, dir, l, v) {           // v: 0-1 botón, 1-1,25 flor abierta, 1,25-2 fruto verde, 2-3 maduración
     const r = this.r, est = this.est, q = Q().setFromUnitVectors(UP, dir).multiply(Q().setFromAxisAngle(UP, r() * 6.28)), T = .0235 * (.9 + r() * .2), blanco = new THREE.Color(1, 1, 1), azarCosecha = r(); if (v < 1) l *= .25 + .75 * v;
     const punta = (k) => M().compose(V(0, l, 0), Q(), V(k, k, k)), tipo = v < 1 ? "boton" : v < 1.25 ? "flor" : "receptaculo", x = this.organo(tipo, o, m.p, q, dir); x.s = m.s;
-    this.b.peciolo.poner(x, M().compose(V(), Q(), V(.0008, l, .0008)), new THREE.Color(est.seca ? "#a07c4a" : "#8aa556"));
-    if (tipo === "flor") return this.b.flor.poner(x, punta(.021), blanco);
-    if (tipo === "boton") return this.b.boton.poner(x, punta(.007 + .012 * v), v > .88 ? blanco : new THREE.Color(v > .72 ? "#cf9a80" : "#a9c47c"));      // cerrado va verde; con pétalos visibles, blanco
-    const maduro = Math.max(0, v - 2), ja = Math.min(1, (v - 1.25) / .75), t = T * (v < 2 ? .28 + .38 * ja : .66 + Math.min(1, maduro * 1.05) * .56);
+    const cuelga = v > .60 && v < 1.5 && !est.seca; if (cuelga) { l *= 1.25; this.b.gancho.poner(x, M().makeScale(l, l, l), blanco); } else this.b.peciolo.poner(x, M().compose(V(), Q(), V(.0008, l, .0008)), new THREE.Color(est.seca ? "#a07c4a" : "#8aa556"));
+    if (tipo === "flor") return this.b.flor.poner(x, punta(.0215), blanco);
+    if (tipo === "boton") { if (v > .88) return this.b.globo.poner(x, punta(.0205), blanco); return this.b.boton.poner(x, punta(.009 + .0125 * v), new THREE.Color(1, 1, 1).lerp(new THREE.Color(v > .72 ? "#e0a58e" : "#d9f0b4"), .55)); }
+    if (v < 1.82 && !est.seca) this.b.anteras.poner(x, punta(.0215), new THREE.Color(1, 1, 1).lerp(new THREE.Color("#a97b52"), Math.min(1, (v - 1.25) / .4)));
+    const maduro = Math.max(0, v - 2), ja = Math.min(1, (v - 1.25) / .75), t = T * (v < 2 ? .16 + .50 * ja : .66 + Math.min(1, maduro * 1.05) * .56);
     this.b.caliz.poner(x, punta(.019), est.seca ? new THREE.Color("#c9a86a") : blanco); this.b.receptaculo.poner(x, punta(Math.min(T * .98, t * 1.3)), est.seca ? new THREE.Color("#94714a") : tono(ZONA, maduro)); x.zona = tono(ZONA, maduro);
     if (est.seca || (est.cosecha && maduro > .74 && azarCosecha < est.cosecha)) return;
     const z = this.organo("fruto", x, V(0, l + .001, 0), Q(), V(0, 1, 0)); z.s = 0; z.madurez = maduro; z.zona = x.zona; z.color = tono(TONOS, maduro); this.b.fruto.poner(z, M().makeScale(t, t, t), z.color);
