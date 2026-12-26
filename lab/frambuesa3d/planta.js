@@ -237,7 +237,7 @@ export class Planta {
     const x = V().crossVectors(y, UP).normalize(), q = Q().setFromRotationMatrix(M().makeBasis(x, y, V().crossVectors(x, y))); h.q.copy(qp).invert().multiply(q); h.obj.quaternion.copy(h.q); return h;
   }
   organoFloral(o, m, dir, l, v) {           // v: 0-1 botón, 1-1,25 flor abierta, 1,25-2 fruto verde, 2-3 maduración
-    const r = this.r, est = this.est, q = Q().setFromUnitVectors(UP, dir).multiply(Q().setFromAxisAngle(UP, r() * 6.28)), peso = PESO[0] + (PESO[1] - PESO[0]) * r(), T = escalaDe(peso) / 1.22, blanco = new THREE.Color(1, 1, 1), azarCosecha = r(); let turno = 0; if (est.turno) { this.refs?.push(v); turno = turnoDe(v); v = avanceEn(turno - est.turno); } if (v < 1) l *= .25 + .75 * v;
+    const r = this.r, est = this.est, q = Q().setFromUnitVectors(UP, dir).multiply(Q().setFromAxisAngle(UP, r() * 6.28)), peso = PESO[0] + (PESO[1] - PESO[0]) * r(), T = escalaDe(peso) / 1.22, blanco = new THREE.Color(1, 1, 1), azarCosecha = r(); let turno = 0; if (est.turno) { this.refs?.push(v); turno = turnoDe(v); v = avanceEn(turno, est.turno); } if (v < 1) l *= .25 + .75 * v;
     const punta = (k) => M().compose(V(0, l, 0), Q(), V(k, k, k)), tipo = v < 1 ? "boton" : v < 1.25 ? "flor" : "receptaculo", x = this.organo(tipo, o, m.p, q, dir); x.s = m.s; x.turno = turno; x.pesa = peso;
     const cuelga = v > .60 && v < 1.5 && !est.seca; if (cuelga) { l *= 1.25; this.b.gancho.poner(x, M().makeScale(l, l, l), blanco); } else this.b.peciolo.poner(x, M().compose(V(), Q(), V(.0008, l, .0008)), new THREE.Color(est.seca ? "#a07c4a" : "#8aa556"));
     if (tipo === "flor") return this.b.flor.poner(x, punta(.0215), blanco);

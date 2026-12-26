@@ -7,6 +7,7 @@
 //   primo  largo de la primocaña (m). Desde el 31 al 39 es el de la guía; en los demás es una estimación
 //   otono  0 a 3: hojas verdes, coloreadas, cayendo, sin hojas · seca: la floricaña ya murió
 import { CAMPO } from "./medida.js";
+import { azar } from "./texturas.js";
 export const MACROS = [["p", "Plantación"], ["0", "Brotación"], ["1", "Hojas"], ["3", "Cañas"], ["5", "Botón floral"], ["6", "Floración"], ["7", "Fruto"], ["8", "Maduración"], ["9", "Latencia"]];
 const E = (macro, cod, nombre, texto, o) => ({ macro, cod, nombre, texto, flori: 3, yema: 1.3, punta: 0, lat: 0, v: -1, d: .8, primo: 0, otono: 0, seca: false, ...o });
 const seis = { lat: 1 }, cana = (cod, largo, texto, o) => E("3", cod, `Primocaña de ${largo} cm`, texto, { primo: largo / 100, ...o });
@@ -55,20 +56,35 @@ export const ESTADIOS = [
 export const estadio = (cod) => ESTADIOS.find((e) => e.cod === cod) || ESTADIOS.find((e) => e.cod === "87");
 
 // ---------------------------------------------------------------- temporada de cosecha
-// 15 cosechas; la fecha de inicio y los días entre una y otra vienen de medida.js. Cada fruto tiene su turno: parten los
-// terminales y siguen los de más abajo; el máximo cae en la séptima cosecha.
+// Entre 15 y 18 cosechas, casi siempre cada 2 a 4 días. No se cosecha en Navidad ni Año Nuevo, y un
+// día de lluvia (al azar) la corre. Cada fruto madura un día determinado: parten los terminales y
+// siguen los de más abajo; si una cosecha se atrasa, se junta más fruta para la siguiente.
 const { plantasHa: PLANTAS_HA, toneladas: TON, inicio: INICIO, cada: CADA } = CAMPO;
-export const COSECHAS = 15;
-const CORTES = [3.007, 2.968, 2.928, 2.887, 2.833, 2.769, 2.703, 2.61, 2.447, 2.325, 2.237, 2.158, 2.098, 2.039];                     // avance (v al 87) que separa un turno del siguiente
+const AVANCES = [3.03, 3.001, 2.971, 2.948, 2.928, 2.909, 2.894, 2.879, 2.864, 2.842, 2.824, 2.804, 2.785, 2.766, 2.748, 2.73, 2.711, 2.69, 2.663, 2.634, 2.599, 2.554, 2.49, 2.436, 2.381, 2.338, 2.29, 2.242, 2.181, 2.115, 1.945];      // avance al 87 de los frutos de una planta, del más adelantado al más atrasado
+const TOPE = Math.round((new Date(INICIO[0] + 1, 0, 31) - new Date(...INICIO)) / 864e5);      // la temporada termina a fines de enero
+const dia = (d) => new Date(INICIO[0], INICIO[1], INICIO[2] + d), feriado = (d) => { const f = dia(d), t = f.getDate() + "/" + f.getMonth(); return t === "25/11" ? "Navidad" : t === "1/0" ? "Año Nuevo" : ""; };
+export let COSECHAS = 15; let dias = [], notas = [], partes = [], cortes = [];      // día, motivo del atraso, fracción madura acumulada y su avance
+export function temporada(semilla) {
+  const r = azar(semilla * 101 + 7), densidad = (d) => Math.exp(-(((d - TOPE * .37) / (TOPE * .31)) ** 2));
+  const meta = 15 + Math.floor(r() * 4), lluvia = [.36, .25, .15, .07][meta - 15];       // cuántas cosechas tocan: los años lluviosos tienen menos
+  for (let intento = 0; intento < 3000; intento++) {
+    dias = [0]; notas = [""];
+    for (;;) { const k = r(), paso = CADA + (k < .15 ? -1 : k > .88 ? 1 : 0); let d = dias[dias.length - 1] + paso, m = []; for (;;) { const f = feriado(d); if (f) m.push(f); else if (r() < lluvia) m.push("lluvia"); else break; d++; } if (d > TOPE) break; dias.push(d); notas.push(m.filter((x, i) => m.indexOf(x) === i).join(" y ")); }
+    if (dias.length === meta && dias[dias.length - 1] >= TOPE - 6) break;
+  }
+  COSECHAS = dias.length; const area = (h) => { let t = 0; for (let d = -4; d <= h; d++) t += densidad(d); return t; }, total = area(dias[COSECHAS - 1]);
+  partes = dias.map((d) => area(d) / total); cortes = partes.map((q) => { const x = q * (AVANCES.length - 1), i = Math.min(AVANCES.length - 2, Math.floor(x)); return AVANCES[i] + (AVANCES[i + 1] - AVANCES[i]) * (x - i); });
+}
+export function turnoDe(v) { let t = 1; while (t < COSECHAS && v < cortes[t - 1]) t++; return t; }
+// Cómo está un fruto cuando faltan días para su cosecha: los últimos 15 toma color; antes crece verde y antes fue flor.
+export const avanceEn = (turno, hoy) => { const n = (dias[turno - 1] - dias[hoy - 1]) / 3; return n <= 0 ? 2.90 : n <= 5 ? 2.90 - n * .1 : Math.max(.95, 2.40 - (n - 5) * .165); };
+export function fechaDe(n) { const d = dia(dias[n - 1]); return `${d.getDate()} de ${d.getMonth() === 11 ? "diciembre" : "enero"}`; }
+export const esperaDe = (n) => (n < 2 ? "" : ` Pasaron ${dias[n - 1] - dias[n - 2]} días${notas[n - 1] ? `; se corrió por ${notas[n - 1]}` : ""}.`);
+
 // Marco de plantación a 70 cm sobre la hilera, con 6 a 10 floricañas por metro; el rendimiento
 // esperado con 6 y con 10 viene de medida.js. La carga reparte esa fruta entre las cañas que haya.
 export const METROS_HA = PLANTAS_HA * .7, frutosPorCana = (cm) => (TON[0] + (cm - 6) * (TON[1] - TON[0]) / 4) * 1e6 / 3.25 / (METROS_HA * cm);
 export const cargaDe = (cm) => Math.min(1, Math.max(.1, (frutosPorCana(cm) - BASE) / RAMAS));
 const BASE = 125, RAMAS = 155;         // frutos por caña fuera de los ramilletes, y en ellos si están todos
-export const REPARTO = Array.from({ length: COSECHAS }, (_, i) => Math.exp(-(((i - 6) / 5) ** 2)));
-export function turnoDe(v) { let t = 1; while (t < COSECHAS && v < CORTES[t - 1]) t++; return t; }
-// Cómo está un fruto cuando faltan n cosechas para la suya: los últimos 15 días toma color; antes crece verde y antes fue flor.
-export const avanceEn = (n) => (n <= 0 ? 2.90 : n <= 5 ? 2.90 - n * .1 : Math.max(.95, 2.40 - (n - 5) * .165));
-export function fechaDe(n) { const d = new Date(INICIO[0], INICIO[1], INICIO[2] + (n - 1) * CADA); return `${d.getDate()} de ${d.getMonth() === 11 ? "diciembre" : "enero"}`; }
-const hasta = (n) => REPARTO.slice(0, n).reduce((a, b) => a + b, 0) / REPARTO.reduce((a, b) => a + b, 0);
-export const cosecha = (n) => E("8", n < 3 ? "87" : `89-${Math.min(9, Math.max(1, Math.round(hasta(n - 1) * 10)))}`, `Cosecha ${n} de ${COSECHAS}`, "", { ...seis, v: 2.87, d: 1, turno: n, primo: 2 + .3 * n / COSECHAS });
+temporada(1);
+export const cosecha = (n) => E("8", n < 3 ? "87" : `89-${Math.min(9, Math.max(1, Math.round(partes[n - 2] * 10)))}`, `Cosecha ${n} de ${COSECHAS}`, "", { ...seis, v: 2.87, d: 1, turno: n, primo: 2 + .3 * n / COSECHAS });

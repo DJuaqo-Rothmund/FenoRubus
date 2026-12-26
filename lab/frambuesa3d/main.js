@@ -2,7 +2,7 @@ import * as THREE from "./three.min.js";
 import * as X from "./texturas.js";
 import { ALTO, ANCHO, LARGO, BORDE, HOYO, camellon, suelo, fijarHilera, enHoyo, hoyos } from "./terreno.js";
 import { Mulch } from "./mulch.js";
-import { MACROS, ESTADIOS, estadio, cosecha, COSECHAS, METROS_HA, cargaDe, fechaDe } from "./estadios.js";
+import { MACROS, ESTADIOS, estadio, cosecha, COSECHAS, METROS_HA, cargaDe, fechaDe, esperaDe, temporada } from "./estadios.js";
 import { Planta, ALAMBRE, TIRON } from "./planta.js";
 import { enS, mapaFruto } from "./formas.js";
 import { hornear, montar, desechar, sitios } from "./hilera.js";
@@ -126,7 +126,7 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
   };
   const cambiarHilera = (h) => { hilera = { ...hilera, ...h }; if (hilera.d) hilera.n = Math.min(Math.max(2, hilera.n), maxPlantas(hilera.d)); else hilera.n = 1; vecinas.clear(); ops = []; historia.length = 0; cerca = false; armarHilera(); if ($("capa-6").checked) raicesVista(true); mulch.nuevo(); rehacer(); refrescar(); botones(); encuadrar(); };
   const maxPlantas = (d) => Math.floor(3.55 / d) + 1;
-  let semilla = previo?.semilla || 4, etapa = previo?.turno ? cosecha(previo.turno) : estadio(previo?.etapa), amarre = !!previo?.amarre, ops = [], sombra = 2, crece = 0;
+  let semilla = previo?.semilla || 4, ano = previo?.ano || 1, etapa = (temporada(ano), previo?.turno) ? cosecha(previo.turno) : estadio(previo?.etapa), amarre = !!previo?.amarre, ops = [], sombra = 2, crece = 0;
   const historia = [];                  // {ops} o {mulch: copia}
   const hacer = (op, vivo, planta_ = planta) => { const planta = planta_;         // una acción sobre la planta; vivo: lo que se suelta cae de verdad
     const o = planta.org.get(op.id); if (!o) return null;
@@ -145,9 +145,9 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
   // Cuentas de la cosecha: frutos de la planta que se está viendo, llevados a hectárea.
   const kilos = (g) => (g / 1000).toLocaleString("es-CL", { maximumFractionDigits: 1, minimumFractionDigits: 1 }), porHa = () => METROS_HA * hilera.cm / planta.floris;      // plantas como la que se ve, para completar las cañas de una hectárea
   const cuentas = () => { const s = { hoy: 0, gramos: 0, antes: 0, total: 0, n: 0 }; for (const o of planta.org.values()) if (o.turno && o.pesa) { s.n++; s.total += o.pesa; if (o.turno === etapa.turno) { s.hoy++; s.gramos += o.pesa; } else if (o.turno < etapa.turno) s.antes += o.pesa; } return s; };
-  const textoDe = () => { if (!etapa.turno) return etapa.texto; const c = cuentas(); return `${fechaDe(etapa.turno)}. Hoy salen ${c.hoy} frutos, ${Math.round(c.gramos / 10) * 10} g por planta. Con esto llevas ${kilos(c.antes + c.gramos)} de ${kilos(c.total)} kg.`; };
-  const pintarCosecha = () => { $("vercos").hidden = !!etapa.turno; $("cosfila").hidden = !etapa.turno; if (!etapa.turno) return; const c = cuentas(), t = (g) => (g / 1e6 * porHa()).toLocaleString("es-CL", { maximumFractionDigits: 1 }); $("ncos").value = etapa.turno; $("tcos").textContent = `${etapa.turno} de ${COSECHAS}, ${fechaDe(etapa.turno)}`;
-    $("cuentas").textContent = `Hoy: ${t(c.gramos)} t/ha. Acumulado: ${t(c.antes + c.gramos)} t/ha. Temporada completa: ${t(c.total)} t/ha, con ${hilera.cm} floricañas por metro. Esta planta tiene ${planta.floris} y lleva ${c.n.toLocaleString("es-CL")} frutos.`; };
+  const textoDe = () => { if (!etapa.turno) return etapa.texto; const c = cuentas(); return `${fechaDe(etapa.turno)}.${esperaDe(etapa.turno)} Salen ${c.hoy} frutos, ${Math.round(c.gramos / 10) * 10} g por planta. Con esto llevas ${kilos(c.antes + c.gramos)} de ${kilos(c.total)} kg.`; };
+  const pintarCosecha = () => { $("vercos").hidden = !!etapa.turno; $("cosfila").hidden = !etapa.turno; if (!etapa.turno) return; const c = cuentas(), t = (g) => (g / 1e6 * porHa()).toLocaleString("es-CL", { maximumFractionDigits: 1 }); $("ncos").max = COSECHAS; $("ncos").value = etapa.turno; $("tcos").textContent = `${etapa.turno} de ${COSECHAS}, ${fechaDe(etapa.turno)}`;
+    $("cuentas").textContent = `Hoy: ${t(c.gramos)} t/ha. Acumulado: ${t(c.antes + c.gramos)} t/ha. Temporada completa: ${COSECHAS} cosechas, hasta el ${fechaDe(COSECHAS)}, y ${t(c.total)} t/ha, con ${hilera.cm} floricañas por metro. Esta planta tiene ${planta.floris} y lleva ${c.n.toLocaleString("es-CL")} frutos.`; };
   const botones = () => { $("deshacer").disabled = !historia.length; $("estado").textContent = etapa.turno ? etapa.nombre : /^\d/.test(etapa.cod) ? `${etapa.cod} · ${etapa.nombre}` : etapa.nombre; $("detalle").textContent = textoDe(); $("sigue").hidden = !etapa.turno; $("sigue").disabled = etapa.turno === COSECHAS; pintarCosecha(); tira(); $("alambres").setAttribute("aria-pressed", guia.visible); $("alambres").textContent = guia.visible ? "Sacar alambres" : "Poner alambres"; pintarHilera(); $("amarrar").setAttribute("aria-pressed", amarre); $("amarrar").textContent = amarre ? "Soltar amarras" : "Amarrar floricañas"; };
   $("deshacer").onclick = () => { const h = historia.pop(); if (!h) return; if (h.mulch) mulch.restaurar(h.mulch); else { activar(h.k ?? act); ops = h.ops; rehacer(); } sombra = 2; botones(); };
   // Estadios: E° muestra u oculta los macroestadios; tocar el elegido muestra u oculta sus códigos.
@@ -291,7 +291,7 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
   // ================================================================ panel
   $("abre").onclick = () => { const a = $("panel").hidden; $("panel").hidden = !a; $("abre").setAttribute("aria-expanded", a); if (a) elegir(null); };
   $("cerca").onclick = () => { cerca = !cerca; elegir(null); encuadrar(); };
-  $("vercos").onclick = () => nueva(semilla, cosecha(1), false); $("sigue").onclick = () => nueva(semilla, cosecha(etapa.turno + 1), false); $("ncos").oninput = () => { $("tcos").textContent = `${$("ncos").value} de ${COSECHAS}, ${fechaDe(+$("ncos").value)}`; }; $("ncos").onchange = () => nueva(semilla, cosecha(+$("ncos").value), false);
+  $("vercos").onclick = () => nueva(semilla, cosecha(1), false); $("otratemp").onclick = () => { ano++; temporada(ano); nueva(semilla, cosecha(1), false); }; $("sigue").onclick = () => nueva(semilla, cosecha(etapa.turno + 1), false); $("ncos").oninput = () => { $("tcos").textContent = `${$("ncos").value} de ${COSECHAS}, ${fechaDe(+$("ncos").value)}`; }; $("ncos").onchange = () => nueva(semilla, cosecha(+$("ncos").value), false);
   $("macros").innerHTML = MACROS.map(([m, n]) => `<button data-m="${m}" aria-label="${n}"><b>${m.toUpperCase()}</b><span hidden>${n}</span></button>`).join("");
   $("fases").onclick = () => { abierto = !abierto; tira(); };
   $("macros").onclick = (e) => { const m = e.target.closest("button")?.dataset.m; if (!m) return; if (m === etapa.macro) { micros = !micros; tira(); } else { micros = true; nueva(semilla, ESTADIOS.find((k) => k.macro === m), false); } };      // otro macroestadio parte en su primer código
@@ -313,7 +313,7 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
 
   // ================================================================ bucle
   guia.visible = !!previo?.guia || amarre; armarHilera(); if (hilera.n > 1) mulch.nuevo(); ops = previo?.ops || []; rehacer(); refrescar(); botones(); usar("mirar"); verMulch();
-  self.claude?.hot?.snapshot?.(() => ({ semilla, etapa: etapa.cod, turno: etapa.turno || 0, ops, amarre, guia: guia.visible, hilera }));
+  self.claude?.hot?.snapshot?.(() => ({ semilla, etapa: etapa.cod, turno: etapa.turno || 0, ano, ops, amarre, guia: guia.visible, hilera }));
   let ant = performance.now(), acum = 0, lentos = 0, cuadros = 0;
   const cuadro = (t) => {
     requestAnimationFrame(cuadro); const real = Math.min(.1, (t - ant) / 1000), dt = Math.min(.033, real); ant = t; reloj.value = QUIETO ? 0 : t / 1000;
