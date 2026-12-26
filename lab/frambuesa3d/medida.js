@@ -12,3 +12,6 @@ export const CANA = (() => {
   }
   out.push([total]); return out;
 })();
+
+// Datos del campo: plantas por hectárea, t/ha con 6 y con 10 floricañas por metro, primera cosecha (año, mes desde 0, día) y días entre cosechas.
+export const CAMPO = { plantasHa: 4500, toneladas: [14, 18], inicio: [2026, 11, 15], cada: 3 };

@@ -2,7 +2,7 @@ import * as THREE from "./three.min.js";
 import * as X from "./texturas.js";
 import { ALTO, ANCHO, LARGO, BORDE, HOYO, camellon, suelo, fijarHilera, enHoyo, hoyos } from "./terreno.js";
 import { Mulch } from "./mulch.js";
-import { MACROS, ESTADIOS, estadio } from "./estadios.js";
+import { MACROS, ESTADIOS, estadio, cosecha, COSECHAS, METROS_HA, cargaDe, fechaDe } from "./estadios.js";
 import { Planta, ALAMBRE, TIRON } from "./planta.js";
 import { enS, mapaFruto } from "./formas.js";
 import { hornear, montar, desechar, sitios } from "./hilera.js";
@@ -104,15 +104,16 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
   const planta = new Planta(esc, mat);
   // Hilera: la planta activa es completa; las vecinas son copias livianas que se van armando de a una por cuadro.
   const molde = new Planta(new THREE.Scene(), mat), pitaMolde = new THREE.Group(), vecinas = new THREE.Group(); esc.add(vecinas); molde.oculto = planta.oculto; molde.vecina = true;
-  let hilera = { n: 1, d: 0, desorden: false, ...previo?.hilera }, plan = null, act = 0, cola = [], moldes = new Map(), viejos = [];
+  let hilera = { n: 1, d: 0, desorden: false, cm: 8, ...previo?.hilera }, plan = null, act = 0, cola = [], moldes = new Map(), viejos = [];
   const semillaDe = (k) => semilla + plan.lista[k].v * 977;
   const armarHilera = () => {
     plan = sitios(hilera.n, hilera.d, hilera.desorden); act = plan.centro; fijarHilera(plan.largo, plan.lista.map((q) => [q.x, q.z])); tierra(); piedras(); postes(); const e = LARGO - 2.9;
     sol.position.set(1.9, 3.6, 1.7).multiplyScalar(1 + e * .2); Object.assign(sol.shadow.camera, { left: -2.1 - e * .42, right: 2.1 + e * .42, top: 2.3 + e * .35, bottom: -1.9 - e * .35, far: 8 + e * 2.2 }); sol.shadow.camera.updateProjectionMatrix();
   };
-  const ubicar = () => { const q = plan.lista[act]; planta.base.position.x = q.x; planta.base.position.z = q.z; planta.base.rotation.y = amarre ? 0 : q.giro; planta.desvio = q.x; planta.vigor = q.vigor; planta.vecina = act !== plan.centro; };
+  const ubicar = () => { const q = plan.lista[act]; planta.base.position.x = q.x; planta.base.position.z = q.z; planta.base.rotation.y = amarre ? 0 : q.giro; vestir(planta, q); planta.desvio = q.x; planta.vigor = q.vigor; planta.vecina = act !== plan.centro; };
   const colgar = (q, piezas) => { if (q.grupo) vecinas.remove(q.grupo); q.grupo = montar(piezas); q.grupo.position.set(amarre ? 0 : q.x, 0, q.z); q.grupo.rotation.y = amarre ? 0 : q.giro; q.grupo.userData.sitio = q.i; vecinas.add(q.grupo); verVecinas(); sombra = 2; };
-  const hacerMolde = (q) => { molde.desvio = q.x; molde.vigor = q.vigor; molde.base.position.x = amarre ? q.x : 0; molde.crear(semilla + q.v * 977, etapa, amarre); if (amarre) atar(molde, pitaMolde); return hornear(molde, amarre ? pitaMolde.children : null, matPita); };
+  const vestir = (pl, q) => { const d = hilera.d || .7; pl.floris = Math.round(hilera.cm * d + [0, -.3, .3, -.3, .3][q.v]); pl.primos = Math.max(2, Math.round(d * 5.7)); pl.carga = cargaDe(hilera.cm); };      // cuántas cañas lleva cada planta
+  const hacerMolde = (q) => { vestir(molde, q); molde.desvio = q.x; molde.vigor = q.vigor; molde.base.position.x = amarre ? q.x : 0; molde.crear(semilla + q.v * 977, etapa, amarre); if (amarre) atar(molde, pitaMolde); return hornear(molde, amarre ? pitaMolde.children : null, matPita); };
   const verVecinas = () => { vecinas.visible = !cerca && !(+$("despiece").value > 0); const raices = mitades[1] && !mitades[1].visible; for (const q of plan.lista) if (q.grupo) q.grupo.visible = q.i !== act && !(raices && q.z > .05); };
   const refrescar = () => { cola = plan.lista.map((q) => q.i).sort((a, b) => Math.abs(a - act) - Math.abs(b - act)); if (plan.lista.length < 2) cola = []; moldes.forEach((p) => viejos.push(p)); moldes = new Map(); if (!cola.length) viejos.splice(0).forEach(desechar); };
   const avanzarCola = () => {           // una vecina por cuadro, para que la pantalla no se pegue
@@ -125,7 +126,7 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
   };
   const cambiarHilera = (h) => { hilera = { ...hilera, ...h }; if (hilera.d) hilera.n = Math.min(Math.max(2, hilera.n), maxPlantas(hilera.d)); else hilera.n = 1; vecinas.clear(); ops = []; historia.length = 0; cerca = false; armarHilera(); if ($("capa-6").checked) raicesVista(true); mulch.nuevo(); rehacer(); refrescar(); botones(); encuadrar(); };
   const maxPlantas = (d) => Math.floor(3.55 / d) + 1;
-  let semilla = previo?.semilla || 4, etapa = estadio(previo?.etapa), amarre = !!previo?.amarre, ops = [], sombra = 2, crece = 0;
+  let semilla = previo?.semilla || 4, etapa = previo?.turno ? cosecha(previo.turno) : estadio(previo?.etapa), amarre = !!previo?.amarre, ops = [], sombra = 2, crece = 0;
   const historia = [];                  // {ops} o {mulch: copia}
   const hacer = (op, vivo, planta_ = planta) => { const planta = planta_;         // una acción sobre la planta; vivo: lo que se suelta cae de verdad
     const o = planta.org.get(op.id); if (!o) return null;
@@ -139,9 +140,15 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
   const rehacer = () => { ubicar(); planta.crear(semillaDe(act), etapa, amarre); for (const op of ops) hacer(op, false); if (amarre) atar(planta, pita); pita.visible = amarre && !planta.viaje; sombra = 2; elegir(null); };
   const conFlori = () => etapa.flori > 0, amarrar = (si) => { if (si) { guia.visible = true; if (!conFlori()) { etapa = estadio("00"); plan.lista.forEach((q) => (q.ops = [])); ops = []; planta.crear(semillaDe(act), etapa, false); } } amarre = si; const f = planta.foto(); rehacer(); refrescar(); if (!QUIETO) { planta.transicion(f); pita.visible = false; } if (cerca) { cerca = false; encuadrar(); } botones(); };
   const recordarMulch = () => { historia.push({ mulch: mulch.copia() }); if (historia.filter((h) => h.mulch).length > 12) historia.splice(historia.findIndex((h) => h.mulch), 1); botones(); };
-  const pintarHilera = () => { for (const b of $("distancias").children) b.setAttribute("aria-pressed", +b.dataset.d === hilera.d); for (const b of $("orden").children) b.setAttribute("aria-pressed", (b.dataset.o === "1") === hilera.desorden); $("masfila").hidden = !hilera.d;
+  const pintarHilera = () => { $("ncm").value = hilera.cm; $("tcm").textContent = hilera.cm; for (const b of $("distancias").children) b.setAttribute("aria-pressed", +b.dataset.d === hilera.d); for (const b of $("orden").children) b.setAttribute("aria-pressed", (b.dataset.o === "1") === hilera.desorden); $("masfila").hidden = !hilera.d;
     if (hilera.d) { $("nplantas").max = maxPlantas(hilera.d); $("nplantas").value = hilera.n; $("ncuantas").textContent = hilera.n; $("densidad").textContent = `${(1 / hilera.d).toLocaleString("es-CL", { maximumFractionDigits: 1 })} plantas por metro de hilera. Toca una planta para trabajar en ella.`; } };
-  const botones = () => { $("deshacer").disabled = !historia.length; $("estado").textContent = /^\d/.test(etapa.cod) ? `${etapa.cod} · ${etapa.nombre}` : etapa.nombre; $("detalle").textContent = etapa.texto; tira(); $("alambres").setAttribute("aria-pressed", guia.visible); $("alambres").textContent = guia.visible ? "Sacar alambres" : "Poner alambres"; pintarHilera(); $("amarrar").setAttribute("aria-pressed", amarre); $("amarrar").textContent = amarre ? "Soltar amarras" : "Amarrar floricañas"; };
+  // Cuentas de la cosecha: frutos de la planta que se está viendo, llevados a hectárea.
+  const kilos = (g) => (g / 1000).toLocaleString("es-CL", { maximumFractionDigits: 1, minimumFractionDigits: 1 }), porHa = () => METROS_HA * hilera.cm / planta.floris;      // plantas como la que se ve, para completar las cañas de una hectárea
+  const cuentas = () => { const s = { hoy: 0, gramos: 0, antes: 0, total: 0, n: 0 }; for (const o of planta.org.values()) if (o.turno && o.pesa) { s.n++; s.total += o.pesa; if (o.turno === etapa.turno) { s.hoy++; s.gramos += o.pesa; } else if (o.turno < etapa.turno) s.antes += o.pesa; } return s; };
+  const textoDe = () => { if (!etapa.turno) return etapa.texto; const c = cuentas(); return `${fechaDe(etapa.turno)}. Hoy salen ${c.hoy} frutos, ${Math.round(c.gramos / 10) * 10} g por planta. Con esto llevas ${kilos(c.antes + c.gramos)} de ${kilos(c.total)} kg.`; };
+  const pintarCosecha = () => { $("vercos").hidden = !!etapa.turno; $("cosfila").hidden = !etapa.turno; if (!etapa.turno) return; const c = cuentas(), t = (g) => (g / 1e6 * porHa()).toLocaleString("es-CL", { maximumFractionDigits: 1 }); $("ncos").value = etapa.turno; $("tcos").textContent = `${etapa.turno} de ${COSECHAS}, ${fechaDe(etapa.turno)}`;
+    $("cuentas").textContent = `Hoy: ${t(c.gramos)} t/ha. Acumulado: ${t(c.antes + c.gramos)} t/ha. Temporada completa: ${t(c.total)} t/ha, con ${hilera.cm} floricañas por metro. Esta planta tiene ${planta.floris} y lleva ${c.n.toLocaleString("es-CL")} frutos.`; };
+  const botones = () => { $("deshacer").disabled = !historia.length; $("estado").textContent = etapa.turno ? etapa.nombre : /^\d/.test(etapa.cod) ? `${etapa.cod} · ${etapa.nombre}` : etapa.nombre; $("detalle").textContent = textoDe(); $("sigue").hidden = !etapa.turno; $("sigue").disabled = etapa.turno === COSECHAS; pintarCosecha(); tira(); $("alambres").setAttribute("aria-pressed", guia.visible); $("alambres").textContent = guia.visible ? "Sacar alambres" : "Poner alambres"; pintarHilera(); $("amarrar").setAttribute("aria-pressed", amarre); $("amarrar").textContent = amarre ? "Soltar amarras" : "Amarrar floricañas"; };
   $("deshacer").onclick = () => { const h = historia.pop(); if (!h) return; if (h.mulch) mulch.restaurar(h.mulch); else { activar(h.k ?? act); ops = h.ops; rehacer(); } sombra = 2; botones(); };
   // Estadios: E° muestra u oculta los macroestadios; tocar el elegido muestra u oculta sus códigos.
   // Lo que se está viendo no cambia al plegar.
@@ -149,14 +156,14 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
   const tira = () => {
     $("fases").setAttribute("aria-expanded", abierto); $("fases").innerHTML = `E° <b>${etapa.cod}</b>`; $("fases").setAttribute("aria-label", `Estadios fenológicos. Ahora: ${etapa.cod}, ${etapa.nombre}`);
     $("macros").hidden = !abierto; $("codigos").hidden = !abierto || !micros;
-    if ($("codigos").dataset.m !== etapa.macro) { $("codigos").dataset.m = etapa.macro; $("codigos").innerHTML = ESTADIOS.filter((e) => e.macro === etapa.macro).map((e) => `<button data-c="${e.cod}" aria-label="${e.cod}, ${e.nombre}">${e.cod}</button>`).join(""); }
-    for (const [caja, k, v] of [["macros", "m", etapa.macro], ["codigos", "c", etapa.cod]]) for (const b of $(caja).children) { const si = b.dataset[k] === v; b.setAttribute("aria-pressed", si); if (k === "m") { b.setAttribute("aria-expanded", si && micros); b.lastChild.hidden = !si; } if (si) $(caja).scrollTo({ left: b.offsetLeft - $(caja).clientWidth / 2 + b.offsetWidth / 2, behavior: QUIETO ? "auto" : "smooth" }); }
+    if ($("codigos").dataset.m !== etapa.macro) { $("codigos").dataset.m = etapa.macro; $("codigos").innerHTML = ESTADIOS.filter((e) => e.macro === etapa.macro).map((e) => `<button data-c="${e.cod}" aria-label="${e.cod}, ${e.nombre}">${e.cod}</button>`).join("") + (etapa.macro === "8" ? `<button data-c="cos">Cosechas</button>` : ""); }
+    for (const [caja, k, v] of [["macros", "m", etapa.macro], ["codigos", "c", etapa.turno ? "cos" : etapa.cod]]) for (const b of $(caja).children) { const si = b.dataset[k] === v; b.setAttribute("aria-pressed", si); if (k === "m") { b.setAttribute("aria-expanded", si && micros); b.lastChild.hidden = !si; } if (si) $(caja).scrollTo({ left: b.offsetLeft - $(caja).clientWidth / 2 + b.offsetWidth / 2, behavior: QUIETO ? "auto" : "smooth" }); }
   };
   // «Ver de cerca»: lleva la cámara a donde se nota cada estadio (la yema, la punta del lateral o la primocaña)
   let cerca = false;
   const capa = (k) => $("capas").children[CAPAS.findIndex((c) => c[1][0] === k)].querySelector("input").checked;
   const encuadrar = () => {
-    verVecinas(); const m = etapa.macro, sola = cerca && m === "3"; planta.ocultar(["floricana"], sola || !capa("floricana")); sombra = 2; $("detalle").textContent = etapa.texto + (sola ? " Oculté las floricañas para verla sola." : "");
+    verVecinas(); const m = etapa.macro, sola = cerca && m === "3"; planta.ocultar(["floricana"], sola || !capa("floricana")); sombra = 2; $("detalle").textContent = textoDe() + (sola ? " Oculté las floricañas para verla sola." : "");
     $("cerca").textContent = cerca ? "Ver entera" : "Ver de cerca"; if (!cerca) { meta = { ...entera(), a: .55, b: .17 }; return; }
     const todos = [...planta.org.values()], fin = (o) => o.obj.localToWorld(o.m ? o.m[o.m.length - 1].p.clone() : V()), fuera = (o) => { const p = fin(o); return Math.hypot(p.x, p.z); }; let o, f = 1, d = m === "5" ? .34 : .46;
     if (["3", "9", "p"].includes(m)) { o = todos.find((k) => k.tipo === "primocana" && k.padre); f = .5; d = .45 + etapa.primo * (m === "9" ? .6 : 1.15); }
@@ -284,10 +291,11 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
   // ================================================================ panel
   $("abre").onclick = () => { const a = $("panel").hidden; $("panel").hidden = !a; $("abre").setAttribute("aria-expanded", a); if (a) elegir(null); };
   $("cerca").onclick = () => { cerca = !cerca; elegir(null); encuadrar(); };
+  $("vercos").onclick = () => nueva(semilla, cosecha(1), false); $("sigue").onclick = () => nueva(semilla, cosecha(etapa.turno + 1), false); $("ncos").oninput = () => { $("tcos").textContent = `${$("ncos").value} de ${COSECHAS}, ${fechaDe(+$("ncos").value)}`; }; $("ncos").onchange = () => nueva(semilla, cosecha(+$("ncos").value), false);
   $("macros").innerHTML = MACROS.map(([m, n]) => `<button data-m="${m}" aria-label="${n}"><b>${m.toUpperCase()}</b><span hidden>${n}</span></button>`).join("");
   $("fases").onclick = () => { abierto = !abierto; tira(); };
   $("macros").onclick = (e) => { const m = e.target.closest("button")?.dataset.m; if (!m) return; if (m === etapa.macro) { micros = !micros; tira(); } else { micros = true; nueva(semilla, ESTADIOS.find((k) => k.macro === m), false); } };      // otro macroestadio parte en su primer código
-  $("codigos").onclick = (e) => { const b = e.target.closest("button"); if (b) nueva(semilla, b.dataset.c, false); };
+  $("codigos").onclick = (e) => { const b = e.target.closest("button"); if (b) nueva(semilla, b.dataset.c === "cos" ? cosecha(etapa.turno || 1) : b.dataset.c, false); };
   $("regenerar").onclick = () => nueva((semilla * 31 + 17) % 9973 + 1, etapa); $("alambres").onclick = () => { const si = !guia.visible; if (!si && amarre) amarrar(false); guia.visible = si; sombra = 2; botones(); }; $("amarrar").onclick = () => { amarrar(!amarre); $("panel").hidden = true; $("abre").setAttribute("aria-expanded", false); };
   $("cero").onclick = () => { mulch.nuevo(); guia.visible = amarre = false; historia.length = 0; $("despiece").value = 0; planta.separar(0); nueva((semilla * 31 + 17) % 9973 + 1, "Nueva"); };
   $("mulchnuevo").onclick = () => { recordarMulch(); mulch.nuevo(); sombra = 2; }; $("limpiar").onclick = () => { planta.limpiar(); sombra = 2; };
@@ -298,13 +306,14 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
   const raicesVista = (si) => { mitades[1].visible = !si; mitades[0].children[2].visible = si; mplast.clippingPlanes = si ? [corteDelante] : null; mplast.needsUpdate = true; verVecinas(); };
   const DIST = [[0, "Una planta"], [.7, "70 cm"], [.5, "50 cm"], [.35, "35 cm"]];
   $("distancias").innerHTML = DIST.map(([d, n]) => `<button data-d="${d}">${n}</button>`).join(""); $("distancias").onclick = (e) => { const b = e.target.closest("button"); if (b) { const d = +b.dataset.d; cambiarHilera({ d, n: d ? Math.round(2.8 / d) + 1 : 1 }); } };
+  $("ncm").oninput = () => { $("tcm").textContent = $("ncm").value; }; $("ncm").onchange = () => { hilera.cm = +$("ncm").value; nueva(semilla, etapa, false); };
   $("orden").onclick = (e) => { const b = e.target.closest("button"); if (b) cambiarHilera({ desorden: b.dataset.o === "1" }); }; $("nplantas").onchange = () => cambiarHilera({ n: +$("nplantas").value }); $("nplantas").oninput = () => { $("ncuantas").textContent = $("nplantas").value; };
   const plastico = (k) => { mplast.color.set(PLAST[k][1]); mplast.roughness = PLAST[k][2]; const t = k === "malla"; mplast.map = t ? trama.color : null; mplast.bumpMap = t ? trama.relieve : pliegues; mplast.envMapIntensity = t ? .9 : 1.5; mplast.needsUpdate = true; [...$("plasticos").children].forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === k)); };
   $("plasticos").innerHTML = Object.entries(PLAST).map(([k, [n]]) => `<button data-k="${k}" id="p-${k}">${n}</button>`).join(""); $("plasticos").onclick = (e) => { const b = e.target.closest("button"); if (b) plastico(b.dataset.k); }; plastico("malla");
 
   // ================================================================ bucle
   guia.visible = !!previo?.guia || amarre; armarHilera(); if (hilera.n > 1) mulch.nuevo(); ops = previo?.ops || []; rehacer(); refrescar(); botones(); usar("mirar"); verMulch();
-  self.claude?.hot?.snapshot?.(() => ({ semilla, etapa: etapa.cod, ops, amarre, guia: guia.visible, hilera }));
+  self.claude?.hot?.snapshot?.(() => ({ semilla, etapa: etapa.cod, turno: etapa.turno || 0, ops, amarre, guia: guia.visible, hilera }));
   let ant = performance.now(), acum = 0, lentos = 0, cuadros = 0;
   const cuadro = (t) => {
     requestAnimationFrame(cuadro); const real = Math.min(.1, (t - ant) / 1000), dt = Math.min(.033, real); ant = t; reloj.value = QUIETO ? 0 : t / 1000;

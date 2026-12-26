@@ -22,7 +22,7 @@ svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 #macros button{background:var(--hoja);color:var(--ink)}#macros button{min-width:42px}#macros span{margin-left:7px}
 #macros button[aria-pressed=true]{background:var(--fruta)}
 #codigos button{background:#eef3e6e0;color:#17301f;min-width:46px}#codigos button[aria-pressed=true]{background:#17301f;color:#fff}
-#info{left:50%;translate:-50% 0;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 92px);width:min(520px,calc(100% - 20px));padding:10px 10px 10px 14px;display:flex;gap:10px;align-items:center}#info>div{flex:1}#info p{margin:0}#info button{flex:none;font-size:15px}#estado{font-weight:700;font-size:17px;line-height:1.2}#detalle{font-size:14px;line-height:1.3;color:#dbe6d4}
+#info{left:50%;translate:-50% 0;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 92px);width:min(520px,calc(100% - 20px));padding:10px 10px 10px 14px;display:flex;gap:10px;align-items:center}#info>div{flex:1}#info .lado{flex:none;display:grid;gap:6px}#info p{margin:0}#info button{flex:none;font-size:15px}#estado{font-weight:700;font-size:17px;line-height:1.2}#detalle{font-size:14px;line-height:1.3;color:#dbe6d4}
 #arriba{top:max(12px,env(safe-area-inset-top));right:12px;display:flex;gap:4px;padding:5px}
 #arriba button{padding:8px 10px;background:none}#arriba button[aria-expanded=true]{background:var(--fruta)}
 #barra{bottom:max(12px,env(safe-area-inset-bottom));left:50%;translate:-50% 0;display:flex;gap:4px;padding:6px;width:min(520px,calc(100% - 20px))}
@@ -37,7 +37,7 @@ svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 #lx{position:fixed;top:max(12px,env(safe-area-inset-top));right:12px;background:#ffffff1f;padding:10px}
 .fuerte{background:var(--fruta)}.fuerte:hover{background:#ec3a6b}
 #panel{top:calc(max(12px,env(safe-area-inset-top)) + 64px);right:12px;width:min(330px,calc(100% - 24px));z-index:2;max-height:calc(100% - 180px);overflow:auto;padding:14px;display:grid;gap:14px}
-#panel section{display:grid;gap:8px}#masfila{display:grid;gap:8px}#densidad{margin:0;font-size:14px;color:#dbe6d4}#panel h2{font-size:16px;color:var(--suave);font-weight:600}
+#panel section{display:grid;gap:8px}#masfila{display:grid;gap:8px}#cosfila{display:grid;gap:6px}#cuentas,#densidad{margin:0;font-size:14px;color:#dbe6d4}#panel h2{font-size:16px;color:var(--suave);font-weight:600}
 label.rango{display:grid;gap:2px}input[type=range]{width:100%;height:32px;accent-color:var(--fruta);margin:0}
 .capas{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px}.capas label{display:flex;gap:8px;align-items:center;min-height:36px}.capas input{width:20px;height:20px;accent-color:var(--fruta);flex:none}
 #lupa{position:fixed;inset:0;pointer-events:none}#lupa>*{pointer-events:auto}
@@ -54,7 +54,7 @@ label.rango{display:grid;gap:2px}input[type=range]{width:100%;height:32px;accent
 </style></head><body>
 <canvas id="c" tabindex="0" aria-label="Planta de frambuesa en 3D"></canvas>
 <nav id="estadios" aria-label="Estadios de la planta"><button id="fases" class="caja" aria-expanded="false" title="Estadios fenológicos"></button><div id="macros" class="tira"></div><div id="codigos" class="tira"></div></nav>
-<div id="info" class="caja"><div><p id="estado" aria-live="polite"></p><p id="detalle"></p></div><button id="cerca">Ver de cerca</button></div>
+<div id="info" class="caja"><div><p id="estado" aria-live="polite"></p><p id="detalle"></p></div><div class="lado"><button id="cerca">Ver de cerca</button><button id="sigue" class="fuerte" hidden>Cosechar</button></div></div>
 <nav id="arriba" class="caja">
 <button id="deshacer" aria-label="Deshacer" title="Deshacer" disabled><svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 0 12" transform="translate(0 -3)"/></svg></button>
 <button id="abre" aria-expanded="false" aria-controls="panel" aria-label="Opciones de la planta" title="Opciones"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button></nav>
@@ -63,7 +63,8 @@ label.rango{display:grid;gap:2px}input[type=range]{width:100%;height:32px;accent
 <div id="ficha" class="caja" hidden><div id="ruta"></div><h2 id="fn"></h2><p id="ft"></p><div class="fila" id="fa"></div><button class="cerrar" id="fx" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
 <div id="panel" class="caja" hidden>
 <section><div class="fila"><button class="fuerte" id="regenerar">Regenerar planta</button><button id="cero">Partir de cero</button></div><div class="fila"><button id="mulchnuevo">Mulch nuevo</button><button id="limpiar">Limpiar lo caído</button></div></section>
-<section><h2>Hilera</h2><div class="fila" id="distancias"></div><div id="masfila" hidden><div class="fila" id="orden"><button data-o="0">Ordenadas</button><button data-o="1">Desordenadas</button></div><label class="rango"><span>Plantas: <b id="ncuantas"></b></span><input type="range" id="nplantas" min="2" max="6" step="1"></label><p id="densidad"></p></div></section>
+<section><h2>Hilera</h2><div class="fila" id="distancias"></div><div id="masfila" hidden><div class="fila" id="orden"><button data-o="0">Ordenadas</button><button data-o="1">Desordenadas</button></div><label class="rango"><span>Plantas: <b id="ncuantas"></b></span><input type="range" id="nplantas" min="2" max="6" step="1"></label><p id="densidad"></p></div><label class="rango"><span>Floricañas por metro: <b id="tcm"></b></span><input type="range" id="ncm" min="6" max="10" step="1"></label></section>
+<section><h2>Temporada de cosecha</h2><button id="vercos">Ver las 15 cosechas</button><div id="cosfila" hidden><label class="rango"><span>Cosecha <b id="tcos"></b></span><input type="range" id="ncos" min="1" max="15" step="1"></label><p id="cuentas"></p></div></section>
 <section><h2>Conducción</h2><div class="fila"><button id="alambres">Poner alambres</button><button id="amarrar">Amarrar floricañas</button></div></section>
 <section><label class="rango"><span>Separar las partes</span><input type="range" id="despiece" min="0" max="1" step=".01" value="0"></label></section>
 <section><h2>Mostrar</h2><div class="capas" id="capas"></div></section>
