@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Frambuesa 3D</title>
+<meta name="claude:search" content="Simulador 3D interactivo de una planta de frambuesa sobre un camellón con mulch. Se gira, se poda con tijeras, se arrancan hojas, flores, frutos y cañas, y se corta y mueve el plástico con física. Una lupa desarma la flor, el fruto, la hoja y el interior de la caña. Muestra un corte de terreno bajo un cielo claro con herramientas abajo.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&display=swap">
+<style>
+:root{color-scheme:light;--hoja:#17301f;--ink:#f3f6ec;--suave:#b9cbb4;--fruta:#d81f52;--linea:#ffffff24;--cielo:#cfe0e2}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--cielo);color:var(--ink);font:500 16px/1.45 "Familjen Grotesk",system-ui,sans-serif;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;border:0;border-radius:12px;background:#ffffff17;padding:8px 14px;cursor:pointer;transition:background .15s}
+button:hover{background:#ffffff2b}button:active{transform:scale(.97)}button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid #ffd35c;outline-offset:2px}
+button[aria-pressed=true]{background:var(--fruta)}
+svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}
+.caja{position:fixed;background:var(--hoja);border-radius:18px;box-shadow:0 10px 30px #0b1a1033}
+header{position:fixed;top:max(12px,env(safe-area-inset-top));left:16px;color:#17301f;pointer-events:none;max-width:calc(100% - 150px)}
+h1{margin:0;font-size:clamp(24px,6vw,36px);line-height:1.05;font-weight:700;letter-spacing:-.01em}
+header p{margin:4px 0 0;font-size:15px;line-height:1.3;color:#35503d}
+#arriba{top:max(12px,env(safe-area-inset-top));right:12px;display:flex;gap:4px;padding:5px}
+#arriba button{padding:8px 10px;background:none}#arriba button[aria-expanded=true]{background:var(--fruta)}
+#barra{bottom:max(12px,env(safe-area-inset-bottom));left:50%;translate:-50% 0;display:flex;gap:4px;padding:6px;width:min(520px,calc(100% - 20px))}
+#barra button{flex:1;display:grid;justify-items:center;gap:2px;padding:7px 2px;font-size:13px;line-height:1.1;background:none}
+#barra button[aria-pressed=true]{background:var(--fruta)}
+#ayuda{position:fixed;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 84px);left:50%;translate:-50% 0;width:max-content;max-width:calc(100% - 32px);text-align:center;font-size:15px;color:#17301f;background:#eef3e6e0;border-radius:99px;padding:6px 16px;pointer-events:none}
+#ficha{left:12px;right:12px;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 84px);padding:12px 14px 14px;max-width:440px}
+#ficha h2,#panel h2{margin:0;font-size:20px;line-height:1.15}#ficha p{margin:6px 0 10px;font-size:15px;color:#dbe6d4}
+#ruta{display:flex;flex-wrap:wrap;gap:0 6px;font-size:14px;color:var(--suave);padding-right:44px}
+#ruta button{min-height:30px;padding:0 4px;background:none;color:#ffb7c9;text-decoration:underline;text-underline-offset:3px}
+.fila{display:flex;flex-wrap:wrap;gap:8px}.cerrar{position:absolute;top:6px;right:6px;background:none;padding:8px}
+#lx{position:fixed;top:max(12px,env(safe-area-inset-top));right:12px;background:#ffffff1f;padding:10px}
+.fuerte{background:var(--fruta)}.fuerte:hover{background:#ec3a6b}
+#panel{top:calc(max(12px,env(safe-area-inset-top)) + 64px);right:12px;width:min(330px,calc(100% - 24px));max-height:calc(100% - 180px);overflow:auto;padding:14px;display:grid;gap:14px}
+#panel section{display:grid;gap:8px}#panel h2{font-size:16px;color:var(--suave);font-weight:600}
+#etapas{display:grid;gap:4px}#etapas button{text-align:left}
+label.rango{display:grid;gap:2px}input[type=range]{width:100%;height:32px;accent-color:var(--fruta);margin:0}
+.capas{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px}.capas label{display:flex;gap:8px;align-items:center;min-height:36px}.capas input{width:20px;height:20px;accent-color:var(--fruta);flex:none}
+#lupa{position:fixed;inset:0;pointer-events:none}#lupa>*{pointer-events:auto}
+#lupa>div{left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));padding:14px;max-width:560px;margin:auto}
+#lupa h2{margin:0;font-size:22px;line-height:1.1}#lupa p{margin:6px 0 8px;font-size:15px;color:#dbe6d4;min-height:3em}
+#punta{position:fixed;pointer-events:none;translate:-50% -50%;color:#17301f}#punta svg{width:64px;height:64px;overflow:visible;stroke-width:1.2}
+#punta b{position:absolute;left:50%;top:-14px;translate:-50% -50%;white-space:nowrap;background:#17301f;color:#fff;border-radius:99px;padding:3px 10px;font-size:13px;font-weight:600}
+#carga{position:fixed;inset:0;display:grid;place-content:center;text-align:center;background:var(--cielo);color:#17301f;font-size:18px;transition:opacity .4s}
+[hidden]{display:none!important}
+@media(min-width:800px){#ficha{right:auto;left:16px;width:400px}}
+@media(max-height:560px){header p{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<canvas id="c" tabindex="0" aria-label="Planta de frambuesa en 3D"></canvas>
+<header id="titulo"><h1>Frambuesa 3D</h1><p id="estado">Cosecha</p></header>
+<nav id="arriba" class="caja">
+<button id="deshacer" aria-label="Deshacer" title="Deshacer" disabled><svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 0 12" transform="translate(0 -3)"/></svg></button>
+<button id="abre" aria-expanded="false" aria-controls="panel" aria-label="Opciones de la planta" title="Opciones"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button></nav>
+<div id="ayuda"></div>
+<div id="barra" class="caja" role="toolbar" aria-label="Herramientas"></div>
+<div id="ficha" class="caja" hidden><div id="ruta"></div><h2 id="fn"></h2><p id="ft"></p><div class="fila" id="fa"></div><button class="cerrar" id="fx" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+<div id="panel" class="caja" hidden>
+<section><div class="fila"><button class="fuerte" id="regenerar">Regenerar planta</button><button id="cero">Partir de cero</button></div><div class="fila"><button id="mulchnuevo">Mulch nuevo</button><button id="limpiar">Limpiar lo caído</button></div></section>
+<section><h2>Etapa</h2><div id="etapas"></div></section>
+<section><label class="rango"><span>Separar las partes</span><input type="range" id="despiece" min="0" max="1" step=".01" value="0"></label></section>
+<section><h2>Mostrar</h2><div class="capas" id="capas"></div></section>
+<section><h2>Mulch</h2><div class="fila" id="plasticos"></div></section></div>
+<div id="lupa" hidden><button class="cerrar caja" id="lx" aria-label="Volver a la planta"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+<div class="caja"><h2 id="ln"></h2><p id="lt"></p><label class="rango"><span>Separar las piezas</span><input type="range" id="le" min="0" max="1" step=".01" value="0"></label></div></div>
+<div id="punta" hidden></div>
+<div id="carga">Haciendo crecer la planta…</div>
+<script type="module" src="./main.js"></script>
+</body></html>

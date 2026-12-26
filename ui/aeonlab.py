@@ -1,8 +1,8 @@
 """
 AeonLab: el módulo general y experimental de AeonCrop (no es de ningún cultivo).
 
-Por ahora en blanco: es el lugar para probar ideas, p. ej. modelos 3D de plantas y de formas
-de cultivar para educación agrícola. Se abre desde el selector de cultivos, con su clave
+Es el lugar para probar ideas de educación agrícola. Primer experimento: la planta de
+frambuesa en 3D (lab/frambuesa3d; en la app, assets/lab/frambuesa3d.html, sin internet). Se abre desde el selector de cultivos, con su clave
 (main.open_aeonlab; 1234 por defecto).
 """
 from __future__ import annotations
@@ -16,6 +16,8 @@ from platform_utils import resource_path
 NAME = "AeonLab"
 COLOR = "#3B4A9E"
 FACE = resource_path("assets", "avatars", "aeon", "kairo.png")
+
+PLANT = resource_path("assets", "lab", "frambuesa3d.html")
 
 KV = """
 #:import c ui.theme.c
@@ -36,7 +38,7 @@ KV = """
                 size: dp(150), dp(150)
                 pos_hint: {"center_x": .5, "center_y": .6}
             MDLabel:
-                text: "[b]Laboratorio en blanco[/b]\\n[size=13sp]Aquí irán los experimentos.[/size]"
+                text: "[b]Frambuesa 3D[/b]\\n[size=13sp]Poda, arranca, desarma y corta el mulch.[/size]"
                 markup: True
                 halign: "center"
                 theme_text_color: "Custom"
@@ -44,11 +46,19 @@ KV = """
                 size_hint: .8, None
                 height: dp(60)
                 pos_hint: {"center_x": .5, "center_y": .42}
+            PrimaryButton:
+                text: "Abrir la planta"
+                size_hint: .7, None
+                pos_hint: {"center_x": .5, "center_y": .32}
+                on_release: root.open_plant()
 """
 
 
 class AeonLabScreen(MDScreen):
     face = FACE
+
+    def open_plant(self) -> None:
+        MDApp.get_running_app().media.preview(PLANT, "AeonLab · Frambuesa 3D")
 
 
 def open_home() -> None:

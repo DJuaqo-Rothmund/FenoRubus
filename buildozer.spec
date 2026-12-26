@@ -16,7 +16,7 @@ source.include_exts = py,png,jpg,kv,atlas,html,json,tflite,txt,ttf
 
 # (list) Directories / files to exclude
 # tools/ (scripts de desarrollo) y assets/src (originales de los dibujos) no se usan en el teléfono.
-source.exclude_dirs = tests, bin, .buildozer, .git, __pycache__, .pytest_cache, web, tools, assets/src
+source.exclude_dirs = tests, bin, lab, .buildozer, .git, __pycache__, .pytest_cache, web, tools, assets/src
 source.exclude_patterns = assets/splash_lottie.json, assets/logo_source.png, README.md, IDEAS.md
 
 # (str) Application versioning
