@@ -3,12 +3,36 @@ import * as THREE from "./three.min.js";
 import * as F from "./formas.js";
 import { azar } from "./texturas.js";
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const std = (o) => new THREE.MeshStandardMaterial({ roughness: .6, side: THREE.DoubleSide, ...o });
+export const std = (o) => new THREE.MeshStandardMaterial({ roughness: .6, side: THREE.DoubleSide, ...o });
 
-export function armar(tipo, org, mat) {
-  const g = new THREE.Group(), piezas = [], r = azar(8);
+const cajaCana = (madera) => [
+      ["Médula", "Tejido blando del centro. Es grande en la frambuesa; si se ve café, puede haber daño o enfermedad.", 0, madera ? .40 : .56, "#f1e9cf"],
+      ["Xilema", madera ? "La madera. Sube agua y nutrientes desde la raíz por sus vasos." : "Sube agua y nutrientes desde la raíz. En la caña nueva va en haces separados.", madera ? .40 : .56, madera ? .73 : .70, "#e6d09a"],
+      ["Cámbium", "Capa finísima que se divide: hacia adentro forma xilema y hacia afuera, floema. Engrosa la caña y ayuda a cerrar los cortes.", madera ? .73 : .70, madera ? .76 : .73, "#3f9a3a"],
+      ["Floema", "Baja los azúcares que fabrican las hojas hacia raíces, brotes y frutos.", madera ? .76 : .73, madera ? .82 : .81, "#c08a45"],
+      ["Corteza", "Protege y guarda reservas. En la caña nueva es verde y también hace fotosíntesis.", madera ? .82 : .81, .94, madera ? "#8b7a45" : "#94b65a"],
+      [madera ? "Peridermis" : "Epidermis", madera ? "Capa de afuera, café, que se va descascarando en la caña de segundo año." : "Piel de la caña del año, con sus aguijones.", .94, 1, null]];
+// Tallo por dentro: capas que salen una de otra, como un catalejo, con la savia moviéndose.
+export function capas(pon, caja, piel, madera) {
+  const r = azar(8);
+    caja.forEach(([n, t, a, b, c], i) => {
+      const L = 1.7, pts = [[a, -L / 2], [b, -L / 2], [b, L / 2], [a, L / 2], [a, -L / 2]].map(([x, y]) => new THREE.Vector2(Math.max(.0001, x * .42), y)), geo = new THREE.LatheGeometry(pts, 48).toNonIndexed(); geo.computeVertexNormals();
+      const m = c ? std({ color: c, roughness: .75, flatShading: false }) : piel.clone(); if (!c) { m.side = THREE.DoubleSide; m.onBeforeCompile = () => {}; geo.attributes.uv.array.forEach((_, k, u) => { if (k % 2 === 0) u[k] *= 3; }); }
+      const k = pon(geo, m, n, t, V(0, 1, 0), 1.35 - i * .54);
+      if (n === "Xilema" || n === "Floema") {                 // savia en movimiento
+        const cant = 34, q = new THREE.InstancedMesh(new THREE.SphereGeometry(.02, 8, 6), new THREE.MeshBasicMaterial({ color: n === "Xilema" ? "#2f8fe0" : "#ff9a2e" }), cant), s = Array.from({ length: cant }, () => [r() * 6.283, r()]);
+        q.userData.savia = (tt) => { const M = new THREE.Matrix4(), R = (b * .42) - .010; s.forEach(([an, f], j) => { let y = (f + tt * .22) % 1; if (n === "Floema") y = 1 - y; q.setMatrixAt(j, M.makeTranslation(Math.cos(an) * R, (y - .5) * L, Math.sin(an) * R)); }); q.instanceMatrix.needsUpdate = true; };
+        q.raycast = () => {}; k.add(q);
+      }
+    });
+}
+export function mesa() {                // donde se ponen las piezas; listo() la entrega armada
+  const g = new THREE.Group(), piezas = [];
   const pon = (geo, m, n, t, dir, d) => { const k = new THREE.Mesh(geo, m); k.userData = { n, t, dir, d, base: V(), mio: V() }; g.add(k); piezas.push(k); return k; };
-  const color = std({ vertexColors: true });
+  return { g, pon, color: std({ vertexColors: true }), listo: () => { g.userData.piezas = piezas; separar(g, 0); return g; } };
+}
+export function armar(tipo, org, mat) {
+  const { g, pon, color, listo } = mesa();
   if (tipo === "flor" || tipo === "boton") {
     pon(F.mover(F.peciolo().scale(.03, .7, .03), 0, -.7, 0), std({ color: "#8aa556" }), "Pedicelo", "Une la flor con el lateral y le lleva agua y azúcares.", V(0, -1, 0), .45);
     F.sepalos(1.5).forEach((k, i) => pon(k, color, "Sépalo", "Son 5. Protegen el botón y quedan en la planta después de cosechar el fruto.", rad(i, 5, 0, -.45), .55));
@@ -38,28 +62,12 @@ export function armar(tipo, org, mat) {
     g.userData.r = 1.35; g.position.y = -.85;
   } else {
     // tallo: capas que salen una de otra, como un catalejo
-    const madera = tipo === "floricana", caja = [
-      ["Médula", "Tejido blando del centro. Es grande en la frambuesa; si se ve café, puede haber daño o enfermedad.", 0, madera ? .40 : .56, "#f1e9cf"],
-      ["Xilema", madera ? "La madera. Sube agua y nutrientes desde la raíz por sus vasos." : "Sube agua y nutrientes desde la raíz. En la caña nueva va en haces separados.", madera ? .40 : .56, madera ? .73 : .70, "#e6d09a"],
-      ["Cámbium", "Capa finísima que se divide: hacia adentro forma xilema y hacia afuera, floema. Engrosa la caña y ayuda a cerrar los cortes.", madera ? .73 : .70, madera ? .76 : .73, "#3f9a3a"],
-      ["Floema", "Baja los azúcares que fabrican las hojas hacia raíces, brotes y frutos.", madera ? .76 : .73, madera ? .82 : .81, "#c08a45"],
-      ["Corteza", "Protege y guarda reservas. En la caña nueva es verde y también hace fotosíntesis.", madera ? .82 : .81, .94, madera ? "#8b7a45" : "#94b65a"],
-      [madera ? "Peridermis" : "Epidermis", madera ? "Capa de afuera, café, que se va descascarando en la caña de segundo año." : "Piel de la caña del año, con sus aguijones.", .94, 1, null]];
-    caja.forEach(([n, t, a, b, c], i) => {
-      const L = 1.7, pts = [[a, -L / 2], [b, -L / 2], [b, L / 2], [a, L / 2], [a, -L / 2]].map(([x, y]) => new THREE.Vector2(Math.max(.0001, x * .42), y)), geo = new THREE.LatheGeometry(pts, 48).toNonIndexed(); geo.computeVertexNormals();
-      const m = c ? std({ color: c, roughness: .75, flatShading: false }) : mat[madera ? "floricana" : "primocana"].clone(); if (!c) { m.side = THREE.DoubleSide; m.onBeforeCompile = () => {}; geo.attributes.uv.array.forEach((_, k, u) => { if (k % 2 === 0) u[k] *= 3; }); }
-      const k = pon(geo, m, n, t, V(0, 1, 0), 1.35 - i * .54);
-      if (n === "Xilema" || n === "Floema") {                 // savia en movimiento
-        const cant = 34, q = new THREE.InstancedMesh(new THREE.SphereGeometry(.02, 8, 6), new THREE.MeshBasicMaterial({ color: n === "Xilema" ? "#2f8fe0" : "#ff9a2e" }), cant), s = Array.from({ length: cant }, () => [r() * 6.283, r()]);
-        q.userData.savia = (tt) => { const M = new THREE.Matrix4(), R = (b * .42) - .010; s.forEach(([an, f], j) => { let y = (f + tt * .22) % 1; if (n === "Floema") y = 1 - y; q.setMatrixAt(j, M.makeTranslation(Math.cos(an) * R, (y - .5) * L, Math.sin(an) * R)); }); q.instanceMatrix.needsUpdate = true; };
-        q.raycast = () => {}; k.add(q);
-      }
-    });
+    const madera = tipo === "floricana"; capas(pon, cajaCana(madera), mat[madera ? "floricana" : "primocana"], madera);
     g.userData.r = 1.15; g.rotation.z = -.18;
   }
-  g.userData.piezas = piezas; separar(g, 0); return g;
+  return listo();
 }
-const rad = (i, n, giro, y) => { const a = i / n * 2 * Math.PI + giro; return V(Math.sin(a), y, Math.cos(a)).normalize(); };
+export const rad = (i, n, giro, y) => { const a = i / n * 2 * Math.PI + giro; return V(Math.sin(a), y, Math.cos(a)).normalize(); };
 export function separar(g, e) {
   for (const k of g.userData.piezas) k.position.copy(k.userData.base).addScaledVector(k.userData.dir, k.userData.d * e).add(k.userData.mio);
   g.userData.alSeparar?.(e);

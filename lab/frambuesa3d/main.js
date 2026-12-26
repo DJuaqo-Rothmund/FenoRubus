@@ -2,12 +2,16 @@ import * as THREE from "./three.min.js";
 import * as X from "./texturas.js";
 import { ALTO, ANCHO, LARGO, BORDE, HOYO, camellon, suelo, fijarHilera, enHoyo, hoyos } from "./terreno.js";
 import { Mulch } from "./mulch.js";
-import { MACROS, ESTADIOS, estadio, cosecha, COSECHAS, METROS_HA, cargaDe, fechaDe, esperaDe, temporada } from "./estadios.js";
-import { Planta, ALAMBRE, TIRON } from "./planta.js";
+import { CULTIVO } from "./cultivo.js";
+import frambuesa from "./frambuesa.js";
+import frutilla from "./frutilla.js";
+import { cosecha, COSECHAS, METROS_HA, cargaDe, fechaDe, esperaDe, temporada } from "./estadios.js";
+import { ALAMBRE } from "./planta.js";
 import { enS, mapaFruto } from "./formas.js";
-import { hornear, montar, desechar, sitios } from "./hilera.js";
-import { armar, separar } from "./lupa.js";
-import { PARTES, madurez } from "./datos.js";
+import { hornear, montar, desechar } from "./hilera.js";
+import { separar } from "./lupa.js";
+
+const C = CULTIVO === "frutilla" ? frutilla : frambuesa, { Planta, TIRON, MACROS, ESTADIOS, estadio, PARTES, madurez, armar, sitios } = C;
 
 const $ = (i) => document.getElementById(i), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -37,7 +41,7 @@ function arrancar(previo) {
 #ifdef USE_INSTANCING
 mvPosition=instanceMatrix*mvPosition;
 #endif
-vec4 wp=modelMatrix*mvPosition;float hh=max(0.0,wp.y-.45);wp.xz+=vec2(sin(uT*1.25+wp.x*1.6+wp.z),cos(uT*1.05+wp.z*1.8))*hh*hh*.011;
+vec4 wp=modelMatrix*mvPosition;float hh=max(0.0,wp.y-${(ALTO + .05).toFixed(2)});wp.xz+=vec2(sin(uT*1.25+wp.x*1.6+wp.z),cos(uT*1.05+wp.z*1.8))*hh*hh*${C.viento || ".011"};
 mvPosition=viewMatrix*wp;gl_Position=projectionMatrix*mvPosition;`); extra?.(s); }; return m; };
   const std = (o) => new THREE.MeshStandardMaterial(o), mf = mapaFruto(), th = X.hoja(), cf = X.corteza("floricana"), cp = X.corteza("primocana"), tt = X.tierra();
   const mat = { ancho: th.ancho,
@@ -50,6 +54,8 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
     lateral: viento(std({ map: cp.color, color: "#e4efc8", roughness: .6 })), ramillete: viento(std({ color: "#8fa65a", roughness: .6 })), receptaculo: viento(std({ vertexColors: true, bumpMap: mf[1], bumpScale: 2.2, roughness: .75, side: THREE.DoubleSide })), raiz: std({ color: "#a98458", roughness: .9 }), resalte: viento(std({ color: "#f5cf52", emissive: "#7a5c00", roughness: .5 })),
     corona: std({ map: cf.color, bumpMap: cf.relieve, bumpScale: 5, color: "#a08a80", roughness: .95 }), tocon: std({ map: cf.color, color: "#ffe9c4", roughness: .9 }),
     corte: { floricana: viento(std({ map: X.seccion("floricana"), roughness: .7 })), primocana: viento(std({ map: X.seccion("primocana"), roughness: .55 })) } };
+
+  C.materiales?.(mat, { viento, std, X });
 
   // ================================================================ camellón (dos mitades: la de adelante se puede sacar)
   const msuelo = std({ map: tt.color, bumpMap: tt.relieve, bumpScale: 3, roughness: 1 }), mitades = [];
@@ -107,13 +113,13 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
   let hilera = { n: 1, d: 0, desorden: false, cm: 8, ...previo?.hilera }, plan = null, act = 0, cola = [], moldes = new Map(), viejos = [];
   const semillaDe = (k) => semilla + plan.lista[k].v * 977;
   const armarHilera = () => {
-    plan = sitios(hilera.n, hilera.d, hilera.desorden); act = plan.centro; fijarHilera(plan.largo, plan.lista.map((q) => [q.x, q.z])); tierra(); piedras(); postes(); const e = LARGO - 2.9;
-    sol.position.set(1.9, 3.6, 1.7).multiplyScalar(1 + e * .2); Object.assign(sol.shadow.camera, { left: -2.1 - e * .42, right: 2.1 + e * .42, top: 2.3 + e * .35, bottom: -1.9 - e * .35, far: 8 + e * 2.2 }); sol.shadow.camera.updateProjectionMatrix();
+    plan = sitios(hilera.n, hilera.d, hilera.desorden); act = plan.centro; fijarHilera(plan.largo, plan.lista.map((q) => [q.x, q.z])); tierra(); piedras(); postes(); const e = LARGO - C.largo0, [lx, ly, lz] = C.sol;
+    sol.position.set(1.9, 3.6, 1.7).multiplyScalar(1 + e * .2); Object.assign(sol.shadow.camera, { left: -lx - e * .42, right: lx + e * .42, top: ly + e * .35, bottom: -lz - e * .35, far: 8 + e * 2.2 }); sol.shadow.camera.updateProjectionMatrix();
   };
-  const ubicar = () => { const q = plan.lista[act]; planta.base.position.x = q.x; planta.base.position.z = q.z; planta.base.rotation.y = amarre ? 0 : q.giro; vestir(planta, q); planta.desvio = q.x; planta.vigor = q.vigor; planta.vecina = act !== plan.centro; };
-  const colgar = (q, piezas) => { if (q.grupo) vecinas.remove(q.grupo); q.grupo = montar(piezas); q.grupo.position.set(amarre ? 0 : q.x, 0, q.z); q.grupo.rotation.y = amarre ? 0 : q.giro; q.grupo.userData.sitio = q.i; vecinas.add(q.grupo); verVecinas(); sombra = 2; };
+  const ubicar = () => { const q = plan.lista[act]; planta.base.position.x = q.x; planta.base.position.z = q.z; planta.base.position.y = camellon(q.x) - .012; planta.base.rotation.y = amarre || C.fija ? 0 : q.giro; vestir(planta, q); planta.desvio = q.x; planta.vigor = q.vigor; planta.vecina = act !== plan.centro; };
+  const colgar = (q, piezas) => { if (q.grupo) vecinas.remove(q.grupo); q.grupo = montar(piezas); const f = amarre || C.fija; q.grupo.position.set(f ? 0 : q.x, 0, q.z); q.grupo.rotation.y = f ? 0 : q.giro; q.grupo.userData.sitio = q.i; vecinas.add(q.grupo); verVecinas(); sombra = 2; };
   const vestir = (pl, q) => { const d = hilera.d || .7; pl.floris = Math.round(hilera.cm * d + [0, -.3, .3, -.3, .3][q.v]); pl.primos = Math.max(2, Math.round(d * 5.7)); pl.carga = cargaDe(hilera.cm); };      // cuántas cañas lleva cada planta
-  const hacerMolde = (q) => { vestir(molde, q); molde.desvio = q.x; molde.vigor = q.vigor; molde.base.position.x = amarre ? q.x : 0; molde.crear(semilla + q.v * 977, etapa, amarre); if (amarre) atar(molde, pitaMolde); return hornear(molde, amarre ? pitaMolde.children : null, matPita); };
+  const hacerMolde = (q) => { vestir(molde, q); molde.desvio = q.x; molde.vigor = q.vigor; molde.base.position.x = amarre || C.fija ? q.x : 0; molde.base.position.y = camellon(q.x) - .012; molde.crear(semilla + q.v * 977, etapa, amarre); if (amarre) atar(molde, pitaMolde); return hornear(molde, amarre ? pitaMolde.children : null, matPita); };
   const verVecinas = () => { vecinas.visible = !cerca && !(+$("despiece").value > 0); const raices = mitades[1] && !mitades[1].visible; for (const q of plan.lista) if (q.grupo) q.grupo.visible = q.i !== act && !(raices && q.z > .05); };
   const refrescar = () => { cola = plan.lista.map((q) => q.i).sort((a, b) => Math.abs(a - act) - Math.abs(b - act)); if (plan.lista.length < 2) cola = []; moldes.forEach((p) => viejos.push(p)); moldes = new Map(); if (!cola.length) viejos.splice(0).forEach(desechar); };
   const avanzarCola = () => {           // una vecina por cuadro, para que la pantalla no se pegue
@@ -124,8 +130,8 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
   const activar = (k) => {              // la vecina tocada pasa a ser la planta completa
     if (k === act) return; const q = plan.lista[act]; q.ops = ops; if (ops.length) cola.push(act); act = k; ops = plan.lista[k].ops; crece = 0; rehacer(); verVecinas(); botones();
   };
-  const cambiarHilera = (h) => { hilera = { ...hilera, ...h }; if (hilera.d) hilera.n = Math.min(Math.max(2, hilera.n), maxPlantas(hilera.d)); else hilera.n = 1; vecinas.clear(); ops = []; historia.length = 0; cerca = false; armarHilera(); if ($("capa-6").checked) raicesVista(true); mulch.nuevo(); rehacer(); refrescar(); botones(); encuadrar(); };
-  const maxPlantas = (d) => Math.floor(3.55 / d) + 1;
+  const cambiarHilera = (h) => { hilera = { ...hilera, ...h }; if (hilera.d) hilera.n = Math.min(Math.max(2, hilera.n), maxPlantas(hilera.d)); else hilera.n = 1; vecinas.clear(); ops = []; historia.length = 0; cerca = false; armarHilera(); if ($("raices").checked) raicesVista(true); mulch.nuevo(); rehacer(); refrescar(); botones(); encuadrar(); };
+  const maxPlantas = C.maximo;
   let semilla = previo?.semilla || 4, ano = previo?.ano || 1, etapa = (temporada(ano), previo?.turno) ? cosecha(previo.turno) : estadio(previo?.etapa), amarre = !!previo?.amarre, ops = [], sombra = 2, crece = 0;
   const historia = [];                  // {ops} o {mulch: copia}
   const hacer = (op, vivo, planta_ = planta) => { const planta = planta_;         // una acción sobre la planta; vivo: lo que se suelta cae de verdad
@@ -141,7 +147,7 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
   const conFlori = () => etapa.flori > 0, amarrar = (si) => { if (si) { guia.visible = true; if (!conFlori()) { etapa = estadio("00"); plan.lista.forEach((q) => (q.ops = [])); ops = []; planta.crear(semillaDe(act), etapa, false); } } amarre = si; const f = planta.foto(); rehacer(); refrescar(); if (!QUIETO) { planta.transicion(f); pita.visible = false; } if (cerca) { cerca = false; encuadrar(); } botones(); };
   const recordarMulch = () => { historia.push({ mulch: mulch.copia() }); if (historia.filter((h) => h.mulch).length > 12) historia.splice(historia.findIndex((h) => h.mulch), 1); botones(); };
   const pintarHilera = () => { $("ncm").value = hilera.cm; $("tcm").textContent = hilera.cm; for (const b of $("distancias").children) b.setAttribute("aria-pressed", +b.dataset.d === hilera.d); for (const b of $("orden").children) b.setAttribute("aria-pressed", (b.dataset.o === "1") === hilera.desorden); $("masfila").hidden = !hilera.d;
-    if (hilera.d) { $("nplantas").max = maxPlantas(hilera.d); $("nplantas").value = hilera.n; $("ncuantas").textContent = hilera.n; $("densidad").textContent = `${(1 / hilera.d).toLocaleString("es-CL", { maximumFractionDigits: 1 })} plantas por metro de hilera. Toca una planta para trabajar en ella.`; } };
+    if (hilera.d) { $("nplantas").max = maxPlantas(hilera.d); $("nplantas").value = hilera.n; $("ncuantas").textContent = hilera.n; $("densidad").textContent = C.densidad(hilera.d) + " Toca una planta para trabajar en ella."; } };
   // Cuentas de la cosecha: frutos de la planta que se está viendo, llevados a hectárea.
   const kilos = (g) => (g / 1000).toLocaleString("es-CL", { maximumFractionDigits: 1, minimumFractionDigits: 1 }), porHa = () => METROS_HA * hilera.cm / planta.floris;      // plantas como la que se ve, para completar las cañas de una hectárea
   const cuentas = () => { const s = { hoy: 0, gramos: 0, antes: 0, total: 0, n: 0 }; for (const o of planta.org.values()) if (o.turno && o.pesa) { s.n++; s.total += o.pesa; if (o.turno === etapa.turno) { s.hoy++; s.gramos += o.pesa; } else if (o.turno < etapa.turno) s.antes += o.pesa; } return s; };
@@ -156,26 +162,24 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
   const tira = () => {
     $("fases").setAttribute("aria-expanded", abierto); $("fases").innerHTML = `E° <b>${etapa.cod}</b>`; $("fases").setAttribute("aria-label", `Estadios fenológicos. Ahora: ${etapa.cod}, ${etapa.nombre}`);
     $("macros").hidden = !abierto; $("codigos").hidden = !abierto || !micros;
-    if ($("codigos").dataset.m !== etapa.macro) { $("codigos").dataset.m = etapa.macro; $("codigos").innerHTML = ESTADIOS.filter((e) => e.macro === etapa.macro).map((e) => `<button data-c="${e.cod}" aria-label="${e.cod}, ${e.nombre}">${e.cod}</button>`).join("") + (etapa.macro === "8" ? `<button data-c="cos">Cosechas</button>` : ""); }
+    if ($("codigos").dataset.m !== etapa.macro) { $("codigos").dataset.m = etapa.macro; $("codigos").innerHTML = ESTADIOS.filter((e) => e.macro === etapa.macro).map((e) => `<button data-c="${e.cod}" aria-label="${e.cod}, ${e.nombre}">${e.cod}</button>`).join("") + (etapa.macro === "8" && C.cosechas ? `<button data-c="cos">Cosechas</button>` : ""); }
     for (const [caja, k, v] of [["macros", "m", etapa.macro], ["codigos", "c", etapa.turno ? "cos" : etapa.cod]]) for (const b of $(caja).children) { const si = b.dataset[k] === v; b.setAttribute("aria-pressed", si); if (k === "m") { b.setAttribute("aria-expanded", si && micros); b.lastChild.hidden = !si; } if (si) $(caja).scrollTo({ left: b.offsetLeft - $(caja).clientWidth / 2 + b.offsetWidth / 2, behavior: QUIETO ? "auto" : "smooth" }); }
   };
   // «Ver de cerca»: lleva la cámara a donde se nota cada estadio (la yema, la punta del lateral o la primocaña)
   let cerca = false;
-  const capa = (k) => $("capas").children[CAPAS.findIndex((c) => c[1][0] === k)].querySelector("input").checked;
+  const capa = (k) => !CAPAS.some((c) => c[1][0] === k) || $("capas").children[CAPAS.findIndex((c) => c[1][0] === k)].querySelector("input").checked;
   const encuadrar = () => {
-    verVecinas(); const m = etapa.macro, sola = cerca && m === "3"; planta.ocultar(["floricana"], sola || !capa("floricana")); sombra = 2; $("detalle").textContent = textoDe() + (sola ? " Oculté las floricañas para verla sola." : "");
-    $("cerca").textContent = cerca ? "Ver entera" : "Ver de cerca"; if (!cerca) { meta = { ...entera(), a: .55, b: .17 }; return; }
-    const todos = [...planta.org.values()], fin = (o) => o.obj.localToWorld(o.m ? o.m[o.m.length - 1].p.clone() : V()), fuera = (o) => { const p = fin(o); return Math.hypot(p.x, p.z); }; let o, f = 1, d = m === "5" ? .34 : .46;
-    if (["3", "9", "p"].includes(m)) { o = todos.find((k) => k.tipo === "primocana" && k.padre); f = .5; d = .45 + etapa.primo * (m === "9" ? .6 : 1.15); }
-    else { const con = todos.filter((k) => k.nota && k.padre && k.nota.t === "P" && k.nota.largo > .3); if (m === "0") { o = con.sort((x, y) => Math.abs(x.nota.n - 14) - Math.abs(y.nota.n - 14))[0]; d = .34; if (!o) { o = todos.find((k) => k.nudos); f = .57; } } else o = con.sort((x, y) => fuera(y) - fuera(x))[0]; }      // el lateral que más sale: su punta queda despejada
-    if (!o) return; const p = o.obj.localToWorld(o.m ? enS(o.m, o.m[o.m.length - 1].s * f).p.clone() : V()); meta = { c: p, d, a: Math.atan2(p.x, p.z) + .15, b: m === "0" || m === "3" ? .12 : -.02 };
+    verVecinas(); const sola = cerca && C.sola?.(etapa.macro), t = C.sola && "floricana"; if (t) planta.ocultar([t], !!sola || !capa(t)); sombra = 2; $("detalle").textContent = textoDe() + (sola ? sola[1] : "");
+    $("cerca").textContent = cerca ? "Ver entera" : "Ver de cerca"; if (!cerca) { meta = entera(); return; }
+    const { o, f = 1, d, b, a = .15 } = C.foco(etapa, [...planta.org.values()], V); if (!o) return;
+    const p = o.obj.localToWorld(o.m ? enS(o.m, o.m[o.m.length - 1].s * f).p.clone() : V()); meta = { c: p, d, a: Math.atan2(p.x, p.z) + a, b };
   };
   const nueva = (s, e, animar = true) => { semilla = s; etapa = typeof e === "string" ? estadio(e) : e; ops = []; plan.lista.forEach((q) => (q.ops = [])); if (!conFlori()) amarre = false; historia.splice(0, historia.length, ...historia.filter((h) => h.mulch)); rehacer(); refrescar(); crece = animar && !QUIETO && !amarre ? .001 : 0; botones(); if (cerca) encuadrar(); };
 
   // ================================================================ cámara
   const orb = { c: V(0, 1.08, 0), d: 6, a: .55, b: .17, va: 0, vb: 0 }, orbL = { c: V(), d: 5, a: .5, b: .35, va: 0, vb: 0 }; let lupa = null, orbita = orb;
-  const entera = () => { const k = Math.min(1, innerWidth / innerHeight); return { d: Math.max(5.8, 2.9 / k + 2.6) + (LARGO - 2.9) * (k < .75 ? .55 : .7), c: V(0, k < .75 ? 1.28 : 1.12, 0) }; };       // en el teléfono la planta queda bajo la tira de estadios
-  const encuadre = () => { const w = innerWidth, h = innerHeight; gl.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); const e = entera(); orb.d = e.d; orb.c.copy(e.c); };
+  const lente = () => C.camara(Math.min(1, innerWidth / innerHeight)), entera = () => { const k = lente(); return { d: k.d + (LARGO - C.largo0) * k.crece, c: V(0, k.y, 0), a: k.a, b: k.b }; };       // en el teléfono la planta queda bajo la tira de estadios
+  const encuadre = () => { const w = innerWidth, h = innerHeight; gl.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); const e = entera(); orb.d = e.d; orb.c.copy(e.c); if (!encuadre.ya) { encuadre.ya = 1; orb.a = e.a; orb.b = e.b; } };
   addEventListener("resize", encuadre); encuadre();
   const camara = () => { const o = orbita, cb = Math.cos(o.b); cam.position.set(o.c.x + Math.sin(o.a) * cb * o.d, o.c.y + Math.sin(o.b) * o.d, o.c.z + Math.cos(o.a) * cb * o.d); if (!lupa) { const h = suelo(cam.position.x, cam.position.z); if (cam.position.y < h + .05) cam.position.y = h + .05; } cam.lookAt(o.c); if (despejar && (lupa || o.d > .7 && !meta)) despejar = 0; const n = despejar ? Math.max(.02, o.d - despejar) : .02; if (n !== cam.near) { cam.near = n; cam.updateProjectionMatrix(); } };
 
@@ -257,7 +261,7 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
     else if (g.tijera) apuntarTijera(x, y);
     else if (g.corta) { const pasos = Math.max(1, Math.ceil(Math.hypot(x - g.x, y - g.y) / 14)); for (let i = 1; i <= pasos; i++) { const h = apuntar(g.x + (x - g.x) * i / pasos, g.y + (y - g.y) * i / pasos).intersectObject(g.foto, false)[0]; if (!h) { mulch.ultimo = -1; g.uv = null; continue; } const uv = [h.uv.x, h.uv.y]; if (g.uv && Math.hypot(uv[0] - g.uv[0], uv[1] - g.uv[1]) > .004) { if (!g.hizo && mulch.ultimo < 0) { const b = mulch.bordeCerca(g.uv); if (b) { mulch.cortar(b, g.uv); } } if (mulch.cortar(g.uv, uv)) g.hizo = 1; g.uv = uv; } else if (!g.uv) g.uv = uv; } g.x = x; g.y = y; punta(x, y, "", 5 + 9 * Math.abs(Math.sin(performance.now() / 90))); }
     else { const p = enPlano(x, y); if (!p) return; if (g.mulch) { mulch.agarre.meta = [p.x, Math.max(p.y, -.2), p.z]; }
-      else if (g.cuerpo) g.cuerpo.tirar.meta.copy(p); else if (g.dobla) { const o = g.o, l = p.distanceTo(g.p); planta.doblar(o, g.p, p, { floricana: o.atada ? .05 : .32, primocana: .42, lateral: .6 }[o.tipo] ?? 1.1); g.lejos = l; sombra = 2; const lim = (TIRON[o.tipo] || .06) * (o.tipo === "fruto" ? (o.madurez > .72 ? .45 : 1.5) : 1); if (l > lim) { g.dobla = 0; const c = accion({ id: o.id }); if (c) { agarrar(c, o.obj.getWorldPosition(V()).lerp(p, .2)); c.tirar.meta.copy(p); navigator.vibrate?.(12); } } } }
+      else if (g.cuerpo) g.cuerpo.tirar.meta.copy(p); else if (g.dobla) { const o = g.o, l = p.distanceTo(g.p); planta.doblar(o, g.p, p, C.doblar(o)); g.lejos = l; sombra = 2; const lim = (TIRON[o.tipo] || .06) * (o.tipo === "fruto" ? (o.madurez > .72 ? .45 : 1.5) : 1); if (l > lim) { g.dobla = 0; const c = accion({ id: o.id }); if (c) { agarrar(c, o.obj.getWorldPosition(V()).lerp(p, .2)); c.tirar.meta.copy(p); navigator.vibrate?.(12); } } } }
   });
   const fin = (e) => {
     if (!dedos.delete(e.pointerId)) return; if (!g) return; const x = e.clientX, y = e.clientY, toque = g.t0 && Math.hypot(x - g.x0, y - g.y0) < 9 && performance.now() - g.t0 < 450 && e.type === "pointerup";
@@ -269,19 +273,19 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
     soltarGesto();
   };
   lienzo.addEventListener("pointerup", fin); lienzo.addEventListener("pointercancel", fin); lienzo.addEventListener("contextmenu", (e) => e.preventDefault());
-  const acercar = (k) => { orbita.d = Math.min(lupa ? 14 : 11 + (LARGO - 2.9) * 1.6, Math.max(lupa ? 1.6 : .28, orbita.d * k)); }, desplazar = (dx, dy) => { if (lupa) return; const k = orb.d * .00062 * 1000 / innerHeight, r = V(1, 0, 0).applyQuaternion(cam.quaternion), u = V(0, 1, 0).applyQuaternion(cam.quaternion); orb.c.addScaledVector(r, -dx * k).addScaledVector(u, dy * k); orb.c.clamp(V(-.9, -.1, .65 - LARGO / 2), V(.9, 2, LARGO / 2 - .65)); };
+  const acercar = (k) => { orbita.d = Math.min(lupa ? 14 : lente().max + (LARGO - C.largo0) * 1.6, Math.max(lupa ? 1.6 : lente().min, orbita.d * k)); }, desplazar = (dx, dy) => { if (lupa) return; const k = orb.d * .00062 * 1000 / innerHeight, r = V(1, 0, 0).applyQuaternion(cam.quaternion), u = V(0, 1, 0).applyQuaternion(cam.quaternion); orb.c.addScaledVector(r, -dx * k).addScaledVector(u, dy * k); orb.c.clamp(V(-.9, -.1, .65 - LARGO / 2), V(.9, 2, LARGO / 2 - .65)); };
   lienzo.addEventListener("wheel", (e) => { e.preventDefault(); acercar(Math.exp(e.deltaY * .0011)); }, { passive: false });
   lienzo.addEventListener("keydown", (e) => { const k = { ArrowLeft: [-.12, 0], ArrowRight: [.12, 0], ArrowUp: [0, .08], ArrowDown: [0, -.08] }[e.key]; if (k) { orbita.a += k[0]; orbita.b = Math.min(1.45, Math.max(-.25, orbita.b + k[1])); e.preventDefault(); } if (e.key === "+" || e.key === "-") acercar(e.key === "+" ? .9 : 1.1); });
   addEventListener("keydown", (e) => { if (e.key === "Escape") lupa ? cerrarLupa() : elegir(null); if ((e.ctrlKey || e.metaKey) && e.key === "z") { e.preventDefault(); $("deshacer").click(); } });
 
   // después de podar: ofrecer mirar por dentro
-  function verCorte(o) { $("ficha").hidden = false; ayuda(""); $("ruta").textContent = ""; $("fn").textContent = "Corte hecho"; const cuelga = planta.cuerpos.some((c) => c.colgado); $("ft").textContent = cuelga ? "La caña quedó colgando, todavía amarrada al alambre. Sácala con la mano o suelta las amarras." : o.tipo === "floricana" ? "En la cara del corte se ve la madera (xilema) alrededor de la médula clara." : "En la cara del corte se ven los haces vasculares alrededor de una médula grande."; $("fa").textContent = "";
+  function verCorte(o) { $("ficha").hidden = false; ayuda(""); $("ruta").textContent = ""; $("fn").textContent = "Corte hecho"; const cuelga = planta.cuerpos.some((c) => c.colgado); $("ft").textContent = cuelga ? "La caña quedó colgando, todavía amarrada al alambre. Sácala con la mano o suelta las amarras." : C.corte(o); $("fa").textContent = "";
     const b = document.createElement("button"); b.className = "fuerte"; b.textContent = "Ver por dentro"; b.onclick = () => abrirLupa(o); const z = document.createElement("button"); z.textContent = "Acercarse al corte"; z.onclick = () => { elegir(null); const f = o.m[o.m.length - 1]; meta = { c: o.obj.localToWorld(f.p.clone()), d: .13, b: 1.05 }; despejar = .022; }; $("fa").append(b, z); }
 
   // ================================================================ lupa
   let meta = null, despejar = 0;           // despejar: al mirar un corte, lo que está más cerca de la cámara no tapa
-  function abrirLupa(o) { elegir(null); const t = ["lateral", "ramillete"].includes(o.tipo) ? "primocana" : o.tipo; const g = armar(t, o, mat); lupa = { g, esc: new THREE.Scene(), o }; const n = lupa.esc; n.background = new THREE.Color("#10241a"); n.environment = esc.environment; n.environmentIntensity = .75; const l = new THREE.DirectionalLight("#fff1d6", 2.6); l.position.set(3, 5, 4); n.add(l, g); orbita = orbL; Object.assign(orbL, { a: .5, b: .3, d: g.userData.r * (innerWidth < innerHeight ? 6.6 : 4.6) }); orbL.c.set(0, -.12 * orbL.d * .5, 0);
-    for (const i of ["estadios", "info", "arriba", "barra", "ayuda", "ficha", "panel"]) $(i).hidden = true; $("lupa").hidden = false; $("le").value = 0; $("ln").textContent = t === "floricana" || t === "primocana" ? `${PARTES[o.tipo][0]} por dentro` : PARTES[t][0]; $("lt").textContent = t === "floricana" || t === "primocana" ? "Azul: agua que sube por el xilema. Naranjo: azúcares que bajan por el floema." : "Desliza para separar. Toca una pieza para saber qué es, o arrástrala.";
+  function abrirLupa(o) { elegir(null); const t = C.tallo(o.tipo); const g = armar(t, o, mat); lupa = { g, esc: new THREE.Scene(), o }; const n = lupa.esc; n.background = new THREE.Color("#10241a"); n.environment = esc.environment; n.environmentIntensity = .75; const l = new THREE.DirectionalLight("#fff1d6", 2.6); l.position.set(3, 5, 4); n.add(l, g); orbita = orbL; Object.assign(orbL, { a: .5, b: .3, d: g.userData.r * (innerWidth < innerHeight ? 6.6 : 4.6) }); orbL.c.set(0, -.12 * orbL.d * .5, 0);
+    for (const i of ["estadios", "info", "arriba", "barra", "ayuda", "ficha", "panel"]) $(i).hidden = true; $("lupa").hidden = false; $("le").value = 0; $("ln").textContent = C.esTallo(t) ? `${PARTES[o.tipo][0]} por dentro` : PARTES[t][0]; $("lt").textContent = C.esTallo(t) ? "Azul: agua que sube por el xilema. Naranjo: azúcares que bajan por el floema." : "Desliza para separar. Toca una pieza para saber qué es, o arrástrala.";
     const ini = performance.now(); if (!QUIETO) lupa.anima = (t2) => { const f = Math.min(1, (t2 - ini - 350) / 1100); if (f <= 0) return; $("le").value = .55 * (1 - (1 - f) ** 3); separar(g, +$("le").value); if (f >= 1) lupa.anima = null; }; else { $("le").value = .55; separar(g, .55); } }
   function cerrarLupa() { lupa.g.traverse((m) => m.geometry?.dispose()); lupa = null; orbita = orb; $("lupa").hidden = true; for (const i of ["estadios", "arriba", "barra"]) $(i).hidden = false; ayuda(HERR[herr][1]); sombra = 2; }
   let pieza = null; const luz = (p, si) => { if (!p) return; if (si) { p.userData.m0 = p.material; p.material = p.material.clone(); p.material.onBeforeCompile = p.userData.m0.onBeforeCompile; p.material.emissive?.set("#8a6a00"); } else if (p.userData.m0) { p.material = p.userData.m0; } };
@@ -300,16 +304,15 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
   $("cero").onclick = () => { mulch.nuevo(); guia.visible = amarre = false; historia.length = 0; $("despiece").value = 0; planta.separar(0); nueva((semilla * 31 + 17) % 9973 + 1, "Nueva"); };
   $("mulchnuevo").onclick = () => { recordarMulch(); mulch.nuevo(); sombra = 2; }; $("limpiar").onclick = () => { planta.limpiar(); sombra = 2; };
   $("despiece").oninput = () => { verVecinas(); planta.separar(+$("despiece").value); planta.sincronizar(planta.raiz); sombra = 2; };
-  const CAPAS = [["Floricañas", ["floricana"]], ["Primocañas", ["primocana"]], ["Hojas", ["hoja"]], ["Flores", ["flor"]], ["Frutos", ["fruto"]], ["Mulch", "mulch"], ["Raíces a la vista", "raices"]];
-  $("capas").innerHTML = CAPAS.map(([n, k], i) => `<label><input type="checkbox" id="capa-${i}" data-i="${i}"${k === "raices" ? "" : " checked"}>${n}</label>`).join("");
-  $("capas").onchange = (e) => { const k = CAPAS[e.target.dataset.i][1], si = e.target.checked; if (k === "mulch") mmulch.visible = si; else if (k === "raices") { if (si) activar(plan.centro); raicesVista(si); if (si) meta = { c: V(0, .5, 0), d: Math.max(2.6, orb.d * .75), a: .25, b: .12 }; } else { planta.ocultar(k, !si); refrescar(); } sombra = 2; };
+  const CAPAS = [...C.capas, ["Mulch", "mulch"], ["Raíces a la vista", "raices"]];
+  $("capas").innerHTML = CAPAS.map(([n, k], i) => `<label><input type="checkbox" id="${k === "raices" ? k : `capa-${i}`}" data-i="${i}"${k === "raices" ? "" : " checked"}>${n}</label>`).join("");
+  $("capas").onchange = (e) => { const k = CAPAS[e.target.dataset.i][1], si = e.target.checked; if (k === "mulch") mmulch.visible = si; else if (k === "raices") { if (si) activar(plan.centro); raicesVista(si); if (si) meta = { c: V(planta.base.position.x, C.raices.y, 0), d: Math.max(C.raices.d, orb.d * .75), a: .25, b: .12 }; } else { planta.ocultar(k, !si); refrescar(); } sombra = 2; };
   const raicesVista = (si) => { mitades[1].visible = !si; mitades[0].children[2].visible = si; mplast.clippingPlanes = si ? [corteDelante] : null; mplast.needsUpdate = true; verVecinas(); };
-  const DIST = [[0, "Una planta"], [.7, "70 cm"], [.5, "50 cm"], [.35, "35 cm"]];
-  $("distancias").innerHTML = DIST.map(([d, n]) => `<button data-d="${d}">${n}</button>`).join(""); $("distancias").onclick = (e) => { const b = e.target.closest("button"); if (b) { const d = +b.dataset.d; cambiarHilera({ d, n: d ? Math.round(2.8 / d) + 1 : 1 }); } };
+  $("distancias").innerHTML = C.distancias.map(([d, n]) => `<button data-d="${d}">${n}</button>`).join(""); $("distancias").onclick = (e) => { const b = e.target.closest("button"); if (b) { const d = +b.dataset.d; cambiarHilera({ d, n: d ? C.cuantas(d) : 1 }); } };
   $("ncm").oninput = () => { $("tcm").textContent = $("ncm").value; }; $("ncm").onchange = () => { hilera.cm = +$("ncm").value; nueva(semilla, etapa, false); };
   $("orden").onclick = (e) => { const b = e.target.closest("button"); if (b) cambiarHilera({ desorden: b.dataset.o === "1" }); }; $("nplantas").onchange = () => cambiarHilera({ n: +$("nplantas").value }); $("nplantas").oninput = () => { $("ncuantas").textContent = $("nplantas").value; };
   const plastico = (k) => { mplast.color.set(PLAST[k][1]); mplast.roughness = PLAST[k][2]; const t = k === "malla"; mplast.map = t ? trama.color : null; mplast.bumpMap = t ? trama.relieve : pliegues; mplast.envMapIntensity = t ? .9 : 1.5; mplast.needsUpdate = true; [...$("plasticos").children].forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === k)); };
-  $("plasticos").innerHTML = Object.entries(PLAST).map(([k, [n]]) => `<button data-k="${k}" id="p-${k}">${n}</button>`).join(""); $("plasticos").onclick = (e) => { const b = e.target.closest("button"); if (b) plastico(b.dataset.k); }; plastico("malla");
+  $("plasticos").innerHTML = Object.entries(PLAST).map(([k, [n]]) => `<button data-k="${k}" id="p-${k}">${n}</button>`).join(""); $("plasticos").onclick = (e) => { const b = e.target.closest("button"); if (b) plastico(b.dataset.k); }; plastico(C.plastico); document.title = `${C.id === "frutilla" ? "Frutilla" : "Frambuesa"} 3D`; $("conduccion").hidden = !C.conduccion; $("temporada").hidden = $("filacm").hidden = !C.cosechas;
 
   // ================================================================ bucle
   guia.visible = !!previo?.guia || amarre; armarHilera(); if (hilera.n > 1) mulch.nuevo(); ops = previo?.ops || []; rehacer(); refrescar(); botones(); usar("mirar"); verMulch();

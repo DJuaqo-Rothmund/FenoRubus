@@ -17,7 +17,7 @@ export function juntar(lista) {
 let livianas = null;
 // Toma una planta ya creada y devuelve sus piezas livianas: [{geo, mat, matrices?, colores?, n?}]
 export function hornear(pl, pita, matPita) {
-  livianas ||= { hoja: F.foliolo(pl.mat.ancho, 2, 2), peciolo: F.peciolo(3, 1), aguijon: F.aguijon(), fruto: F.fruto(7, 4), flor: F.florSimple(1), boton: F.boton(5, 4), globo: F.boton(5, 3, true), anteras: F.anteras(2), gancho: F.gancho(3, 3), caliz: F.calizSimple(), receptaculo: F.receptaculo(2, 5) };
+  livianas ||= pl.livianas();
   const out = [], tubos = new Map(); pl.raiz.obj.updateWorldMatrix(true, true);
   const pon = (mat, g, m) => { if (!tubos.has(mat)) tubos.set(mat, []); tubos.get(mat).push([g, m]); };
   const ir = (o) => {

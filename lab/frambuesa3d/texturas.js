@@ -30,17 +30,19 @@ function pintar(n, f) { const [c, g] = lienzo(n), im = g.createImageData(n, n);
   g.putImageData(im, 0, 0); return c; }
 
 // ---------------------------------------------------------------- hoja
-export function hoja() {
+// tipo "frutilla": folíolo ancho y redondeado, de dientes grandes; si no, el de frambuesa (aserrado doble y en punta)
+export function hoja(tipo) {
+  const FR = tipo === "frutilla", TONO = FR ? ["#3d7a2c", "#347026", "#4a8a35"] : ["#386329", "#2f5c27", "#42702f"];
   const W = 512, H = 640, [c, g] = lienzo(W, H), [b, q] = lienzo(W, H);
   // v = 0 en la base (abajo del lienzo) y 1 en la punta; ancho del folíolo según v
-  const ancho = (v) => Math.pow(Math.sin(Math.PI * Math.pow(v, .72)), .72) * (1 - .24 * v) * .485;
+  const ancho = FR ? (v) => .49 * Math.pow(Math.sin(Math.PI * Math.min(1, v ** 1.12)), .60) * (.52 + .48 * Math.min(1, v / .42)) : (v) => Math.pow(Math.sin(Math.PI * Math.pow(v, .72)), .72) * (1 - .24 * v) * .485;
   const borde = (lado) => { const p = [], n = 260; let r = azar(lado > 0 ? 5 : 9);
-    for (let i = 0; i <= n; i++) { const v = i / n, gr = (v * 11) % 1, ch = (v * 33) % 1;       // aserrado doble
+    for (let i = 0; i <= n; i++) { const v = i / n, gr = FR ? (v > .24 ? 1.9 * Math.abs(((v * 11) % 1) - .5) ** 1.6 * 2 : 0) : (v * 11) % 1, ch = FR ? 0 : (v * 33) % 1;       // aserrado doble
       p.push([W / 2 + lado * (ancho(v) - (gr * .022 + ch * .014) * Math.sin(Math.PI * v) + r() * .002) * W, H - 6 - v * (H - 14)]); }
     return p; };
   const contorno = (k) => { k.beginPath(); borde(1).forEach(([x, y], i) => (i ? k.lineTo(x, y) : k.moveTo(x, y))); borde(-1).reverse().forEach(([x, y]) => k.lineTo(x, y)); k.closePath(); };
   g.save(); contorno(g); g.clip();
-  const f = g.createLinearGradient(0, H, 0, 0); f.addColorStop(0, "#386329"); f.addColorStop(.5, "#2f5c27"); f.addColorStop(1, "#42702f");
+  const f = g.createLinearGradient(0, H, 0, 0); f.addColorStop(0, TONO[0]); f.addColorStop(.5, TONO[1]); f.addColorStop(1, TONO[2]);
   g.fillStyle = f; g.fillRect(0, 0, W, H);
   for (let i = 0; i < 900; i++) { g.fillStyle = R() < .5 ? "rgba(20,55,18,.10)" : "rgba(150,185,80,.09)"; g.beginPath(); g.arc(R() * W, R() * H, 4 + R() * 20, 0, 7); g.fill(); }
   q.fillStyle = "#777"; q.fillRect(0, 0, W, H);

@@ -10,7 +10,7 @@ import { ALTO, suelo } from "./terreno.js";
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), M = () => new THREE.Matrix4();
 const UP = V(0, 1, 0), CERO = M().makeScale(0, 0, 0);
 export const ALAMBRE = { arriba: 1.16, medio: .55, atado: .30 };      // alturas sobre el camellón (m)
-const APARTAR = { floricana: .34, primocana: .34, lateral: .15, ramillete: .07, hoja: .09, flor: .05, boton: .04, receptaculo: .05, fruto: .045, raiz: .12, corona: 0 };
+export const APARTAR = { floricana: .34, primocana: .34, lateral: .15, ramillete: .07, hoja: .09, flor: .05, boton: .04, receptaculo: .05, fruto: .045, raiz: .12, corona: 0 };
 export const TIRON = { floricana: .34, primocana: .30, lateral: .16, ramillete: .09, hoja: .08, flor: .035, boton: .035, receptaculo: .05, fruto: .05, raiz: .2 };
 
 // Colores según madurez, tomados de las fotos: verde grisáceo, crema, salmón, rojo. El receptáculo
@@ -24,7 +24,7 @@ function tono(t, m) { let i = 1; while (i < t.length - 1 && m > t[i][0]) i++; co
 // espacios entre drupéolas. Un fruto de 3,25 g mide cerca de 2 cm.
 const PESO = [2.8, 3.7], escalaDe = (gramos) => Math.cbrt(gramos / (.619 * .8 * 1e6));
 
-class Banco {                          // muchas copias de una misma forma en un solo dibujo
+export class Banco {                          // muchas copias de una misma forma en un solo dibujo
   constructor(escena, geo, mat, max) {
     this.m = new THREE.InstancedMesh(geo, mat, max); this.m.frustumCulled = false; this.m.castShadow = this.m.receiveShadow = true;
     this.m.boundingSphere = new THREE.Sphere(V(), 50); this.dueno = []; this.m.userData.banco = this; this.max = max; this.vaciar(); escena.add(this.m);
@@ -41,25 +41,32 @@ export class Planta {
   constructor(escena, mat) {
     this.escena = escena; this.mat = mat; this.cuerpos = []; this.separacion = 0; this.oculto = new Set();
     const b = (g, m, n) => new Banco(escena, g, m, n);
-    this.b = { hoja: b(F.foliolo(mat.ancho), mat.hoja, 8000), peciolo: b(F.peciolo(), mat.verde, 7000), aguijon: b(F.aguijon(), mat.aguijon, 1700), fruto: b(F.fruto(), mat.fruto, 1600),
-      flor: b(F.flor(), mat.flor, 1600), boton: b(F.boton(), mat.flor, 1600), globo: b(F.boton(16, 10, true), mat.flor, 1600), anteras: b(F.anteras(), mat.flor, 1600), gancho: b(F.gancho(), mat.flor, 1600), caliz: b(F.caliz(), mat.flor, 1600), receptaculo: b(F.receptaculo(), mat.receptaculo, 1600) };
+    this.b = this.bancos(b, mat);
     this.base = new THREE.Group(); this.base.position.set(0, ALTO - .012, 0); escena.add(this.base);
+  }
+  bancos(b, mat) {
+    return { hoja: b(F.foliolo(mat.ancho), mat.hoja, 8000), peciolo: b(F.peciolo(), mat.verde, 7000), aguijon: b(F.aguijon(), mat.aguijon, 1700), fruto: b(F.fruto(), mat.fruto, 1600),
+      flor: b(F.flor(), mat.flor, 1600), boton: b(F.boton(), mat.flor, 1600), globo: b(F.boton(16, 10, true), mat.flor, 1600), anteras: b(F.anteras(), mat.flor, 1600), gancho: b(F.gancho(), mat.flor, 1600), caliz: b(F.caliz(), mat.flor, 1600), receptaculo: b(F.receptaculo(), mat.receptaculo, 1600) };
   }
   mallas() { return [...Object.values(this.b).map((b) => b.m), ...this.tallos]; }
 
   // ------------------------------------------------------------ crear
   // De lejos se dibujan formas más simples: con una caña real hay cientos de frutos.
+  niveles() { const hoja = (x, y) => F.foliolo(this.mat.ancho, x, y); return { fruto: [F.fruto(20, 12), F.fruto(14, 9), F.fruto(10, 7)], caliz: [this.b.caliz.m.geometry, F.calizSimple(), F.calizSimple()], flor: [this.b.flor.m.geometry, F.flor(1), F.florSimple()], anteras: [this.b.anteras.m.geometry, F.anteras(1), F.anteras(2)], boton: [this.b.boton.m.geometry, F.boton(10, 8), F.boton(6, 5)], globo: [this.b.globo.m.geometry, F.boton(10, 7, true), F.boton(6, 4, true)], gancho: [this.b.gancho.m.geometry, F.gancho(5, 3), F.gancho(3, 3)], receptaculo: [this.b.receptaculo.m.geometry, F.receptaculo(4, 10), F.receptaculo(3, 7)], hoja: [this.b.hoja.m.geometry, hoja(4, 6), hoja(2, 4)] }; }
+  livianas() { return { hoja: F.foliolo(this.mat.ancho, 2, 2), peciolo: F.peciolo(3, 1), aguijon: F.aguijon(), fruto: F.fruto(7, 4), flor: F.florSimple(1), boton: F.boton(5, 4), globo: F.boton(5, 3, true), anteras: F.anteras(2), gancho: F.gancho(3, 3), caliz: F.calizSimple(), receptaculo: F.receptaculo(2, 5) }; }      // para las vecinas
   detalle(d) {                             // d: distancia de la cámara. 0 de cerca, 1 a media distancia, 2 la planta entera
-    const n = d < .75 ? 0 : d < 2.1 ? 1 : 2; if (n === this.nivel) return; this.nivel = n; const hoja = (x, y) => F.foliolo(this.mat.ancho, x, y);
-    const g = (this.geos ||= { fruto: [F.fruto(20, 12), F.fruto(14, 9), F.fruto(10, 7)], caliz: [this.b.caliz.m.geometry, F.calizSimple(), F.calizSimple()], flor: [this.b.flor.m.geometry, F.flor(1), F.florSimple()], anteras: [this.b.anteras.m.geometry, F.anteras(1), F.anteras(2)], boton: [this.b.boton.m.geometry, F.boton(10, 8), F.boton(6, 5)], globo: [this.b.globo.m.geometry, F.boton(10, 7, true), F.boton(6, 4, true)], gancho: [this.b.gancho.m.geometry, F.gancho(5, 3), F.gancho(3, 3)], receptaculo: [this.b.receptaculo.m.geometry, F.receptaculo(4, 10), F.receptaculo(3, 7)], hoja: [this.b.hoja.m.geometry, hoja(4, 6), hoja(2, 4)] });
+    const n = d < .75 ? 0 : d < 2.1 ? 1 : 2; if (n === this.nivel) return; this.nivel = n;
+    const g = (this.geos ||= this.niveles());
     for (const k in g) this.b[k].m.geometry = g[k][n]; this.mat.ramillete.visible = n < 2;
   }
-  crear(semilla, est, amarre = false) {          // est: uno de ESTADIOS
+  iniciar(semilla, est, amarre) {
     this.amarre = amarre;
     this.limpiar(true); for (const b of Object.values(this.b)) b.vaciar();
     this.base.clear(); this.tallos = []; this.org = new Map(); this.num = 0; this.ncana = -1; this.medidaPuesta = false; this.viaje = null; this.b.aguijon.m.visible = true; this.r = azar(semilla * 7919 + 13); this.est = est; this.muelles = new Set();
-    const r = this.r, raiz = (this.raiz = this.organo("corona", null, V(), Q(), V()));
-    this.base.add(raiz.obj);
+    this.raiz = this.organo("corona", null, V(), Q(), V()); this.base.add(this.raiz.obj); return this.raiz;
+  }
+  crear(semilla, est, amarre = false) {          // est: uno de ESTADIOS
+    const raiz = this.iniciar(semilla, est, amarre), r = this.r;
     // Primero las floricañas y afuera las primocañas. Cada caña tiene su propio azar: así la misma
     // planta conserva su forma al pasar de un estadio a otro.
     const nf = est.flori ? this.floris || 4 : 0, np = est.primo ? est.primoN || this.primos || 4 : 0, giro = r() * 6.28, otra = (k) => { this.r = azar(semilla * 7919 + 131 * (k + 1)); this.semillaCana = semilla * 7919 + 131 * (k + 1); };
@@ -71,7 +78,7 @@ export class Planta {
     const cerca = nf ? 1 + (semilla % 3 === 0 ? 1 : 0) : Math.ceil(np / 2);
     for (let i = 0; i < np; i++) { otra(40 + i); const largo = est.primo * (.9 + .14 * this.r()) * (est.primo > .1 ? this.vigor || 1 : 1), az = giro + 1.1 + i * 6.283 / np + this.r() * .5, junto = i < cerca, rad = junto ? .034 + this.r() * .012 : .078 + this.r() * .032;
       if (!junto) this.tallo("raiz", raiz, V(), Q(), V(Math.cos(az), -.6, Math.sin(az)), Array.from({ length: 12 }, (_, j) => { const f = j / 11, d = .012 + (rad - .012) * Math.min(1, f * 1.12) ** .9, w = az + Math.sin(f * 5) * .12 * (1 - f); return { p: V(Math.cos(w) * d, -.014 - .034 * Math.sin(Math.min(1, f * 1.05) * Math.PI) ** .7 + .018 * f ** 6, Math.sin(w) * d), r: .0034, s: f * (rad + .05) }; }), 6);
-      this.cana(raiz, "primocana", largo, az, rad, junto ? .012 : .002); }
+      this.cana(raiz, "primocana", largo, az, rad, junto ? .012 : -.024); }
     this.aplicarOcultos(); this.separar(this.separacion); this.sincronizar(raiz);
   }
   organo(tipo, padre, p, q, dir, id) {
@@ -267,7 +274,7 @@ export class Planta {
   ocultar(tipos, si) { for (const t of tipos) si ? this.oculto.add(t) : this.oculto.delete(t); this.aplicarOcultos(); this.sincronizar(this.raiz); this.cuerpos.forEach((c) => this.sincronizar(c.org)); }
   separar(e) {                         // despiece: cada órgano se aleja de donde nace
     this.separacion = e; if (!this.raiz) return;
-    for (const o of this.org.values()) if (o.padre && !o.cuerpo) o.obj.position.copy(o.p).addScaledVector(o.dir, (APARTAR[o.tipo] || 0) * e);
+    for (const o of this.org.values()) if (o.padre && !o.cuerpo) o.obj.position.copy(o.p).addScaledVector(o.dir, ((this.apartar || APARTAR)[o.tipo] || 0) * e);
   }
   tenir(o, si) {                       // resaltar lo elegido
     const ir = (k) => { for (const c of k.copias) { c.b.m.setColorAt(c.i, si ? c.col.clone().lerp(new THREE.Color(1.9, 1.75, .75), .5) : c.col); c.b.m.instanceColor.needsUpdate = true; }
