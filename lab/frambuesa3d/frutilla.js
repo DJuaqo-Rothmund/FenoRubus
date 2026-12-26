@@ -1,5 +1,8 @@
 // Frutilla (Fragaria × ananassa): planta, estadios (BBCH de Meier y otros, 1994), textos y marco de plantación.
-// Las medidas de la planta son valores típicos, no mediciones: ver MEDIDAS.
+// Camellón, distancias y manejo: manuales de INIA (Boletín 262, 2013, y manual INIA-INDAP, 2017).
+// Épocas: estimadas para el sur interior (Los Ríos) a partir de las heladas de Osorno y Valdivia (DMC);
+// INIA solo publica fechas de plantación para la costa y el valle central.
+// Las medidas de la planta y el peso del fruto son valores típicos, no mediciones: ver MEDIDAS.
 import * as THREE from "./three.min.js";
 import * as F from "./formas.js";
 import { hoja as texHoja, azar } from "./texturas.js";
@@ -23,15 +26,15 @@ const MACROS = [["p", "Plantación"], ["0", "Brotación"], ["1", "Hojas"], ["4",
 const E = (macro, cod, nombre, texto, o) => ({ macro, cod, nombre, texto, hojas: 12, tam: .070, pec: .15, echada: .1, racimos: 0, v: -1, d: 1, guias: 0, largo: 0, hijas: 0, arraigo: 0, otono: 0, corona: 3, ...o });
 const llena = { hojas: 14, tam: .074, pec: .165, racimos: 4 }, verano = { hojas: 15, tam: .076, pec: .17, guias: 4 };
 const ESTADIOS = [
-  E("p", "Nueva", "Recién plantada", "Plantín con la corona a ras de suelo, sin enterrarla. En la zona central se planta en otoño.", { hojas: 3, tam: .036, pec: .055, echada: .25, corona: 0 }),
-  E("p", "Arraigo", "Planta arraigada", "Raíces nuevas y primeras hojas propias. Pasa unos meses creciendo antes de producir.", { hojas: 6, tam: .048, pec: .075, echada: .3, corona: 1 }),
+  E("p", "Nueva", "Recién plantada", "Plantín con la corona a ras de suelo, sin enterrarla. Se planta pasado el riesgo de heladas y con el suelo sobre 12 °C.", { hojas: 3, tam: .036, pec: .055, echada: .25, corona: 0 }),
+  E("p", "Arraigo", "Planta arraigada", "Raíces nuevas y primeras hojas propias. Da su primera fruta cerca de 3 meses después de plantarla.", { hojas: 6, tam: .048, pec: .075, echada: .3, corona: 1 }),
   E("0", "00", "Dormancia", "Hojas echadas y en parte muertas. La planta descansa con el frío.", { hojas: 7, tam: .052, pec: .075, echada: .95, otono: 1.5 }),
   E("0", "03", "Hinchazón de la yema", "La yema principal se hincha al centro de la corona.", { hojas: 7, tam: .052, pec: .075, echada: .8, otono: .9, brote: 1 }),
   E("1", "10", "Asoma la primera hoja", "Sale la primera hoja nueva, todavía plegada.", { hojas: 7, tam: .053, pec: .075, echada: .65, otono: .5, brote: 2 }),
   E("1", "13", "Tercera hoja desplegada", "Hojas nuevas de tres folíolos, cada vez más grandes.", { hojas: 7, tam: .058, pec: .095, echada: .35 }),
   E("1", "15", "Quinta hoja desplegada", "La roseta se llena y los pecíolos se alargan.", { hojas: 9, tam: .064, pec: .120, echada: .2 }),
   E("1", "19", "Nueve o más hojas", "Planta con su follaje completo, lista para florecer.", { hojas: 12 }),
-  E("4", "41", "Empiezan los estolones", "Salen las primeras guías, de unos 2 cm. Si se busca fruta, se cortan.", { ...verano, guias: 3, largo: .10 }),
+  E("4", "41", "Empiezan los estolones", "Salen las primeras guías, de unos 2 cm. Si se busca fruta, se cortan apenas aparecen.", { ...verano, guias: 3, largo: .10 }),
   E("4", "42", "Primera planta hija visible", "En el segundo nudo de la guía aparece la planta hija.", { ...verano, largo: .72, hijas: 1 }),
   E("4", "43", "La hija echa raíces", "La planta hija empieza a formar raíces.", { ...verano, largo: .88, hijas: 2, arraigo: .45 }),
   E("4", "45", "Hija lista para plantar", "La primera planta hija ya tiene raíces: se puede separar.", { ...verano, largo: 1, hijas: 3, arraigo: 1 }),
@@ -41,7 +44,7 @@ const ESTADIOS = [
   E("5", "57", "Botones separados", "Botones a la vista, todavía cerrados.", { ...llena, racimos: 3, v: .74, d: .6 }),
   E("5", "58", "Primeros globos", "Los pétalos de las primeras flores forman una bolita hueca.", { ...llena, v: .92, d: .8 }),
   E("5", "59", "Mayoría en globo", "La mayoría de las flores está en globo, aún sin abrir.", { ...llena, v: .99, d: .12 }),
-  E("6", "60", "Primera flor abierta", "Abre la flor primaria, la que dará el fruto más grande.", { ...llena, v: 1.03, techo: 1, d: 1.3 }),
+  E("6", "60", "Primera flor abierta", "Abre la flor primaria, la que dará el fruto más grande. En plantas recién puestas conviene cortarla para que se afirmen.", { ...llena, v: 1.03, techo: 1, d: 1.3 }),
   E("6", "61", "10 % de flores abiertas", "Comienza la floración.", { ...llena, v: 1.10, d: 1.3 }),
   E("6", "65", "Plena floración", "Abiertas las secundarias y terciarias; caen los primeros pétalos.", { ...llena, v: 1.30, d: .6 }),
   E("6", "67", "Caen los pétalos", "La mayoría de las flores perdió sus pétalos.", { ...llena, v: 1.48, d: .5 }),
@@ -56,6 +59,9 @@ const ESTADIOS = [
   E("9", "93", "Mueren las hojas viejas", "Las hojas viejas toman color y se secan; las jóvenes se encorvan.", { hojas: 9, tam: .056, pec: .085, echada: .75, otono: 1.1 }),
   E("9", "97", "Hojas viejas muertas", "Queda la corona con pocas hojas, en reposo.", { hojas: 6, tam: .050, pec: .070, echada: 1, otono: 2 }),
 ];
+// Época aproximada en el sur interior de Chile (Los Ríos), sin túnel y con variedades de día neutro.
+const EPOCAS = {"Nueva": "mediados de octubre a mediados de noviembre", "Arraigo": "noviembre", "00": "junio a agosto", "03": "fines de agosto", "10": "septiembre", "13": "septiembre", "15": "octubre", "19": "octubre", "41": "enero", "42": "enero", "43": "febrero", "45": "febrero", "49": "marzo", "55": "octubre", "56": "octubre", "57": "fines de octubre", "58": "noviembre", "59": "noviembre", "60": "noviembre", "61": "noviembre", "65": "noviembre", "67": "fines de noviembre", "71": "fines de noviembre", "73": "diciembre", "81": "diciembre", "85": "diciembre", "87": "diciembre a febrero", "89": "febrero, hasta las primeras heladas", "91": "marzo", "92": "abril", "93": "mayo", "97": "junio"};
+for (const e of ESTADIOS) e.epoca = EPOCAS[e.cod];
 const estadio = (cod) => ESTADIOS.find((e) => e.cod === cod) || ESTADIOS.find((e) => e.cod === "87");
 
 // ---------------------------------------------------------------- formas
@@ -186,13 +192,13 @@ const PARTES = {
   hoja: ["Hoja", "Tiene 3 folíolos de borde dentado sobre un pecíolo largo con pelitos. En su axila hay una yema que puede dar un estolón, otra corona o flores."],
   escapo: ["Tallo floral", "Sostiene la inflorescencia. Termina en la flor primaria, la primera en abrir, y más abajo se divide en dos secundarias."],
   ramita: ["Pedicelo", "Tallito de cada flor. Con el peso del fruto se dobla hasta apoyarlo en el mulch."],
-  flor: ["Flor", "5 pétalos blancos y anchos, unos 20 estambres amarillos y muchos pistilos al centro. Cada pistilo polinizado forma un aquenio."],
+  flor: ["Flor", "5 pétalos blancos y anchos, unos 20 estambres amarillos y muchos pistilos al centro. Cada pistilo polinizado forma un aquenio. Con heladas, bajo 12 °C o sobre 30 °C la polinización puede fallar."],
   boton: ["Botón floral", "La flor aún cerrada, cubierta por los sépalos y el calículo."],
   fruto: ["Fruto", "La parte roja es el receptáculo que engordó. Los verdaderos frutos son los aquenios, las «semillas» de afuera. Se cosecha con su cáliz."],
   estolon: ["Estolón o guía", "Tallo rastrero que nace de la corona. En su segundo nudo forma una planta hija. Si se busca fruta, se corta para que no reste fuerza."],
   hija: ["Planta hija", "Planta nueva, igual a la madre. Cuando tiene raíces se puede separar y plantar: así se multiplican en los viveros."],
   mulch: ["Mulch", "Plástico que cubre el camellón: frena malezas, guarda humedad, entibia la tierra y mantiene limpia la fruta."],
-  suelo: ["Camellón", "28 cm de alto, redondeado y con dos hileras. Da buen drenaje, porque la corona no tolera el exceso de agua."],
+  suelo: ["Camellón", "35 cm de alto por 70 de base, redondeado y con dos hileras; 1,2 m entre centros. Da buen drenaje, porque la corona no tolera el exceso de agua."],
 };
 const madurez = (m) => (m < .24 ? "verde" : m < .54 ? "blanco" : m < .70 ? "pintón" : m < .93 ? "maduro" : "sobremaduro");
 
@@ -243,8 +249,8 @@ export default {
   TIRON: { hoja: .10, escapo: .11, ramita: .07, fruto: .055, flor: .03, boton: .03, estolon: .16, hija: .10, raiz: .1 },
   conduccion: false, cosechas: false, fija: true, largo0: 1.3, plastico: "negro", viento: ".05",
   capas: [["Hojas", ["hoja"]], ["Flores", ["flor"]], ["Frutos", ["fruto"]], ["Estolones", ["estolon"]]],
-  distancias: [[0, "Una planta"], [.35, "35 cm"], [.30, "30 cm"], [.25, "25 cm"]], cuantas: (d) => 2 * (Math.round(1.05 / d) + 1), maximo: (d) => 2 * (Math.floor(2.1 / d) + 1),
-  densidad: (d) => `Dos hileras a ${MEDIDAS.hileras * 100} cm, en tresbolillo: ${(2 / d).toLocaleString("es-CL", { maximumFractionDigits: 1 })} plantas por metro de camellón.`,
+  distancias: [[0, "Una planta"], [.30, "30 cm"], [.27, "27 cm"], [.25, "25 cm"]], cuantas: (d) => 2 * (Math.round(1.05 / d) + 1), maximo: (d) => 2 * (Math.floor(2.1 / d) + 1),
+  densidad: (d) => `Dos hileras a ${MEDIDAS.hileras * 100} cm, en tresbolillo: ${(2 / d).toLocaleString("es-CL", { maximumFractionDigits: 1 })} plantas por metro de camellón, unas ${(Math.round(2 / d / 1.2 * 100) * 100).toLocaleString("es-CL")} por hectárea.`,
   tallo: (t) => (t === "hija" ? "estolon" : t), esTallo: (t) => ["escapo", "ramita", "estolon", "hija"].includes(t), doblar: () => 1.1,
   corte: () => "En la cara del corte se ven los haces que llevan agua y azúcares.",
   camara: (k) => ({ d: Math.max(1.75, .86 / k + .30), y: ALTO + (k < .75 ? .06 : .08), a: .75, b: .42, min: .07, max: 5, crece: k < .75 ? .50 : .55 }), sol: [1.15, 1.0, .95], raices: { y: ALTO - .02, d: .75 },

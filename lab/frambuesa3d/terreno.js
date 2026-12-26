@@ -1,7 +1,8 @@
 // Camellón a lo largo del eje z, con forma de loma: redondeado arriba y con el pie tendido. Medidas en metros.
 import { CULTIVO } from "./cultivo.js";
 const F = CULTIVO === "frutilla";
-export const ALTO = F ? .28 : .40, BASE = F ? .96 : .80, ANCHO = 1.9, HOYO = F ? .05 : .125;   // frambuesa: hoyo de 25 cm; frutilla: 10 cm
+export const ALTO = F ? .35 : .40, BASE = F ? .70 : .80, ANCHO = F ? 1.2 : 1.9, HOYO = F ? .05 : .125;   // frambuesa: hoyo de 25 cm; frutilla: 10 cm.
+// Frutilla: 35 cm de alto, 70 en la base y 1,2 m entre centros de camellón (INIA Quilamapu).
 
 export let LARGO = F ? 1.3 : 2.9;               // crece con la hilera
 export const hoyos = [[0, 0]];        // centro (x, z) de cada hoyo de plantación
@@ -10,7 +11,7 @@ export const enHoyo = (x, z, r = HOYO) => hoyos.some(([a, b]) => Math.hypot(x - 
 
 export function camellon(x) {
   const u = Math.abs(x) / (BASE / 2);
-  return u >= 1 ? 0 : ALTO * (1 - u ** (F ? 2.8 : 2.3)) ** 1.35;
+  return u >= 1 ? 0 : ALTO * (1 - u ** (F ? 3 : 2.3)) ** 1.35;
 }
 
 // Altura del suelo (o -Infinity fuera del bloque: lo que se sale, se cae).
