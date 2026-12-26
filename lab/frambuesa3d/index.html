@@ -15,14 +15,12 @@ button:hover{background:#ffffff2b}button:active{transform:scale(.97)}button:disa
 button[aria-pressed=true]{background:var(--fruta)}
 svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}
 .caja{position:fixed;background:var(--hoja);border-radius:18px;box-shadow:0 10px 30px #0b1a1033}
-header{position:fixed;top:max(12px,env(safe-area-inset-top));left:16px;color:#17301f;pointer-events:none;max-width:calc(100% - 150px)}
-h1{margin:0;font-size:clamp(24px,6vw,36px);line-height:1.05;font-weight:700;letter-spacing:-.01em}
-header p{margin:4px 0 0;font-size:15px;line-height:1.3;color:#35503d}
-#estadios{position:fixed;top:calc(max(12px,env(safe-area-inset-top)) + 60px);left:0;right:0;display:grid;gap:6px;color:#17301f;pointer-events:none}
-.tira{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding:4px 12px;pointer-events:auto;overscroll-behavior-x:contain;position:relative}.tira::-webkit-scrollbar{display:none}
+#estadios{position:fixed;top:calc(max(12px,env(safe-area-inset-top)));left:0;right:0;display:grid;gap:6px;justify-items:start;color:#17301f;pointer-events:none}
+#fases{position:static;margin-left:12px;min-height:54px;padding:8px 18px;font-size:18px;pointer-events:auto;color:var(--ink);background:var(--hoja)}#fases b{font-weight:700;margin-left:4px}#fases[aria-expanded=true]{background:var(--fruta)}
+.tira{max-width:100%;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding:4px 12px;pointer-events:auto;overscroll-behavior-x:contain;position:relative}.tira::-webkit-scrollbar{display:none}
 .tira button{flex:none;min-height:42px;padding:6px 13px;font-size:15px;white-space:nowrap}
-#macros button{background:var(--hoja);color:var(--ink)}#macros i{font-style:normal;font-weight:700;color:var(--suave);margin-right:7px}
-#macros button[aria-pressed=true]{background:var(--fruta)}#macros button[aria-pressed=true] i{color:#fff}
+#macros button{background:var(--hoja);color:var(--ink)}#macros button{min-width:42px}#macros span{margin-left:7px}
+#macros button[aria-pressed=true]{background:var(--fruta)}
 #codigos button{background:#eef3e6e0;color:#17301f;min-width:46px}#codigos button[aria-pressed=true]{background:#17301f;color:#fff}
 #info{left:50%;translate:-50% 0;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 92px);width:min(520px,calc(100% - 20px));padding:10px 10px 10px 14px;display:flex;gap:10px;align-items:center}#info>div{flex:1}#info p{margin:0}#info button{flex:none;font-size:15px}#estado{font-weight:700;font-size:17px;line-height:1.2}#detalle{font-size:14px;line-height:1.3;color:#dbe6d4}
 #arriba{top:max(12px,env(safe-area-inset-top));right:12px;display:flex;gap:4px;padding:5px}
@@ -55,8 +53,7 @@ label.rango{display:grid;gap:2px}input[type=range]{width:100%;height:32px;accent
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
 <canvas id="c" tabindex="0" aria-label="Planta de frambuesa en 3D"></canvas>
-<header id="titulo"><h1>Frambuesa 3D</h1></header>
-<nav id="estadios" aria-label="Estadios de la planta"><div id="macros" class="tira"></div><div id="codigos" class="tira"></div></nav>
+<nav id="estadios" aria-label="Estadios de la planta"><button id="fases" class="caja" aria-expanded="false" title="Estadios fenológicos"></button><div id="macros" class="tira"></div><div id="codigos" class="tira"></div></nav>
 <div id="info" class="caja"><div><p id="estado" aria-live="polite"></p><p id="detalle"></p></div><button id="cerca">Ver de cerca</button></div>
 <nav id="arriba" class="caja">
 <button id="deshacer" aria-label="Deshacer" title="Deshacer" disabled><svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 0 12" transform="translate(0 -3)"/></svg></button>
