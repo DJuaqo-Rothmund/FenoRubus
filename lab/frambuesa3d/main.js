@@ -26,7 +26,7 @@ function arrancar(previo) {
     const l = new THREE.Mesh(new THREE.SphereGeometry(1.5), new THREE.MeshBasicMaterial({ color: new THREE.Color(14, 12.5, 10) })); l.position.set(4, 7, 3); s.add(l);
     const pm = new THREE.PMREMGenerator(gl); esc.environment = pm.fromScene(s, .03).texture; esc.environmentIntensity = .62; }
   const sol = new THREE.DirectionalLight("#fff1d6", 3.1); sol.position.set(1.9, 3.6, 1.7); sol.target.position.set(0, .7, 0); sol.castShadow = true; sol.shadow.mapSize.set(2048, 2048);
-  Object.assign(sol.shadow.camera, { left: -1.7, right: 1.7, top: 1.7, bottom: -1.5, near: .5, far: 8 }); sol.shadow.bias = -.0004; sol.shadow.normalBias = .006; sol.shadow.radius = 3; esc.add(sol, sol.target, new THREE.HemisphereLight("#cfe3ee", "#5d4a36", .5));
+  Object.assign(sol.shadow.camera, { left: -2.1, right: 2.1, top: 2.3, bottom: -1.9, near: .5, far: 8 }); sol.shadow.bias = -.0004; sol.shadow.normalBias = .006; sol.shadow.radius = 3; esc.add(sol, sol.target, new THREE.HemisphereLight("#cfe3ee", "#5d4a36", .5));
 
   // viento: todo lo que crece se mece junto, más mientras más alto
   const reloj = { value: 0 };
@@ -89,7 +89,11 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
     const lazo = (s, alambre) => { const ps = cs.filter((o) => o.m[o.m.length - 1].s > s && o.m[0].s < s).map((o) => { const k = enS(o.m, s); return { p: o.obj.localToWorld(k.p.clone()), t: k.t, r: k.r }; }); if (!ps.length) return; if (alambre) ps.push({ p: V(0, ALTO + ALAMBRE.arriba, ps[0].p.z), t: ps[0].t, r: .002 });
       const c = V(), t = V(); ps.forEach((k) => { c.add(k.p); t.add(k.t); }); c.divideScalar(ps.length); t.normalize(); const q = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), t), inv = q.clone().invert(), l = ps.map((k) => k.p.clone().sub(c).applyQuaternion(inv));
       for (let v = 0; v < 2; v++) { const pts = []; for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283; let m = 0; l.forEach((k, j) => { m = Math.max(m, k.x * Math.cos(a) + k.y * Math.sin(a) + ps[j].r); }); m += .0022; pts.push(V(Math.cos(a) * m, Math.sin(a) * m, (v - .5) * .006 + Math.sin(a * 2 + v) * .003).applyQuaternion(q).add(c)); } const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 44, .0021, 5, true); pita.add(new THREE.Mesh(g, blanco)); if (v) for (const d of [1, -1]) pita.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([pts[0], pts[0].clone().add(V(.012, .004, d * .010)), pts[0].clone().add(V(.022, -.018 - r() * .02, d * .018))]), 10, .0018, 5), blanco)); } };
-    lazo(ALAMBRE.atado); lazo(ALAMBRE.medio); const A = ALAMBRE.arriba - .17, a = A + .267; lazo(A - .12); [.02, .17, .32, .47].forEach((d) => lazo(a + d, true)); pita.children.forEach((m) => { m.castShadow = true; m.raycast = () => {}; }); };
+    lazo(ALAMBRE.atado); lazo(ALAMBRE.medio); const A = ALAMBRE.arriba - .17, a = A + .267; lazo(A - .12); [.02, .24, .46, .68, .90].forEach((d) => lazo(a + d, true)); pita.children.forEach((m) => { m.castShadow = true; m.raycast = () => {}; }); };
+
+  // Medidas del nudo: cuál es, a qué altura está y cuánto mide su entrenudo
+  const cm = (m) => (m * 100).toLocaleString("es-CL", { maximumFractionDigits: 1 }) + " cm";
+  const notaDe = (o) => { if (o.nudos) return ` Tiene ${o.nudos.length} nudos en ${cm(o.nudos[o.nudos.length - 1].s)}.` + (o.medida ? " Es la caña medida en terreno." : ""); const k = o.nota; return k ? ` Nudo ${k.n}, a ${cm(k.alt)} de la base. Entrenudo de ${cm(k.ent)}. Brote ${k.t === "P" ? "con fruta" : "solo de hojas"} de ${cm(k.largo)}.${k.real ? " Medido en terreno." : ""}` : ""; };
 
   // ================================================================ planta, historia y deshacer
   const planta = new Planta(esc, mat);
@@ -112,8 +116,8 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
   const nueva = (s, e, animar = true) => { semilla = s; etapa = e; ops = []; if (!conFlori()) amarre = false; historia.splice(0, historia.length, ...historia.filter((h) => h.mulch)); rehacer(); crece = animar && !QUIETO && !amarre ? .001 : 0; botones(); };
 
   // ================================================================ cámara
-  const orb = { c: V(0, .90, 0), d: 4.9, a: .55, b: .17, va: 0, vb: 0 }, orbL = { c: V(), d: 5, a: .5, b: .35, va: 0, vb: 0 }; let lupa = null, orbita = orb;
-  const encuadre = () => { const w = innerWidth, h = innerHeight; gl.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); orb.d = Math.max(4.7, 2.45 / Math.min(1, w / h) + 2.1); };
+  const orb = { c: V(0, 1.08, 0), d: 6, a: .55, b: .17, va: 0, vb: 0 }, orbL = { c: V(), d: 5, a: .5, b: .35, va: 0, vb: 0 }; let lupa = null, orbita = orb;
+  const encuadre = () => { const w = innerWidth, h = innerHeight; gl.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); orb.d = Math.max(5.8, 2.9 / Math.min(1, w / h) + 2.4); };
   addEventListener("resize", encuadre); encuadre();
   const camara = () => { const o = orbita, cb = Math.cos(o.b); cam.position.set(o.c.x + Math.sin(o.a) * cb * o.d, o.c.y + Math.sin(o.b) * o.d, o.c.z + Math.cos(o.a) * cb * o.d); if (!lupa) { const h = suelo(cam.position.x, cam.position.z); if (cam.position.y < h + .05) cam.position.y = h + .05; } cam.lookAt(o.c); if (despejar && (lupa || o.d > .7 && !meta)) despejar = 0; const n = despejar ? Math.max(.02, o.d - despejar) : .02; if (n !== cam.near) { cam.near = n; cam.updateProjectionMatrix(); } };
 
@@ -144,7 +148,7 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
   let elegido = null;
   function elegir(o, punto) {
     if (elegido) planta.tenir(elegido, false); elegido = o && o.tipo && o.obj ? o : null; $("ficha").hidden = !o; ayuda(o ? "" : HERR[herr][1]); if (!o) return;
-    const t = o.tipo || o, [n, d] = PARTES[t]; $("fn").textContent = n + (o.madurez !== undefined ? ` ${madurez(o.madurez)}` : ""); $("ft").textContent = d; $("ruta").textContent = ""; $("fa").textContent = "";
+    const t = o.tipo || o, [n, d] = PARTES[t]; $("fn").textContent = n + (o.madurez !== undefined ? ` ${madurez(o.madurez)}` : ""); $("ft").textContent = d + notaDe(o); $("ruta").textContent = ""; $("fa").textContent = "";
     if (!elegido) return; planta.tenir(o, true);
     const camino = []; for (let k = o.padre; k; k = k.padre) camino.unshift(k);
     camino.forEach((k) => { const b = document.createElement("button"); b.textContent = k.tipo === "corona" ? "Planta" : PARTES[k.tipo][0]; b.onclick = () => elegir(k); $("ruta").append(b); });
@@ -204,7 +208,7 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
     soltarGesto();
   };
   lienzo.addEventListener("pointerup", fin); lienzo.addEventListener("pointercancel", fin); lienzo.addEventListener("contextmenu", (e) => e.preventDefault());
-  const acercar = (k) => { orbita.d = Math.min(lupa ? 14 : 8, Math.max(lupa ? 1.6 : .28, orbita.d * k)); }, desplazar = (dx, dy) => { if (lupa) return; const k = orb.d * .00062 * 1000 / innerHeight, r = V(1, 0, 0).applyQuaternion(cam.quaternion), u = V(0, 1, 0).applyQuaternion(cam.quaternion); orb.c.addScaledVector(r, -dx * k).addScaledVector(u, dy * k); orb.c.clamp(V(-.9, -.1, -.8), V(.9, 2, .8)); };
+  const acercar = (k) => { orbita.d = Math.min(lupa ? 14 : 11, Math.max(lupa ? 1.6 : .28, orbita.d * k)); }, desplazar = (dx, dy) => { if (lupa) return; const k = orb.d * .00062 * 1000 / innerHeight, r = V(1, 0, 0).applyQuaternion(cam.quaternion), u = V(0, 1, 0).applyQuaternion(cam.quaternion); orb.c.addScaledVector(r, -dx * k).addScaledVector(u, dy * k); orb.c.clamp(V(-.9, -.1, -.8), V(.9, 2, .8)); };
   lienzo.addEventListener("wheel", (e) => { e.preventDefault(); acercar(Math.exp(e.deltaY * .0011)); }, { passive: false });
   lienzo.addEventListener("keydown", (e) => { const k = { ArrowLeft: [-.12, 0], ArrowRight: [.12, 0], ArrowUp: [0, .08], ArrowDown: [0, -.08] }[e.key]; if (k) { orbita.a += k[0]; orbita.b = Math.min(1.45, Math.max(-.25, orbita.b + k[1])); e.preventDefault(); } if (e.key === "+" || e.key === "-") acercar(e.key === "+" ? .9 : 1.1); });
   addEventListener("keydown", (e) => { if (e.key === "Escape") lupa ? cerrarLupa() : elegir(null); if ((e.ctrlKey || e.metaKey) && e.key === "z") { e.preventDefault(); $("deshacer").click(); } });
@@ -248,7 +252,7 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
     if (crece) { crece = Math.min(1, crece + dt / 1.1); const k = 1 - (1 - crece) ** 3; planta.base.scale.set(.25 + .75 * k, .05 + .95 * k, .25 + .75 * k); planta.sincronizar(planta.raiz); sombra = 2; if (crece === 1) crece = 0; }
     acum += dt; let m = false, n = 0; while (acum >= 1 / 60 && n++ < 2) { acum -= 1 / 60; m = mulch.paso(1 / 60, t / 1000) || m; } if (n > 2) acum = 0;
     if (m || vm !== mulch.version) { verMulch(); sombra = Math.max(sombra, 1); } const viaja = !!planta.viaje; if (planta.mover(dt)) sombra = Math.max(sombra, 1); if (viaja && !planta.viaje && amarre) { atar(); pita.visible = true; sombra = 2; }
-    if (sombra > 0 && (cuadros % 2 === 0 || sombra > 1)) { gl.shadowMap.needsUpdate = true; sombra--; } camara(); gl.render(esc, cam);
+    if (sombra > 0 && (cuadros % 2 === 0 || sombra > 1)) { gl.shadowMap.needsUpdate = true; sombra--; } camara(); planta.detalle(orb.d); gl.render(esc, cam);
     if (++cuadros > 30 && real > .036) { if (++lentos === 40 && gl.getPixelRatio() > 1) { gl.setPixelRatio(Math.max(1, gl.getPixelRatio() * .72)); encuadre(); lentos = 0; } } else if (lentos) lentos -= .5;   // teléfono lento: menos resolución
   };
   requestAnimationFrame(cuadro); requestAnimationFrame(() => { $("carga").style.opacity = 0; setTimeout(() => $("carga").remove(), 450); });

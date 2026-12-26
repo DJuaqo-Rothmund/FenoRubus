@@ -64,12 +64,12 @@ export function fruto(na = 24, nv = 15) {
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
   g.computeVertexNormals(); return g;
 }
-export function receptaculo() {        // cono blanco que queda en la planta al sacar el fruto
-  const pts = []; for (let i = 0; i <= 8; i++) { const v = i / 8; pts.push(new THREE.Vector2(.25 * Math.sqrt(1 - v * v * .98), v * .8)); }
-  return color(new THREE.LatheGeometry(pts, 14), "#ffffff");   // el color lo da la madurez
+export function receptaculo(nv = 8, na = 14) {        // cono blanco que queda en la planta al sacar el fruto
+  const pts = []; for (let i = 0; i <= nv; i++) { const v = i / nv; pts.push(new THREE.Vector2(.25 * Math.sqrt(1 - v * v * .98), v * .8)); }
+  return color(new THREE.LatheGeometry(pts, na), "#ffffff");   // el color lo da la madurez
 }
-export function petalo(l = 1, w = .55, curva = .3) {
-  const g = new THREE.PlaneGeometry(1, 1, 4, 5), p = g.attributes.position;
+export function petalo(l = 1, w = .55, curva = .3, nx = 4, ny = 5) {
+  const g = new THREE.PlaneGeometry(1, 1, nx, ny), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) { const v = p.getY(i) + .5, s = p.getX(i) * 2; p.setXYZ(i, s * w * .5 * Math.sin(Math.PI * Math.pow(v * .93 + .05, .75)), v * l, curva * v * v * l + Math.abs(s) * .05 * l); }
   g.computeVertexNormals(); return g;
 }
@@ -94,6 +94,9 @@ export function caliz() {              // sépalos largos hacia atrás y los est
   for (let i = 0; i < 20; i++) { const g = mover(color(new THREE.CylinderGeometry(.006, .009, .2, 3, 1, true), "#8a5a34"), 0, .1, 0); g.rotateX(1.0 + r() * .7); g.translate(0, .02, .24); g.rotateY(i / 20 * 6.283); out.push(g); }
   return unir(out);
 }
+const simple = (l, w, c, col, ...k) => corona(color(petalo(l, w, c, 2, 3), col), 5, ...k);      // versiones livianas para ver de lejos
+export const calizSimple = () => unir(simple(.92, .27, -.16, "#a5b87c", 0, 2.05, .12));
+export const florSimple = () => unir([...simple(.92, .27, -.16, "#a5b87c", 0, 1.35, .12), ...simple(.6, .42, .1, "#fbfaf3", .05, 1.05, .13, .63), ...estambres(7, 3)]);
 export function boton() {
   return unir([mover(color(new THREE.SphereGeometry(.19, 9, 8), (x, y) => (y > .08 ? "#eef0dc" : "#8ba562")), 0, .18, 0), ...sepalos(.32).map((g) => g)]);
 }

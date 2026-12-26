@@ -2,6 +2,7 @@
 // Cada órgano se puede doblar, arrancar o cortar; lo que se suelta pasa a ser un cuerpo que cae.
 import * as THREE from "./three.min.js";
 import { azar } from "./texturas.js";
+import { CANA, MEDIDA } from "./medida.js";
 import * as F from "./formas.js";
 import { ALTO, suelo } from "./terreno.js";
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), M = () => new THREE.Matrix4();
@@ -34,21 +35,27 @@ export class Planta {
   constructor(escena, mat) {
     this.escena = escena; this.mat = mat; this.cuerpos = []; this.separacion = 0; this.oculto = new Set();
     const b = (g, m, n) => new Banco(escena, g, m, n);
-    this.b = { hoja: b(F.foliolo(mat.ancho), mat.hoja, 2200), peciolo: b(F.peciolo(), mat.verde, 2600), aguijon: b(F.aguijon(), mat.aguijon, 1700), fruto: b(F.fruto(), mat.fruto, 620),
-      flor: b(F.flor(), mat.flor, 420), boton: b(F.boton(), mat.flor, 420), caliz: b(F.caliz(), mat.flor, 640), receptaculo: b(F.receptaculo(), mat.receptaculo, 640) };
+    this.b = { hoja: b(F.foliolo(mat.ancho), mat.hoja, 4200), peciolo: b(F.peciolo(), mat.verde, 4200), aguijon: b(F.aguijon(), mat.aguijon, 1700), fruto: b(F.fruto(), mat.fruto, 1000),
+      flor: b(F.flor(), mat.flor, 700), boton: b(F.boton(), mat.flor, 900), caliz: b(F.caliz(), mat.flor, 1000), receptaculo: b(F.receptaculo(), mat.receptaculo, 1000) };
     this.base = new THREE.Group(); this.base.position.set(0, ALTO - .012, 0); escena.add(this.base);
   }
   mallas() { return [...Object.values(this.b).map((b) => b.m), ...this.tallos]; }
 
   // ------------------------------------------------------------ crear
+  // De lejos se dibujan formas más simples: con una caña real hay cientos de frutos.
+  detalle(d) {                             // d: distancia de la cámara. 0 de cerca, 1 a media distancia, 2 la planta entera
+    const n = d < .75 ? 0 : d < 2.1 ? 1 : 2; if (n === this.nivel) return; this.nivel = n; const hoja = (x, y) => F.foliolo(this.mat.ancho, x, y);
+    const g = (this.geos ||= { fruto: [F.fruto(20, 12), F.fruto(14, 9), F.fruto(10, 7)], caliz: [this.b.caliz.m.geometry, F.calizSimple(), F.calizSimple()], flor: [this.b.flor.m.geometry, this.b.flor.m.geometry, F.florSimple()], receptaculo: [this.b.receptaculo.m.geometry, F.receptaculo(4, 10), F.receptaculo(3, 7)], hoja: [this.b.hoja.m.geometry, hoja(4, 6), hoja(2, 4)] });
+    for (const k in g) this.b[k].m.geometry = g[k][n]; this.mat.ramillete.visible = n < 2;
+  }
   crear(semilla, etapa, amarre = false) {
     this.amarre = amarre;
     this.limpiar(true); for (const b of Object.values(this.b)) b.vaciar();
-    this.base.clear(); this.tallos = []; this.org = new Map(); this.num = 0; this.ncana = -1; this.viaje = null; this.b.aguijon.m.visible = true; this.r = azar(semilla * 7919 + 13); this.etapa = etapa; this.muelles = new Set();
+    this.base.clear(); this.tallos = []; this.org = new Map(); this.num = 0; this.ncana = -1; this.medidaPuesta = false; this.viaje = null; this.b.aguijon.m.visible = true; this.r = azar(semilla * 7919 + 13); this.etapa = etapa; this.muelles = new Set();
     const r = this.r, raiz = (this.raiz = this.organo("corona", null, V(), Q(), V()));
     this.base.add(raiz.obj); this.corona(raiz, etapa);
-    const plan = [[["primocana", 2, .16, .24]], [["primocana", 5, .95, 1.35]], [["floricana", 4, 1.55, 1.85], ["primocana", 3, .28, .5]],
-      [["floricana", 4, 1.55, 1.85], ["primocana", 4, .8, 1.15]], [["floricana", 4, 1.55, 1.85], ["primocana", 5, 1.2, 1.5]], [["floricana", 5, 1.55, 1.95]]][etapa];
+    const plan = [[["primocana", 2, .16, .24]], [["primocana", 5, .95, 1.35]], [["floricana", 3, .84, 1], ["primocana", 3, .28, .5]],
+      [["floricana", 3, .84, 1], ["primocana", 3, .8, 1.15]], [["floricana", 3, .84, 1], ["primocana", 4, 1.2, 1.5]], [["floricana", 4, .84, 1]]][etapa];
     const total = plan.reduce((s, p) => s + p[1], 0); let k = 0; const giro = r() * 6.28;
     for (const [tipo, n, a, b] of plan) for (let i = 0; i < n; i++, k++) this.cana(raiz, tipo, a + (b - a) * r(), giro + k * 2.4 + r() * .4, etapa, .018 + .05 * Math.sqrt((k + .5) / total));
     this.aplicarOcultos(); this.separar(this.separacion); this.sincronizar(raiz);
@@ -85,34 +92,55 @@ export class Planta {
       const g = new THREE.CircleGeometry(k.r * .995, 20), q = Q().setFromUnitVectors(V(0, 0, 1), k.t.clone().multiplyScalar(s));
       g.applyQuaternion(q); g.translate(k.p.x + k.t.x * s * 2e-4, k.p.y + k.t.y * s * 2e-4, k.p.z + k.t.z * s * 2e-4);
       const m = this.malla(o, g, visible ? this.mat.corte[this.madera(o) ? "floricana" : "primocana"] : this.mat[o.tipo]); m.userData.corte = visible; };
-    if (o.tipo !== "raiz") { tapa(o.m[o.m.length - 1], 1, o.cortado); if (o.suelto) tapa(o.m[0], -1, true); }
+    if (o.tipo !== "raiz") { if (o.cortado || !["lateral", "ramillete"].includes(o.tipo)) tapa(o.m[o.m.length - 1], 1, o.cortado); if (o.suelto) tapa(o.m[0], -1, true); }
   }
   madera(o) { return o.tipo === "floricana"; }
 
+  // Nudos de una floricaña a partir de la caña patrón. La primera es la caña medida, tal cual; las
+  // demás siguen el mismo patrón con variación, para que no salgan calcadas.
+  nudosDe(escala, exacta) {
+    const r = this.r, out = []; let antes = 0, s = 0;
+    for (const [h, ...ye] of CANA) { s += (h - antes) * (exacta ? 1 : escala * (.85 + r() * .3)); antes = h; out.push({ s, yemas: ye.map(([l, t]) => ({ l: exacta ? l : l * escala * (.8 + r() * .4), t })) }); }
+    if (!exacta) for (const n of out) if (n.yemas.length > 1 && r() < .4) n.yemas.reverse();
+    return out;
+  }
   cana(raiz, tipo, largo, az, etapa, radio) {
-    const r = this.r, n = 30, pts = [], fuera = V(Math.cos(az), 0, Math.sin(az)), p = fuera.clone().multiplyScalar(radio); p.y = -.004;
-    const flori = tipo === "floricana", d = V(fuera.x * (.10 + r() * .16), 1, fuera.z * (.10 + r() * .16)).normalize(), cae = (flori ? .055 : .022) * largo, r0 = (flori ? .0062 : .0066) * (largo < .3 ? .5 : largo < .6 ? .75 : 1) * (.9 + r() * .25);
-    for (let i = 0; i <= n; i++) {
-      const f = i / n; pts.push({ p: p.clone(), r: r0 * (1 - f * (flori ? .5 : .72)), s: f * largo });
-      d.addScaledVector(fuera, cae * f * f * 1.6); d.x += (r() - .5) * .035; d.z += (r() - .5) * .035; if (flori) d.y -= .05 * f * f; d.normalize(); p.addScaledVector(d, largo / n);
-    }
+    const r = this.r, flori = tipo === "floricana", exacta = flori && !this.medidaPuesta, nudos = flori ? this.nudosDe(largo, exacta) : null; if (flori) { this.medidaPuesta = true; largo = nudos[nudos.length - 1].s; }
+    const pts = [], fuera = V(Math.cos(az), 0, Math.sin(az)), p = fuera.clone().multiplyScalar(radio); p.y = -.004;
+    const ab = flori ? .05 + r() * .09 : .10 + r() * .16, d = V(fuera.x * ab, 1, fuera.z * ab).normalize(), r0 = (flori ? .0070 : .0066) * (largo < .3 ? .5 : largo < .6 ? .75 : 1) * (.9 + r() * .25);
+    // puntos de la caña: en la floricaña, uno en cada nudo (más grueso y con un leve quiebre) y dos por entrenudo
+    const ss = [0]; if (flori) { let a = 0; for (const n of nudos) { ss.push(a + (n.s - a) * .34, a + (n.s - a) * .72, n.s); a = n.s; } } else for (let i = 1; i <= 30; i++) ss.push(i / 30 * largo);
+    ss.forEach((s, i) => {
+      const f = s / largo, ds = i ? s - ss[i - 1] : 0, nudo = flori && i && i % 3 === 0; if (i) p.addScaledVector(d, ds);
+      pts.push({ p: p.clone(), r: r0 * (1 - f * (flori ? .62 : .72)) * (nudo ? 1.17 : 1), s });
+      const k = ds / largo * 30, cae = (flori ? .034 : .022) * largo; d.addScaledVector(fuera, cae * f * f * 1.6 * k); if (flori) { d.y -= .075 * f * f * k; if (nudo) { d.x += (r() - .5) * .06; d.z += (r() - .5) * .06; } } else { d.x += (r() - .5) * .035; d.z += (r() - .5) * .035; } d.normalize();
+    });
     if (flori && this.amarre) this.conducir(pts, largo);
     const o = this.tallo(tipo, raiz, V(), Q(), fuera.clone().setY(.12), pts, 9); o.atada = flori && this.amarre;
-    for (let i = 0, k = flori ? 26 : 80 * largo; i < k; i++) this.espina(o, r() * largo * .9 + .01, r() * 6.28);
+    for (let i = 0, k = flori ? 34 : 80 * largo; i < k; i++) this.espina(o, r() * largo * .9 + .01, r() * 6.28);
     let g = r() * 6.28;
-    if (!flori) {
-      const paso = largo < .3 ? .035 : .062;
-      for (let s = largo < .3 ? .03 : .10; s < largo - .006; s += paso * (.8 + r() * .4), g += 2.4) {
+    if (!flori) {                          // entrenudos cortos en la base, largos al medio y apretados en la punta, que sigue creciendo
+      for (let s = largo < .3 ? .03 : .05; s < largo - .006; g += 2.513) {
         const f = s / largo, k = f > .8 ? 1 - (f - .8) * 3.4 : f < .15 ? .75 : 1;
         this.hoja(o, s, g, .112 * k * (largo < .3 ? .55 : largo < .6 ? .8 : 1) * (.88 + r() * .25), f < .85 && largo > .3 ? 5 : 3, f > .84 ? 1 : 0, f > .88 ? 1.1 : .55);
+        s += Math.max(.010, Math.min((largo < .6 ? .04 : .05) + s * .07, (largo - s) * .28)) * (.85 + r() * .3);
       }
-    } else if (etapa === 5) {              // invierno: caña podada, solo yemas hinchadas
-      for (let s = .10 + r() * .05; s < largo - .02; s += .075 + r() * .03, g += 2.4) for (const k of [0, .7]) this.hoja(o, s, g + k, .020 + r() * .014, 3, 1, 1.4);
-    } else {
-      const seca = etapa === 4;
-      for (let s = largo * .26; s < largo - .02; s += .112 + r() * .05, g += 2.4) this.lateral(o, s, g, (.20 + r() * .14) * (1.12 - s / largo * .35), etapa, seca);
+      return o;
     }
+    o.nudos = nudos; o.medida = exacta && MEDIDA; const seca = etapa === 4;
+    nudos.forEach((n, i) => { g += 2.513;        // filotaxia 2/5; la segunda yema sale al lado de la primera, en el mismo nudo
+      if (i === nudos.length - 1) { if (etapa === 5) this.hoja(o, n.s - .001, g, .022, 3, 1, 1.6); else if (!seca) this.hoja(o, n.s - .001, g, .05, 3, 1, 1.6); return; }
+      n.yemas.forEach(({ l, t }, j) => { const a = g + (n.yemas.length > 1 ? (j ? .4 : -.4) : 0); let h;
+        if (!t) return this.yema(o, n.s, a);
+        if (etapa === 5) { this.yema(o, n.s, a); if (l > .15 || r() < .4) this.hoja(o, n.s, a, .016 + r() * .012, 3, 1, 1.4); return; }
+        if (l < .05) { if (!seca) h = this.hoja(o, n.s, a, .03 + l * .6, 3, 1, 1.2); } else h = this.lateral(o, n.s, a, l, etapa, seca, t === "P");
+        if (h) h.nota = { n: i + 1, alt: n.s, ent: n.s - (i ? nudos[i - 1].s : 0), largo: l, t, real: o.medida };
+      }); });
     return o;
+  }
+  yema(o, s, a) {                          // yema dormida: cono café pegado a la caña
+    const k = F.enS(o.m, s), n = k.n.clone().multiplyScalar(Math.cos(a)).addScaledVector(k.b, Math.sin(a));
+    this.b.aguijon.poner(o, M().compose(k.p.clone().addScaledVector(n, k.r * .85), Q().setFromUnitVectors(UP, n.clone().addScaledVector(k.t, .9).normalize()), V(.0095, .0085, .0095)), new THREE.Color("#7a4a30")); o.copias[o.copias.length - 1].s = s;
   }
   // Amarre: las floricañas se juntan, suben derechas y en el alambre de arriba se acuestan,
   // todas hacia el mismo lado (a lo largo de la hilera, +z).
@@ -151,20 +179,22 @@ export class Planta {
   // Lateral frutal, como en las fotos de terreno: nudos cada vez más cortos hacia la punta. En los
   // de abajo, una hoja y de su axila un ramillete de 2 o 3 frutos; en la punta, frutos solos muy
   // juntos y el terminal, que madura primero. La madurez avanza de la punta hacia la caña.
-  lateral(cana, s, a, largo, etapa, seca) {
-    const r = this.r, u = this.union(cana, s, a, .75), pts = [], n = 14, d = V(0, 1, 0), p = V(), abajo = V(0, -1, 0).applyQuaternion(u.q.clone().invert()), peso = etapa >= 3 ? .10 : .045;
-    for (let i = 0; i <= n; i++) { const f = i / n; pts.push({ p: p.clone(), r: .0027 * (1 - f * .6), s: f * largo }); d.addScaledVector(abajo, peso * f); d.x += (r() - .5) * .09; d.z += (r() - .5) * .07; d.normalize(); p.addScaledVector(d, largo / n); }
+  lateral(cana, s, a, largo, etapa, seca, fruta = true) {
+    const r = this.r, u = this.union(cana, s, a, .75), pts = [], n = Math.round(9 + largo * 14), d = V(0, 1, 0), p = V(), abajo = V(0, -1, 0).applyQuaternion(u.q.clone().invert()), peso = (etapa >= 3 && fruta ? 1.5 : .65) * Math.min(1.5, Math.max(.35, largo / .32)) / n;
+    for (let i = 0; i <= n; i++) { const f = i / n; pts.push({ p: p.clone(), r: (.0019 + largo * .0024) * (1 - f * .6), s: f * largo }); d.addScaledVector(abajo, peso * f); d.x += (r() - .5) * 1.1 / n; d.z += (r() - .5) * .9 / n; d.normalize(); p.addScaledVector(d, largo / n); }
     const o = this.tallo("lateral", cana, u.p, u.q, u.dir, pts, 6); o.s = s; o.seco = seca;
-    const nudos = [.10, .28, .45, .60, .72, .81, .88, .94], N = nudos.length, avance = r() * .16; let g = r() * 6.28;
+    // nudos contados desde la punta: 8 mm entre los últimos y hasta 6 cm abajo
+    const nudos = []; for (let e = largo - .008, i = 0; e > .012; i++) { nudos.push(e); e -= [.009, .012, .017, .026, .036, .046][i] ?? .058; }
+    const nf = !fruta ? 0 : largo < .12 ? 1 : largo < .25 ? 3 : largo < .40 ? 5 : 7, avance = r() * .16; let g = r() * 6.28;
     nudos.forEach((e, i) => {
-      g += 2.4; const L = [.098, .105, .096, .080, .056, .038, .026, .018][i] * (.9 + r() * .2);
-      if (!seca || i < 3) this.hojaL(o, largo * e, g, L, seca, i < 4 ? 3 : 1);
-      if (i < 1 || (i === 1 && r() < .35)) return;
-      const m = F.enS(o.m, largo * e), lado = m.n.clone().multiplyScalar(Math.cos(g + .5)).addScaledVector(m.b, Math.sin(g + .5)), mad = this.madura(etapa, (etapa === 2 ? 1 : .87) - (N - i) * .088 + avance + (r() - .5) * .10);
-      if (i < 5) this.ramillete(o, m, lado, (.074 - i * .009) * (.85 + r() * .35), etapa, mad, abajo, i < 4 && r() < .8 ? 2 : 1);
-      else this.organoFloral(o, m, this.haciaAbajo(lado.multiplyScalar(.75).addScaledVector(m.t, .9), abajo, etapa, mad), .017 + r() * .009, etapa, mad, e);
+      g += 2.513; const L = Math.min(.105, .018 + i * .0125) * Math.min(1, .55 + largo * 1.6) * (.9 + r() * .2);
+      if (!seca || i > nudos.length - 3) this.hojaL(o, e, g, L, seca, i > 3 ? 3 : 1);
+      if (i >= nf) return;
+      const m = F.enS(o.m, e), lado = m.n.clone().multiplyScalar(Math.cos(g + .5)).addScaledVector(m.b, Math.sin(g + .5)), mad = this.madura(etapa, (etapa === 2 ? 1 : .87) - (i + 1) * .088 + avance + (r() - .5) * .10);
+      if (i > 2) this.ramillete(o, m, lado, (.030 + i * .008) * (.85 + r() * .35), etapa, mad, abajo, i > 4 && r() < .5 ? 2 : 1);
+      else this.organoFloral(o, m, this.haciaAbajo(lado.multiplyScalar(.75).addScaledVector(m.t, .9), abajo, etapa, mad), .017 + r() * .009, etapa, mad);
     });
-    const m = F.enS(o.m, largo); this.organoFloral(o, m, this.haciaAbajo(m.t.clone(), abajo, etapa, 1), .014 + r() * .006, etapa, this.madura(etapa, (etapa === 2 ? 1 : .87) + avance), 1);
+    if (fruta) { const m = F.enS(o.m, largo); this.organoFloral(o, m, this.haciaAbajo(m.t.clone(), abajo, etapa, 1), .014 + r() * .006, etapa, this.madura(etapa, (etapa === 2 ? 1 : .87) + avance)); }
     return o;
   }
   madura(etapa, m) { return etapa === 3 ? Math.min(1, Math.max(.04, m)) : etapa === 2 ? m : 0; }
