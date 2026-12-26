@@ -18,6 +18,11 @@ const TONOS = [[.05, "#84974f"], [.32, "#adb562"], [.48, "#dfcb80"], [.60, "#eda
 const ZONA = [[0, "#dfe3c0"], [.6, "#efe9cc"], [.74, "#ecd88c"], [.88, "#e5ae4e"], [1, "#d97f2c"]];
 function tono(t, m) { let i = 1; while (i < t.length - 1 && m > t[i][0]) i++; const [a, x] = t[i - 1], [b, y] = t[i]; return new THREE.Color(x).lerp(new THREE.Color(y), Math.min(1, Math.max(0, (m - a) / (b - a)))); }
 
+// Peso del fruto maduro: entre 3 y 3,7 g, distinto en cada uno. De ahí sale su tamaño: el volumen de
+// la forma (0,619 con escala 1, ya sin el hueco del receptáculo) por 0,8 g/cm³, que descuenta los
+// espacios entre drupéolas. Un fruto de 3,35 g mide cerca de 2 cm.
+const PESO = [3, 3.7], escalaDe = (gramos) => Math.cbrt(gramos / (.619 * .8 * 1e6));
+
 class Banco {                          // muchas copias de una misma forma en un solo dibujo
   constructor(escena, geo, mat, max) {
     this.m = new THREE.InstancedMesh(geo, mat, max); this.m.frustumCulled = false; this.m.castShadow = this.m.receiveShadow = true;
@@ -229,16 +234,16 @@ export class Planta {
     const x = V().crossVectors(y, UP).normalize(), q = Q().setFromRotationMatrix(M().makeBasis(x, y, V().crossVectors(x, y))); h.q.copy(qp).invert().multiply(q); h.obj.quaternion.copy(h.q); return h;
   }
   organoFloral(o, m, dir, l, v) {           // v: 0-1 botón, 1-1,25 flor abierta, 1,25-2 fruto verde, 2-3 maduración
-    const r = this.r, est = this.est, q = Q().setFromUnitVectors(UP, dir).multiply(Q().setFromAxisAngle(UP, r() * 6.28)), T = .0235 * (.9 + r() * .2), blanco = new THREE.Color(1, 1, 1), azarCosecha = r(); if (v < 1) l *= .25 + .75 * v;
+    const r = this.r, est = this.est, q = Q().setFromUnitVectors(UP, dir).multiply(Q().setFromAxisAngle(UP, r() * 6.28)), peso = PESO[0] + (PESO[1] - PESO[0]) * r(), T = escalaDe(peso) / 1.22, blanco = new THREE.Color(1, 1, 1), azarCosecha = r(); if (v < 1) l *= .25 + .75 * v;
     const punta = (k) => M().compose(V(0, l, 0), Q(), V(k, k, k)), tipo = v < 1 ? "boton" : v < 1.25 ? "flor" : "receptaculo", x = this.organo(tipo, o, m.p, q, dir); x.s = m.s;
     const cuelga = v > .60 && v < 1.5 && !est.seca; if (cuelga) { l *= 1.25; this.b.gancho.poner(x, M().makeScale(l, l, l), blanco); } else this.b.peciolo.poner(x, M().compose(V(), Q(), V(.0008, l, .0008)), new THREE.Color(est.seca ? "#a07c4a" : "#8aa556"));
     if (tipo === "flor") return this.b.flor.poner(x, punta(.0215), blanco);
     if (tipo === "boton") { if (v > .88) return this.b.globo.poner(x, punta(.0205), blanco); return this.b.boton.poner(x, punta(.009 + .0125 * v), new THREE.Color(1, 1, 1).lerp(new THREE.Color(v > .72 ? "#e0a58e" : "#d9f0b4"), .55)); }
     if (v < 1.82 && !est.seca) this.b.anteras.poner(x, punta(.0215), new THREE.Color(1, 1, 1).lerp(new THREE.Color("#a97b52"), Math.min(1, (v - 1.25) / .4)));
-    const maduro = Math.max(0, v - 2), ja = Math.min(1, (v - 1.25) / .75), t = T * (v < 2 ? .16 + .50 * ja : .66 + Math.min(1, maduro * 1.05) * .56);
+    const maduro = Math.max(0, v - 2), ja = Math.min(1, (v - 1.25) / .75), t = T * (v < 2 ? .16 + .50 * ja : .66 + Math.min(1, maduro / .72) * .56);
     this.b.caliz.poner(x, punta(.019), est.seca ? new THREE.Color("#c9a86a") : blanco); this.b.receptaculo.poner(x, punta(Math.min(T * .98, t * 1.3)), est.seca ? new THREE.Color("#94714a") : tono(ZONA, maduro)); x.zona = tono(ZONA, maduro);
     if (est.seca || (est.cosecha && maduro > .74 && azarCosecha < est.cosecha)) return;
-    const z = this.organo("fruto", x, V(0, l + .001, 0), Q(), V(0, 1, 0)); z.s = 0; z.madurez = maduro; z.zona = x.zona; z.color = tono(TONOS, maduro); this.b.fruto.poner(z, M().makeScale(t, t, t), z.color);
+    const z = this.organo("fruto", x, V(0, l + .001, 0), Q(), V(0, 1, 0)); z.s = 0; z.madurez = maduro; z.peso = peso; z.zona = x.zona; z.color = tono(TONOS, maduro); this.b.fruto.poner(z, M().makeScale(t, t, t), z.color);
   }
 
   // Pasa de sin amarrar a amarrada (o al revés) moviendo cada órgano de donde estaba a su lugar nuevo.

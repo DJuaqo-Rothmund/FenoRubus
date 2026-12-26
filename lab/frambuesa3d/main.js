@@ -98,7 +98,7 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
 
   // Medidas del nudo: cuál es, a qué altura está y cuánto mide su entrenudo
   const cm = (m) => (m * 100).toLocaleString("es-CL", { maximumFractionDigits: 1 }) + " cm";
-  const notaDe = (o) => { if (o.nudos) return ` Tiene ${o.nudos.length} nudos en ${cm(o.nudos[o.nudos.length - 1].s)}.` + (o.medida ? " Es la caña medida en terreno." : ""); const k = o.nota; return k ? ` Nudo ${k.n}, a ${cm(k.alt)} de la base. Entrenudo de ${cm(k.ent)}. ${k.actual ? `${k.t === "P" ? "Lateral con fruta" : "Brote solo de hojas"} de ${cm(k.actual)}${k.largo - k.actual > .004 ? `; llega a ${cm(k.largo)}` : ""}.` : `De esta yema sale un ${k.t === "P" ? "lateral con fruta" : "brote solo de hojas"} de ${cm(k.largo)}.`}${k.real ? " Medido en terreno." : ""}` : ""; };
+  const notaDe = (o) => { if (o.peso) return ` ${o.madurez > .72 ? "Pesa" : "Maduro pesará"} ${o.peso.toLocaleString("es-CL", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} g.`; if (o.nudos) return ` Tiene ${o.nudos.length} nudos en ${cm(o.nudos[o.nudos.length - 1].s)}.` + (o.medida ? " Es la caña medida en terreno." : ""); const k = o.nota; return k ? ` Nudo ${k.n}, a ${cm(k.alt)} de la base. Entrenudo de ${cm(k.ent)}. ${k.actual ? `${k.t === "P" ? "Lateral con fruta" : "Brote solo de hojas"} de ${cm(k.actual)}${k.largo - k.actual > .004 ? `; llega a ${cm(k.largo)}` : ""}.` : `De esta yema sale un ${k.t === "P" ? "lateral con fruta" : "brote solo de hojas"} de ${cm(k.largo)}.`}${k.real ? " Medido en terreno." : ""}` : ""; };
 
   // ================================================================ planta, historia y deshacer
   const planta = new Planta(esc, mat);
