@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><title>Frambuesa 3D</title>
-<meta name="claude:search" content="Simulador 3D interactivo de una planta de frambuesa sobre un camellón con mulch. Se gira, se poda con tijeras, se arrancan hojas, flores, frutos y cañas, y se corta y mueve el plástico con física. Una lupa desarma la flor, el fruto, la hoja y el interior de la caña. Muestra un corte de terreno bajo un cielo claro con herramientas abajo.">
+<meta name="claude:search" content="Simulador 3D interactivo de una planta de frambuesa sobre un camellón con mulch. Se gira, se poda con tijeras, se arrancan hojas, flores, frutos y cañas, se corta y mueve el mulch con física, y se ponen alambres para amarrar las cañas. Una lupa desarma la flor, el fruto, la hoja y el interior de la caña. Muestra un corte de terreno bajo un cielo claro con herramientas abajo.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&display=swap">
 <style>
@@ -57,6 +57,7 @@ label.rango{display:grid;gap:2px}input[type=range]{width:100%;height:32px;accent
 <div id="ficha" class="caja" hidden><div id="ruta"></div><h2 id="fn"></h2><p id="ft"></p><div class="fila" id="fa"></div><button class="cerrar" id="fx" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
 <div id="panel" class="caja" hidden>
 <section><div class="fila"><button class="fuerte" id="regenerar">Regenerar planta</button><button id="cero">Partir de cero</button></div><div class="fila"><button id="mulchnuevo">Mulch nuevo</button><button id="limpiar">Limpiar lo caído</button></div></section>
+<section><h2>Conducción</h2><div class="fila"><button id="alambres">Poner alambres</button><button id="amarrar">Amarrar floricañas</button></div></section>
 <section><h2>Etapa</h2><div id="etapas"></div></section>
 <section><label class="rango"><span>Separar las partes</span><input type="range" id="despiece" min="0" max="1" step=".01" value="0"></label></section>
 <section><h2>Mostrar</h2><div class="capas" id="capas"></div></section>

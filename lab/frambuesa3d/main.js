@@ -2,7 +2,7 @@ import * as THREE from "./three.min.js";
 import * as X from "./texturas.js";
 import { ALTO, ANCHO, LARGO, BORDE, HOYO, camellon, suelo } from "./terreno.js";
 import { Mulch } from "./mulch.js";
-import { Planta, ETAPAS, TIRON } from "./planta.js";
+import { Planta, ETAPAS, ORDEN, ALAMBRE, TIRON } from "./planta.js";
 import { enS, mapaFruto } from "./formas.js";
 import { armar, separar } from "./lupa.js";
 import { PARTES, madurez } from "./datos.js";
@@ -39,13 +39,13 @@ vec4 wp=modelMatrix*mvPosition;float hh=max(0.0,wp.y-.45);wp.xz+=vec2(sin(uT*1.2
 mvPosition=viewMatrix*wp;gl_Position=projectionMatrix*mvPosition;`); extra?.(s); }; return m; };
   const std = (o) => new THREE.MeshStandardMaterial(o), mf = mapaFruto(), th = X.hoja(), cf = X.corteza("floricana"), cp = X.corteza("primocana"), tt = X.tierra();
   const mat = { ancho: th.ancho,
-    hoja: viento(std({ map: th.color, bumpMap: th.relieve, bumpScale: 1.6, alphaTest: .4, alphaToCoverage: true, roughness: .58, side: THREE.DoubleSide }), (s) => { // envés blanquecino y algo de luz que traspasa
+    hoja: viento(std({ map: th.color, bumpMap: th.relieve, bumpScale: 2.6, alphaTest: .4, alphaToCoverage: true, roughness: .58, side: THREE.DoubleSide }), (s) => { // envés blanquecino y algo de luz que traspasa
       s.fragmentShader = s.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
 if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.50,.57,.44)*(.72+l*1.6),.82);}`).replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vec3(.10,.13,.03);"); }),
     verde: viento(std({ color: "#fff", roughness: .6 })), aguijon: viento(std({ color: "#fff", roughness: .5 })), flor: viento(std({ vertexColors: true, roughness: .62, side: THREE.DoubleSide })),
     fruto: viento(new THREE.MeshPhysicalMaterial({ map: mf[0], bumpMap: mf[1], bumpScale: 5, vertexColors: true, roughness: .36, clearcoat: .3, clearcoatRoughness: .4, sheen: .12, sheenRoughness: .6, sheenColor: new THREE.Color("#ffb3bf"), side: THREE.DoubleSide })),
     floricana: viento(std({ map: cf.color, bumpMap: cf.relieve, bumpScale: 1.4, roughness: .85 })), primocana: viento(std({ map: cp.color, bumpMap: cp.relieve, bumpScale: .5, roughness: .55 })),
-    lateral: viento(std({ map: cp.color, roughness: .6 })), raiz: std({ color: "#a98458", roughness: .9 }), resalte: viento(std({ color: "#f5cf52", emissive: "#7a5c00", roughness: .5 })),
+    lateral: viento(std({ map: cp.color, color: "#f2dccb", roughness: .6 })), ramillete: viento(std({ color: "#8fa65a", roughness: .6 })), receptaculo: viento(std({ vertexColors: true, bumpMap: mf[1], bumpScale: 2.2, roughness: .75, side: THREE.DoubleSide })), raiz: std({ color: "#a98458", roughness: .9 }), resalte: viento(std({ color: "#f5cf52", emissive: "#7a5c00", roughness: .5 })),
     corte: { floricana: viento(std({ map: X.seccion("floricana"), roughness: .7 })), primocana: viento(std({ map: X.seccion("primocana"), roughness: .55 })) } };
 
   // ================================================================ camellón (dos mitades: la de adelante se puede sacar)
@@ -69,35 +69,51 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
     m.castShadow = m.receiveShadow = true; m.raycast = () => {}; esc.add(m); }
 
   // ================================================================ mulch
-  const mulch = new Mulch(), corteDelante = new THREE.Plane(V(0, 0, -1), 0), PLAST = { negro: ["Negro", "#15171a", .34], plata: ["Plateado", "#aeb4b8", .3], blanco: ["Blanco", "#e4e6e2", .42] };
-  const mplast = std({ color: PLAST.negro[1], roughness: .34, bumpMap: X.arrugas(), bumpScale: 1.1, side: THREE.DoubleSide, envMapIntensity: 1.5 });
+  const mulch = new Mulch(), corteDelante = new THREE.Plane(V(0, 0, -1), 0), PLAST = { malla: ["Malla", "#ffffff", .62], negro: ["Plástico negro", "#15171a", .34], plata: ["Plateado", "#aeb4b8", .3], blanco: ["Blanco", "#e4e6e2", .42] };
+  const mplast = std({ color: PLAST.negro[1], roughness: .34, bumpMap: null, bumpScale: 1.1, side: THREE.DoubleSide, envMapIntensity: 1.5 });
+  const trama = X.malla(), pliegues = X.arrugas();
   mplast.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\nif(!gl_FrontFacing)diffuseColor.rgb=vec3(.010,.011,.012);"); };
   let gm = null, vm = -1, mmulch = new THREE.Mesh(new THREE.BufferGeometry(), mplast); mmulch.castShadow = mmulch.receiveShadow = true; mmulch.frustumCulled = false; mmulch.userData.mulch = true; esc.add(mmulch);
   const verMulch = () => {
     if (vm !== mulch.version) { vm = mulch.version; gm?.dispose(); gm = new THREE.BufferGeometry(); gm.setAttribute("position", new THREE.BufferAttribute(mulch.pos.slice(0, mulch.n * 3), 3)); gm.setAttribute("uv", new THREE.BufferAttribute(mulch.uv.slice(0, mulch.n * 2), 2)); gm.setIndex(mulch.tris.flat()); mmulch.geometry = gm; }
     gm.attributes.position.array.set(mulch.pos.subarray(0, mulch.n * 3)); gm.attributes.position.needsUpdate = true; gm.computeVertexNormals(); gm.boundingSphere = new THREE.Sphere(V(0, .4, 0), 9); };
 
+  // ================================================================ conducción: postes, alambres y pita
+  const guia = new THREE.Group(), pita = new THREE.Group(); esc.add(guia, pita); guia.visible = pita.visible = false;
+  { const palo = std({ color: "#bfa981", bumpMap: cf.relieve, bumpScale: 1.2, roughness: .92 }), acero = std({ color: "#aab4ba", metalness: .85, roughness: .35 }), zf = LARGO / 2 - .07, H = ALTO + ALAMBRE.arriba;
+    for (const z of [-zf, zf]) { const g = new THREE.CylinderGeometry(.042, .046, H + .20 - .06, 16); g.translate(0, (H + .20 + .06) / 2, z); g.attributes.uv.array.forEach((v, i, a) => { if (i % 2) a[i] = v * 7; }); guia.add(new THREE.Mesh(g, palo)); }
+    const hilo = (x, y) => { const g = new THREE.CylinderGeometry(.0024, .0024, LARGO, 6); g.rotateX(Math.PI / 2); g.translate(x, y, 0); guia.add(new THREE.Mesh(g, acero)); }; hilo(0, H); hilo(-.052, ALTO + ALAMBRE.medio); hilo(.052, ALTO + ALAMBRE.medio);
+    guia.children.forEach((m) => { m.castShadow = m.receiveShadow = true; m.raycast = () => {}; }); }
+  const atar = () => {                  // lazadas de pita blanca alrededor de las cañas, donde de verdad pasan
+    pita.children.slice().forEach((m) => { m.geometry.dispose(); pita.remove(m); }); const blanco = std({ color: "#f3f1e8", roughness: .7 }), cs = [...planta.org.values()].filter((o) => o.atada && !o.cuerpo && o.padre), r = X.azar(5); if (!cs.length) return;
+    const lazo = (s, alambre) => { const ps = cs.filter((o) => o.m[o.m.length - 1].s > s && o.m[0].s < s).map((o) => { const k = enS(o.m, s); return { p: o.obj.localToWorld(k.p.clone()), t: k.t, r: k.r }; }); if (!ps.length) return; if (alambre) ps.push({ p: V(0, ALTO + ALAMBRE.arriba, ps[0].p.z), t: ps[0].t, r: .002 });
+      const c = V(), t = V(); ps.forEach((k) => { c.add(k.p); t.add(k.t); }); c.divideScalar(ps.length); t.normalize(); const q = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), t), inv = q.clone().invert(), l = ps.map((k) => k.p.clone().sub(c).applyQuaternion(inv));
+      for (let v = 0; v < 2; v++) { const pts = []; for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283; let m = 0; l.forEach((k, j) => { m = Math.max(m, k.x * Math.cos(a) + k.y * Math.sin(a) + ps[j].r); }); m += .0022; pts.push(V(Math.cos(a) * m, Math.sin(a) * m, (v - .5) * .006 + Math.sin(a * 2 + v) * .003).applyQuaternion(q).add(c)); } const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 44, .0021, 5, true); pita.add(new THREE.Mesh(g, blanco)); if (v) for (const d of [1, -1]) pita.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([pts[0], pts[0].clone().add(V(.012, .004, d * .010)), pts[0].clone().add(V(.022, -.018 - r() * .02, d * .018))]), 10, .0018, 5), blanco)); } };
+    lazo(ALAMBRE.atado); lazo(ALAMBRE.medio); const A = ALAMBRE.arriba - .17, a = A + .267; lazo(A - .12); [.02, .17, .32, .47].forEach((d) => lazo(a + d, true)); pita.children.forEach((m) => { m.castShadow = true; m.raycast = () => {}; }); };
+
   // ================================================================ planta, historia y deshacer
   const planta = new Planta(esc, mat);
-  let semilla = previo?.semilla || 4, etapa = previo?.etapa ?? 3, ops = [], sombra = 2, crece = 0;
+  let semilla = previo?.semilla || 4, etapa = previo?.etapa ?? 3, amarre = !!previo?.amarre, ops = [], sombra = 2, crece = 0;
   const historia = [];                  // {ops} o {mulch: copia}
   const hacer = (op, vivo) => {         // una acción sobre la planta; vivo: lo que se suelta cae de verdad
     const o = planta.org.get(op.id); if (!o) return null;
     let q = o; if (op.s !== undefined) { q = planta.cortar(o, op.s); if (!q) return null; }
     let raiz = o; while (raiz.padre) raiz = raiz.padre;
     const c = planta.soltar(q); planta.sincronizar(q); if (raiz.cuerpo && raiz !== q) raiz.cuerpo.medir();
+    if (vivo && q.atada && amarre && q !== o) c.colgado = true;            // cortada, pero todavía atada al alambre
     if (!vivo) planta.quitar(c); return c;
   };
   const accion = (op) => { historia.push({ ops: ops.slice() }); if (historia.length > 40) historia.shift(); const c = hacer(op, true); if (!c) { historia.pop(); return null; } ops.push(op); sombra = 2; botones(); return c; };
-  const rehacer = () => { planta.crear(semilla, etapa); for (const op of ops) hacer(op, false); sombra = 2; elegir(null); };
+  const rehacer = () => { planta.crear(semilla, etapa, amarre); for (const op of ops) hacer(op, false); if (amarre) atar(); pita.visible = amarre && !planta.viaje; sombra = 2; elegir(null); };
+  const conFlori = () => etapa >= 2, amarrar = (si) => { if (si) { guia.visible = true; if (!conFlori()) { etapa = 5; ops = []; planta.crear(semilla, etapa, false); } } amarre = si; const f = planta.foto(); rehacer(); if (!QUIETO) { planta.transicion(f); pita.visible = false; } botones(); };
   const recordarMulch = () => { historia.push({ mulch: mulch.copia() }); if (historia.filter((h) => h.mulch).length > 12) historia.splice(historia.findIndex((h) => h.mulch), 1); botones(); };
-  const botones = () => { $("deshacer").disabled = !historia.length; $("estado").textContent = ETAPAS[etapa]; [...$("etapas").children].forEach((b, i) => b.setAttribute("aria-pressed", i === etapa)); };
+  const botones = () => { $("deshacer").disabled = !historia.length; $("estado").textContent = ETAPAS[etapa]; [...$("etapas").children].forEach((b, i) => b.setAttribute("aria-pressed", +b.dataset.i === etapa)); $("alambres").setAttribute("aria-pressed", guia.visible); $("alambres").textContent = guia.visible ? "Sacar alambres" : "Poner alambres"; $("amarrar").setAttribute("aria-pressed", amarre); $("amarrar").textContent = amarre ? "Soltar amarras" : "Amarrar floricañas"; };
   $("deshacer").onclick = () => { const h = historia.pop(); if (!h) return; if (h.mulch) mulch.restaurar(h.mulch); else { ops = h.ops; rehacer(); } sombra = 2; botones(); };
-  const nueva = (s, e, animar = true) => { semilla = s; etapa = e; ops = []; historia.splice(0, historia.length, ...historia.filter((h) => h.mulch)); rehacer(); crece = animar && !QUIETO ? .001 : 0; botones(); };
+  const nueva = (s, e, animar = true) => { semilla = s; etapa = e; ops = []; if (!conFlori()) amarre = false; historia.splice(0, historia.length, ...historia.filter((h) => h.mulch)); rehacer(); crece = animar && !QUIETO && !amarre ? .001 : 0; botones(); };
 
   // ================================================================ cámara
-  const orb = { c: V(0, .74, 0), d: 4.3, a: .55, b: .17, va: 0, vb: 0 }, orbL = { c: V(), d: 5, a: .5, b: .35, va: 0, vb: 0 }; let lupa = null, orbita = orb;
-  const encuadre = () => { const w = innerWidth, h = innerHeight; gl.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); orb.d = Math.max(4.1, 2.25 / Math.min(1, w / h) + 1.9); };
+  const orb = { c: V(0, .90, 0), d: 4.9, a: .55, b: .17, va: 0, vb: 0 }, orbL = { c: V(), d: 5, a: .5, b: .35, va: 0, vb: 0 }; let lupa = null, orbita = orb;
+  const encuadre = () => { const w = innerWidth, h = innerHeight; gl.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); orb.d = Math.max(4.7, 2.45 / Math.min(1, w / h) + 2.1); };
   addEventListener("resize", encuadre); encuadre();
   const camara = () => { const o = orbita, cb = Math.cos(o.b); cam.position.set(o.c.x + Math.sin(o.a) * cb * o.d, o.c.y + Math.sin(o.b) * o.d, o.c.z + Math.cos(o.a) * cb * o.d); if (!lupa) { const h = suelo(cam.position.x, cam.position.z); if (cam.position.y < h + .05) cam.position.y = h + .05; } cam.lookAt(o.c); if (despejar && (lupa || o.d > .7 && !meta)) despejar = 0; const n = despejar ? Math.max(.02, o.d - despejar) : .02; if (n !== cam.near) { cam.near = n; cam.updateProjectionMatrix(); } };
 
@@ -176,7 +192,7 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
     else if (g.tijera) apuntarTijera(x, y);
     else if (g.corta) { const pasos = Math.max(1, Math.ceil(Math.hypot(x - g.x, y - g.y) / 14)); for (let i = 1; i <= pasos; i++) { const h = apuntar(g.x + (x - g.x) * i / pasos, g.y + (y - g.y) * i / pasos).intersectObject(g.foto, false)[0]; if (!h) { mulch.ultimo = -1; g.uv = null; continue; } const uv = [h.uv.x, h.uv.y]; if (g.uv && Math.hypot(uv[0] - g.uv[0], uv[1] - g.uv[1]) > .004) { if (!g.hizo && mulch.ultimo < 0) { const b = mulch.bordeCerca(g.uv); if (b) { mulch.cortar(b, g.uv); } } if (mulch.cortar(g.uv, uv)) g.hizo = 1; g.uv = uv; } else if (!g.uv) g.uv = uv; } g.x = x; g.y = y; punta(x, y, "", 5 + 9 * Math.abs(Math.sin(performance.now() / 90))); }
     else { const p = enPlano(x, y); if (!p) return; if (g.mulch) { mulch.agarre.meta = [p.x, Math.max(p.y, -.2), p.z]; }
-      else if (g.cuerpo) g.cuerpo.tirar.meta.copy(p); else if (g.dobla) { const o = g.o, l = p.distanceTo(g.p); planta.doblar(o, g.p, p, { floricana: .32, primocana: .42, lateral: .6 }[o.tipo] ?? 1.1); g.lejos = l; sombra = 2; const lim = (TIRON[o.tipo] || .06) * (o.tipo === "fruto" ? (o.madurez > .72 ? .45 : 1.5) : 1); if (l > lim) { g.dobla = 0; const c = accion({ id: o.id }); if (c) { agarrar(c, o.obj.getWorldPosition(V()).lerp(p, .2)); c.tirar.meta.copy(p); navigator.vibrate?.(12); } } } }
+      else if (g.cuerpo) g.cuerpo.tirar.meta.copy(p); else if (g.dobla) { const o = g.o, l = p.distanceTo(g.p); planta.doblar(o, g.p, p, { floricana: o.atada ? .05 : .32, primocana: .42, lateral: .6 }[o.tipo] ?? 1.1); g.lejos = l; sombra = 2; const lim = (TIRON[o.tipo] || .06) * (o.tipo === "fruto" ? (o.madurez > .72 ? .45 : 1.5) : 1); if (l > lim) { g.dobla = 0; const c = accion({ id: o.id }); if (c) { agarrar(c, o.obj.getWorldPosition(V()).lerp(p, .2)); c.tirar.meta.copy(p); navigator.vibrate?.(12); } } } }
   });
   const fin = (e) => {
     if (!dedos.delete(e.pointerId)) return; if (!g) return; const x = e.clientX, y = e.clientY, toque = g.t0 && Math.hypot(x - g.x0, y - g.y0) < 9 && performance.now() - g.t0 < 450 && e.type === "pointerup";
@@ -194,12 +210,12 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
   addEventListener("keydown", (e) => { if (e.key === "Escape") lupa ? cerrarLupa() : elegir(null); if ((e.ctrlKey || e.metaKey) && e.key === "z") { e.preventDefault(); $("deshacer").click(); } });
 
   // después de podar: ofrecer mirar por dentro
-  function verCorte(o) { $("ficha").hidden = false; ayuda(""); $("ruta").textContent = ""; $("fn").textContent = "Corte hecho"; $("ft").textContent = o.tipo === "floricana" ? "En la cara del corte se ve la madera (xilema) alrededor de la médula clara." : "En la cara del corte se ven los haces vasculares alrededor de una médula grande."; $("fa").textContent = "";
+  function verCorte(o) { $("ficha").hidden = false; ayuda(""); $("ruta").textContent = ""; $("fn").textContent = "Corte hecho"; const cuelga = planta.cuerpos.some((c) => c.colgado); $("ft").textContent = cuelga ? "La caña quedó colgando, todavía amarrada al alambre. Sácala con la mano o suelta las amarras." : o.tipo === "floricana" ? "En la cara del corte se ve la madera (xilema) alrededor de la médula clara." : "En la cara del corte se ven los haces vasculares alrededor de una médula grande."; $("fa").textContent = "";
     const b = document.createElement("button"); b.className = "fuerte"; b.textContent = "Ver por dentro"; b.onclick = () => abrirLupa(o); const z = document.createElement("button"); z.textContent = "Acercarse al corte"; z.onclick = () => { elegir(null); const f = o.m[o.m.length - 1]; meta = { c: o.obj.localToWorld(f.p.clone()), d: .13, b: 1.05 }; despejar = .022; }; $("fa").append(b, z); }
 
   // ================================================================ lupa
   let meta = null, despejar = 0;           // despejar: al mirar un corte, lo que está más cerca de la cámara no tapa
-  function abrirLupa(o) { elegir(null); const t = o.tipo === "lateral" ? "primocana" : o.tipo; const g = armar(t, o, mat); lupa = { g, esc: new THREE.Scene(), o }; const n = lupa.esc; n.background = new THREE.Color("#10241a"); n.environment = esc.environment; n.environmentIntensity = .75; const l = new THREE.DirectionalLight("#fff1d6", 2.6); l.position.set(3, 5, 4); n.add(l, g); orbita = orbL; Object.assign(orbL, { a: .5, b: .3, d: g.userData.r * (innerWidth < innerHeight ? 6.6 : 4.6) }); orbL.c.set(0, -.12 * orbL.d * .5, 0);
+  function abrirLupa(o) { elegir(null); const t = ["lateral", "ramillete"].includes(o.tipo) ? "primocana" : o.tipo; const g = armar(t, o, mat); lupa = { g, esc: new THREE.Scene(), o }; const n = lupa.esc; n.background = new THREE.Color("#10241a"); n.environment = esc.environment; n.environmentIntensity = .75; const l = new THREE.DirectionalLight("#fff1d6", 2.6); l.position.set(3, 5, 4); n.add(l, g); orbita = orbL; Object.assign(orbL, { a: .5, b: .3, d: g.userData.r * (innerWidth < innerHeight ? 6.6 : 4.6) }); orbL.c.set(0, -.12 * orbL.d * .5, 0);
     for (const i of ["titulo", "arriba", "barra", "ayuda", "ficha", "panel"]) $(i).hidden = true; $("lupa").hidden = false; $("le").value = 0; $("ln").textContent = t === "floricana" || t === "primocana" ? `${PARTES[o.tipo][0]} por dentro` : PARTES[t][0]; $("lt").textContent = t === "floricana" || t === "primocana" ? "Azul: agua que sube por el xilema. Naranjo: azúcares que bajan por el floema." : "Desliza para separar. Toca una pieza para saber qué es, o arrástrala.";
     const ini = performance.now(); if (!QUIETO) lupa.anima = (t2) => { const f = Math.min(1, (t2 - ini - 350) / 1100); if (f <= 0) return; $("le").value = .55 * (1 - (1 - f) ** 3); separar(g, +$("le").value); if (f >= 1) lupa.anima = null; }; else { $("le").value = .55; separar(g, .55); } }
   function cerrarLupa() { lupa.g.traverse((m) => m.geometry?.dispose()); lupa = null; orbita = orb; $("lupa").hidden = true; for (const i of ["titulo", "arriba", "barra"]) $(i).hidden = false; ayuda(HERR[herr][1]); sombra = 2; }
@@ -209,19 +225,20 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
 
   // ================================================================ panel
   $("abre").onclick = () => { const a = $("panel").hidden; $("panel").hidden = !a; $("abre").setAttribute("aria-expanded", a); if (a) elegir(null); };
-  $("etapas").innerHTML = ETAPAS.map((e, i) => `<button data-i="${i}" id="etapa-${i}">${e}</button>`).join(""); $("etapas").onclick = (e) => { const b = e.target.closest("button"); if (b) nueva(semilla, +b.dataset.i); };
-  $("regenerar").onclick = () => nueva((semilla * 31 + 17) % 9973 + 1, etapa); $("cero").onclick = () => { mulch.nuevo(); historia.length = 0; $("despiece").value = 0; planta.separar(0); nueva((semilla * 31 + 17) % 9973 + 1, 0); };
+  $("etapas").innerHTML = ORDEN.map((i) => `<button data-i="${i}" id="etapa-${i}">${ETAPAS[i]}</button>`).join(""); $("etapas").onclick = (e) => { const b = e.target.closest("button"); if (b) nueva(semilla, +b.dataset.i); };
+  $("regenerar").onclick = () => nueva((semilla * 31 + 17) % 9973 + 1, etapa); $("alambres").onclick = () => { const si = !guia.visible; if (!si && amarre) amarrar(false); guia.visible = si; sombra = 2; botones(); }; $("amarrar").onclick = () => { amarrar(!amarre); $("panel").hidden = true; $("abre").setAttribute("aria-expanded", false); };
+  $("cero").onclick = () => { mulch.nuevo(); guia.visible = amarre = false; historia.length = 0; $("despiece").value = 0; planta.separar(0); nueva((semilla * 31 + 17) % 9973 + 1, 0); };
   $("mulchnuevo").onclick = () => { recordarMulch(); mulch.nuevo(); sombra = 2; }; $("limpiar").onclick = () => { planta.limpiar(); sombra = 2; };
   $("despiece").oninput = () => { planta.separar(+$("despiece").value); planta.sincronizar(planta.raiz); sombra = 2; };
   const CAPAS = [["Floricañas", ["floricana"]], ["Primocañas", ["primocana"]], ["Hojas", ["hoja"]], ["Flores", ["flor"]], ["Frutos", ["fruto"]], ["Mulch", "mulch"], ["Raíces a la vista", "raices"]];
   $("capas").innerHTML = CAPAS.map(([n, k], i) => `<label><input type="checkbox" id="capa-${i}" data-i="${i}"${k === "raices" ? "" : " checked"}>${n}</label>`).join("");
   $("capas").onchange = (e) => { const k = CAPAS[e.target.dataset.i][1], si = e.target.checked; if (k === "mulch") mmulch.visible = si; else if (k === "raices") { mitades[1].visible = !si; mitades[0].children[2].visible = si; mplast.clippingPlanes = si ? [corteDelante] : null; mplast.needsUpdate = true; if (si) meta = { c: V(0, .5, 0), d: Math.max(2.6, orb.d * .75), a: .25, b: .12 }; } else planta.ocultar(k, !si); sombra = 2; };
-  const plastico = (k) => { mplast.color.set(PLAST[k][1]); mplast.roughness = PLAST[k][2]; [...$("plasticos").children].forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === k)); };
-  $("plasticos").innerHTML = Object.entries(PLAST).map(([k, [n]]) => `<button data-k="${k}" id="p-${k}">${n}</button>`).join(""); $("plasticos").onclick = (e) => { const b = e.target.closest("button"); if (b) plastico(b.dataset.k); }; plastico("negro");
+  const plastico = (k) => { mplast.color.set(PLAST[k][1]); mplast.roughness = PLAST[k][2]; const t = k === "malla"; mplast.map = t ? trama.color : null; mplast.bumpMap = t ? trama.relieve : pliegues; mplast.envMapIntensity = t ? .9 : 1.5; mplast.needsUpdate = true; [...$("plasticos").children].forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === k)); };
+  $("plasticos").innerHTML = Object.entries(PLAST).map(([k, [n]]) => `<button data-k="${k}" id="p-${k}">${n}</button>`).join(""); $("plasticos").onclick = (e) => { const b = e.target.closest("button"); if (b) plastico(b.dataset.k); }; plastico("malla");
 
   // ================================================================ bucle
-  planta.crear(semilla, etapa); if (previo?.ops) { ops = previo.ops; for (const op of ops) hacer(op, false); } botones(); usar("mirar"); verMulch();
-  self.claude?.hot?.snapshot?.(() => ({ semilla, etapa, ops }));
+  guia.visible = !!previo?.guia || amarre; ops = previo?.ops || []; rehacer(); botones(); usar("mirar"); verMulch();
+  self.claude?.hot?.snapshot?.(() => ({ semilla, etapa, ops, amarre, guia: guia.visible }));
   let ant = performance.now(), acum = 0, lentos = 0, cuadros = 0;
   const cuadro = (t) => {
     requestAnimationFrame(cuadro); const real = Math.min(.1, (t - ant) / 1000), dt = Math.min(.033, real); ant = t; reloj.value = QUIETO ? 0 : t / 1000;
@@ -230,12 +247,12 @@ if(!gl_FrontFacing){float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rg
     if (lupa) { lupa.anima?.(t); lupa.g.traverse((m) => m.userData.savia?.(t / 1000)); camara(); gl.render(lupa.esc, cam); return; }
     if (crece) { crece = Math.min(1, crece + dt / 1.1); const k = 1 - (1 - crece) ** 3; planta.base.scale.set(.25 + .75 * k, .05 + .95 * k, .25 + .75 * k); planta.sincronizar(planta.raiz); sombra = 2; if (crece === 1) crece = 0; }
     acum += dt; let m = false, n = 0; while (acum >= 1 / 60 && n++ < 2) { acum -= 1 / 60; m = mulch.paso(1 / 60, t / 1000) || m; } if (n > 2) acum = 0;
-    if (m || vm !== mulch.version) { verMulch(); sombra = Math.max(sombra, 1); } if (planta.mover(dt)) sombra = Math.max(sombra, 1);
+    if (m || vm !== mulch.version) { verMulch(); sombra = Math.max(sombra, 1); } const viaja = !!planta.viaje; if (planta.mover(dt)) sombra = Math.max(sombra, 1); if (viaja && !planta.viaje && amarre) { atar(); pita.visible = true; sombra = 2; }
     if (sombra > 0 && (cuadros % 2 === 0 || sombra > 1)) { gl.shadowMap.needsUpdate = true; sombra--; } camara(); gl.render(esc, cam);
     if (++cuadros > 30 && real > .036) { if (++lentos === 40 && gl.getPixelRatio() > 1) { gl.setPixelRatio(Math.max(1, gl.getPixelRatio() * .72)); encuadre(); lentos = 0; } } else if (lentos) lentos -= .5;   // teléfono lento: menos resolución
   };
   requestAnimationFrame(cuadro); requestAnimationFrame(() => { $("carga").style.opacity = 0; setTimeout(() => $("carga").remove(), 450); });
-  window.lab = { toca: tocado, camP: (a) => { const v = V(...a).project(cam); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, planta, mulch, orb, usar, abrirLupa, elegir, nueva, info: () => gl.info.render, quieta: () => !meta, gesto: () => g && { dobla: g.dobla, tipo: g.o?.tipo, id: g.o?.id, lejos: g.lejos, orbita: g.orbita, cuerpo: !!g.cuerpo }, get herr() { return herr; }, get lupa() { return lupa; } };
+  window.lab = { amarrar, accion, toca: tocado, camP: (a) => { const v = V(...a).project(cam); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, planta, mulch, orb, usar, abrirLupa, elegir, nueva, info: () => gl.info.render, quieta: () => !meta, gesto: () => g && { dobla: g.dobla, tipo: g.o?.tipo, id: g.o?.id, lejos: g.lejos, orbita: g.orbita, cuerpo: !!g.cuerpo }, get herr() { return herr; }, get lupa() { return lupa; } };
 }
 const fallo = (e) => { const c = $("carga"); if (c) { c.style.opacity = 1; c.textContent = "Este equipo no pudo abrir el 3D. " + (e?.message || ""); } console.error(e); };
 setTimeout(() => { try { const h = self.claude?.hot; h?.ready ? h.ready((d) => { try { arrancar(d); } catch (e) { fallo(e); } }) : arrancar(h?.data); } catch (e) { fallo(e); } }, 30);

@@ -6,9 +6,16 @@ import * as F from "./formas.js";
 import { ALTO, suelo } from "./terreno.js";
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), M = () => new THREE.Matrix4();
 const UP = V(0, 1, 0), CERO = M().makeScale(0, 0, 0);
-export const ETAPAS = ["Recién plantada", "Primer año", "Floración", "Cosecha", "Después de cosecha"];
-const APARTAR = { floricana: .34, primocana: .34, lateral: .15, hoja: .09, flor: .05, boton: .04, receptaculo: .05, fruto: .045, raiz: .12, corona: 0 };
-export const TIRON = { floricana: .34, primocana: .30, lateral: .16, hoja: .08, flor: .035, boton: .035, receptaculo: .05, fruto: .05, raiz: .2 };
+export const ETAPAS = ["Recién plantada", "Primer año", "Floración", "Cosecha", "Después de cosecha", "Invierno, para amarrar"], ORDEN = [0, 1, 5, 2, 3, 4];
+export const ALAMBRE = { arriba: 1.16, medio: .55, atado: .30 };      // alturas sobre el camellón (m)
+const APARTAR = { floricana: .34, primocana: .34, lateral: .15, ramillete: .07, hoja: .09, flor: .05, boton: .04, receptaculo: .05, fruto: .045, raiz: .12, corona: 0 };
+export const TIRON = { floricana: .34, primocana: .30, lateral: .16, ramillete: .09, hoja: .08, flor: .035, boton: .035, receptaculo: .05, fruto: .05, raiz: .2 };
+
+// Colores según madurez, tomados de las fotos: verde grisáceo, crema, salmón, rojo. El receptáculo
+// también cambia: blanco verdoso en el fruto inmaduro, amarillo y casi naranjo en el sobremaduro.
+const TONOS = [[.05, "#84974f"], [.32, "#adb562"], [.48, "#dfcb80"], [.60, "#eda865"], [.70, "#ea6247"], [.82, "#d3203c"], [.92, "#b41434"], [1, "#7c0d2b"]];
+const ZONA = [[0, "#dfe3c0"], [.6, "#efe9cc"], [.74, "#ecd88c"], [.88, "#e5ae4e"], [1, "#d97f2c"]];
+function tono(t, m) { let i = 1; while (i < t.length - 1 && m > t[i][0]) i++; const [a, x] = t[i - 1], [b, y] = t[i]; return new THREE.Color(x).lerp(new THREE.Color(y), Math.min(1, Math.max(0, (m - a) / (b - a)))); }
 
 class Banco {                          // muchas copias de una misma forma en un solo dibujo
   constructor(escena, geo, mat, max) {
@@ -27,20 +34,21 @@ export class Planta {
   constructor(escena, mat) {
     this.escena = escena; this.mat = mat; this.cuerpos = []; this.separacion = 0; this.oculto = new Set();
     const b = (g, m, n) => new Banco(escena, g, m, n);
-    this.b = { hoja: b(F.foliolo(mat.ancho), mat.hoja, 1500), peciolo: b(F.peciolo(), mat.verde, 1900), aguijon: b(F.aguijon(), mat.aguijon, 1700), fruto: b(F.fruto(), mat.fruto, 320),
-      flor: b(F.flor(), mat.flor, 260), boton: b(F.boton(), mat.flor, 260), caliz: b(F.caliz(), mat.flor, 340), receptaculo: b(F.receptaculo(), mat.flor, 340) };
+    this.b = { hoja: b(F.foliolo(mat.ancho), mat.hoja, 2200), peciolo: b(F.peciolo(), mat.verde, 2600), aguijon: b(F.aguijon(), mat.aguijon, 1700), fruto: b(F.fruto(), mat.fruto, 620),
+      flor: b(F.flor(), mat.flor, 420), boton: b(F.boton(), mat.flor, 420), caliz: b(F.caliz(), mat.flor, 640), receptaculo: b(F.receptaculo(), mat.receptaculo, 640) };
     this.base = new THREE.Group(); this.base.position.set(0, ALTO - .012, 0); escena.add(this.base);
   }
   mallas() { return [...Object.values(this.b).map((b) => b.m), ...this.tallos]; }
 
   // ------------------------------------------------------------ crear
-  crear(semilla, etapa) {
+  crear(semilla, etapa, amarre = false) {
+    this.amarre = amarre;
     this.limpiar(true); for (const b of Object.values(this.b)) b.vaciar();
-    this.base.clear(); this.tallos = []; this.org = new Map(); this.num = 0; this.r = azar(semilla * 7919 + 13); this.etapa = etapa; this.muelles = new Set();
+    this.base.clear(); this.tallos = []; this.org = new Map(); this.num = 0; this.ncana = -1; this.viaje = null; this.b.aguijon.m.visible = true; this.r = azar(semilla * 7919 + 13); this.etapa = etapa; this.muelles = new Set();
     const r = this.r, raiz = (this.raiz = this.organo("corona", null, V(), Q(), V()));
     this.base.add(raiz.obj); this.corona(raiz, etapa);
-    const plan = [[["primocana", 2, .16, .24]], [["primocana", 5, .95, 1.35]], [["floricana", 4, 1.2, 1.5], ["primocana", 3, .28, .5]],
-      [["floricana", 4, 1.2, 1.5], ["primocana", 4, .85, 1.2]], [["floricana", 4, 1.15, 1.45], ["primocana", 5, 1.25, 1.5]]][etapa];
+    const plan = [[["primocana", 2, .16, .24]], [["primocana", 5, .95, 1.35]], [["floricana", 4, 1.55, 1.85], ["primocana", 3, .28, .5]],
+      [["floricana", 4, 1.55, 1.85], ["primocana", 4, .8, 1.15]], [["floricana", 4, 1.55, 1.85], ["primocana", 5, 1.2, 1.5]], [["floricana", 5, 1.55, 1.95]]][etapa];
     const total = plan.reduce((s, p) => s + p[1], 0); let k = 0; const giro = r() * 6.28;
     for (const [tipo, n, a, b] of plan) for (let i = 0; i < n; i++, k++) this.cana(raiz, tipo, a + (b - a) * r(), giro + k * 2.4 + r() * .4, etapa, .018 + .05 * Math.sqrt((k + .5) / total));
     this.aplicarOcultos(); this.separar(this.separacion); this.sincronizar(raiz);
@@ -88,7 +96,8 @@ export class Planta {
       const f = i / n; pts.push({ p: p.clone(), r: r0 * (1 - f * (flori ? .5 : .72)), s: f * largo });
       d.addScaledVector(fuera, cae * f * f * 1.6); d.x += (r() - .5) * .035; d.z += (r() - .5) * .035; if (flori) d.y -= .05 * f * f; d.normalize(); p.addScaledVector(d, largo / n);
     }
-    const o = this.tallo(tipo, raiz, V(), Q(), fuera.clone().setY(.12), pts, 9);
+    if (flori && this.amarre) this.conducir(pts, largo);
+    const o = this.tallo(tipo, raiz, V(), Q(), fuera.clone().setY(.12), pts, 9); o.atada = flori && this.amarre;
     for (let i = 0, k = flori ? 26 : 80 * largo; i < k; i++) this.espina(o, r() * largo * .9 + .01, r() * 6.28);
     let g = r() * 6.28;
     if (!flori) {
@@ -97,11 +106,23 @@ export class Planta {
         const f = s / largo, k = f > .8 ? 1 - (f - .8) * 3.4 : f < .15 ? .75 : 1;
         this.hoja(o, s, g, .112 * k * (largo < .3 ? .55 : largo < .6 ? .8 : 1) * (.88 + r() * .25), f < .85 && largo > .3 ? 5 : 3, f > .84 ? 1 : 0, f > .88 ? 1.1 : .55);
       }
+    } else if (etapa === 5) {              // invierno: caña podada, solo yemas hinchadas
+      for (let s = .10 + r() * .05; s < largo - .02; s += .075 + r() * .03, g += 2.4) for (const k of [0, .7]) this.hoja(o, s, g + k, .020 + r() * .014, 3, 1, 1.4);
     } else {
       const seca = etapa === 4;
-      for (let s = largo * .30; s < largo - .02; s += .088 + r() * .045, g += 2.4) this.lateral(o, s, g, (.17 + r() * .16) * (1.15 - s / largo * .45), etapa, seca);
+      for (let s = largo * .26; s < largo - .02; s += .112 + r() * .05, g += 2.4) this.lateral(o, s, g, (.20 + r() * .14) * (1.12 - s / largo * .35), etapa, seca);
     }
     return o;
+  }
+  // Amarre: las floricañas se juntan, suben derechas y en el alambre de arriba se acuestan,
+  // todas hacia el mismo lado (a lo largo de la hilera, +z).
+  conducir(pts, largo) {
+    const i = this.ncana = ((this.ncana ?? -1) + 1) % 5, H = ALAMBRE.arriba + .012 + (i % 3) * .011, R = .17, p0 = pts[0].p.clone(), ex = ((i % 3) - 1) * .017, ez = (i - 2) * .02, A = H - R, arco = R * Math.PI / 2, r = this.r;
+    const s0 = Math.min(.36, A), fase = i * 1.3;
+    for (const q of pts) { const s = q.s;
+      if (s < A) { const f = Math.min(1, s / s0), k = f * f * (3 - 2 * f); q.p.set(p0.x * (1 - k) + ex * k + Math.sin(s * 9 + fase) * .006 * k, p0.y + s * (1 - .02), p0.z * (1 - k) + ez * k + Math.cos(s * 7 + fase) * .006 * k); }
+      else if (s < A + arco) { const a = (s - A) / R; q.p.set(ex, p0.y + A * .98 + Math.sin(a) * R, ez + (1 - Math.cos(a)) * R); }
+      else { const l = s - A - arco; q.p.set(ex * (1 - Math.min(1, l * 3) * .5) + Math.sin(l * 11 + fase) * .006, p0.y + A * .98 + R + Math.sin(l * 8 + fase) * .005, ez + R + l); } }
   }
   espina(o, s, a) {
     const k = F.enS(o.m, s), n = k.n.clone().multiplyScalar(Math.cos(a)).addScaledVector(k.b, Math.sin(a)), L = .0022 + this.r() * .0018;
@@ -110,7 +131,7 @@ export class Planta {
   }
   // orientación: +y hacia afuera del tallo y la cara de arriba (+z) mirando al cielo
   union(o, s, a, sube) {
-    const k = F.enS(o.m, s), n = k.n.clone().multiplyScalar(Math.cos(a)).addScaledVector(k.b, Math.sin(a)), y = n.clone().addScaledVector(k.t, sube).normalize();
+    const k = F.enS(o.m, s), n = k.n.clone().multiplyScalar(Math.cos(a)).addScaledVector(k.b, Math.sin(a)), y = n.clone().addScaledVector(k.t, sube).addScaledVector(UP, .95 * Math.max(0, 1 - Math.abs(k.t.y) * 1.5)).normalize();   // en la caña acostada, todo brota hacia arriba
     let x = V().crossVectors(y, UP); if (x.lengthSq() < 1e-4) x.set(1, 0, 0); x.normalize();
     return { p: k.p.clone().addScaledVector(n, k.r * .8), q: Q().setFromRotationMatrix(M().makeBasis(x, y, V().crossVectors(x, y))), dir: y };
   }
@@ -119,49 +140,68 @@ export class Planta {
     const pec = L * (.62 + r() * .25), raq = n === 5 ? L * .42 : 0, verde = new THREE.Color(seca ? "#a07c4a" : joven ? "#a8bd62" : "#86a052"), fin = pec + raq + L * .16;
     this.b.peciolo.poner(h, M().compose(V(), Q(), V(L * .015 + .0004, fin, L * .015 + .0004)), verde);
     const pon = (y, ang, l, lado) => {
-      const q = Q().setFromEuler(new THREE.Euler(0, 0, ang)).multiply(Q().setFromEuler(new THREE.Euler(-(seca ? .9 : .12) - r() * (joven ? .1 : .34), lado * .18 + (r() - .5) * .3, 0)));
+      const q = Q().setFromEuler(new THREE.Euler(0, 0, ang)).multiply(Q().setFromEuler(new THREE.Euler(-(seca ? .9 : joven ? .1 : .34) - r() * (joven ? .1 : .5), lado * .18 + (r() - .5) * .3, 0)));
       const k = .88 + r() * .22, c = seca ? new THREE.Color(1.7 * k, 1.0 * k, .55 * k) : joven ? new THREE.Color(1.5 * k, 1.32 * k, .95 * k) : new THREE.Color(k * (.95 + r() * .15), k, k * .95);
       this.b.hoja.poner(h, M().compose(V(0, y, 0), q, V(l * (joven ? .82 : 1), l, l)), c);
     };
     pon(fin, (r() - .5) * .15, L, 0);
-    for (const l of [1, -1]) { pon(pec + raq, l * -(1.0 + r() * .2), L * .82, l); if (n === 5) pon(pec, l * -(1.12 + r() * .2), L * .7, l); }
+    if (n > 1) for (const l of [1, -1]) { pon(pec + raq, l * -(1.0 + r() * .2), L * .82, l); if (n === 5) pon(pec, l * -(1.12 + r() * .2), L * .7, l); }
     return h;
   }
+  // Lateral frutal, como en las fotos de terreno: nudos cada vez más cortos hacia la punta. En los
+  // de abajo, una hoja y de su axila un ramillete de 2 o 3 frutos; en la punta, frutos solos muy
+  // juntos y el terminal, que madura primero. La madurez avanza de la punta hacia la caña.
   lateral(cana, s, a, largo, etapa, seca) {
-    const r = this.r, u = this.union(cana, s, a, .75), pts = [], n = 12, d = V(0, 1, 0), p = V(), abajo = V(0, -1, 0).applyQuaternion(u.q.clone().invert());
-    for (let i = 0; i <= n; i++) { const f = i / n; pts.push({ p: p.clone(), r: .0026 * (1 - f * .55), s: f * largo }); d.addScaledVector(abajo, (etapa >= 3 ? .085 : .045) * f); d.x += (r() - .5) * .10; d.z += (r() - .5) * .08; d.normalize(); p.addScaledVector(d, largo / n); }
+    const r = this.r, u = this.union(cana, s, a, .75), pts = [], n = 14, d = V(0, 1, 0), p = V(), abajo = V(0, -1, 0).applyQuaternion(u.q.clone().invert()), peso = etapa >= 3 ? .10 : .045;
+    for (let i = 0; i <= n; i++) { const f = i / n; pts.push({ p: p.clone(), r: .0027 * (1 - f * .6), s: f * largo }); d.addScaledVector(abajo, peso * f); d.x += (r() - .5) * .09; d.z += (r() - .5) * .07; d.normalize(); p.addScaledVector(d, largo / n); }
     const o = this.tallo("lateral", cana, u.p, u.q, u.dir, pts, 6); o.s = s; o.seco = seca;
-    let g = r() * 6.28; const hojas = seca ? 2 : 4;
-    for (let i = 0; i < hojas; i++, g += 2.4) this.hojaL(o, largo * (.10 + i * .15), g, (.092 - i * .009) * (.9 + r() * .25), seca);
-    const f = seca ? 5 : 6 + (r() * 3 | 0), cq = u.q.clone().invert();
-    for (let i = 0; i < f; i++, g += 2.4) {
-      const e = .52 + .48 * (i + .6) / f, m = F.enS(o.m, largo * Math.min(1, e)), l = .016 + (1 - e) * .055 + r() * .008;
-      const n2 = m.n.clone().multiplyScalar(Math.cos(g)).addScaledVector(m.b, Math.sin(g)), dir = n2.multiplyScalar(i === f - 1 ? .15 : .8).add(m.t);
-      const maduro = etapa === 3 ? Math.min(1, Math.max(0, (i + 1) / f * .75 + r() * .45)) : 0, grav = V(0, -1, 0).applyQuaternion(cq);
-      if (etapa >= 3) dir.addScaledVector(grav, .7 + maduro * 1.5); else dir.addScaledVector(grav, -.3);
-      this.organoFloral(o, m, dir.normalize(), l, etapa, maduro, i / f);
-    }
+    const nudos = [.10, .28, .45, .60, .72, .81, .88, .94], N = nudos.length, avance = r() * .16; let g = r() * 6.28;
+    nudos.forEach((e, i) => {
+      g += 2.4; const L = [.098, .105, .096, .080, .056, .038, .026, .018][i] * (.9 + r() * .2);
+      if (!seca || i < 3) this.hojaL(o, largo * e, g, L, seca, i < 4 ? 3 : 1);
+      if (i < 1 || (i === 1 && r() < .35)) return;
+      const m = F.enS(o.m, largo * e), lado = m.n.clone().multiplyScalar(Math.cos(g + .5)).addScaledVector(m.b, Math.sin(g + .5)), mad = this.madura(etapa, (etapa === 2 ? 1 : .87) - (N - i) * .088 + avance + (r() - .5) * .10);
+      if (i < 5) this.ramillete(o, m, lado, (.074 - i * .009) * (.85 + r() * .35), etapa, mad, abajo, i < 4 && r() < .8 ? 2 : 1);
+      else this.organoFloral(o, m, this.haciaAbajo(lado.multiplyScalar(.75).addScaledVector(m.t, .9), abajo, etapa, mad), .017 + r() * .009, etapa, mad, e);
+    });
+    const m = F.enS(o.m, largo); this.organoFloral(o, m, this.haciaAbajo(m.t.clone(), abajo, etapa, 1), .014 + r() * .006, etapa, this.madura(etapa, (etapa === 2 ? 1 : .87) + avance), 1);
     return o;
   }
-  hojaL(o, s, a, L, seca) {            // hoja de lateral: la cara de arriba también al cielo, aunque el lateral esté inclinado
-    const h = this.hoja(o, s, a, L, 3, 0, .6, seca), qp = o.q, y = h.dir.clone().applyQuaternion(qp); y.y = Math.max(y.y, -.15); y.normalize();
+  madura(etapa, m) { return etapa === 3 ? Math.min(1, Math.max(.04, m)) : etapa === 2 ? m : 0; }
+  haciaAbajo(d, abajo, etapa, m) { return d.normalize().addScaledVector(abajo, etapa >= 3 ? .55 + Math.max(0, m) * .9 : -.25).normalize(); }
+  ramillete(lat, m, lado, largo, etapa, mad, abajo, extra) {      // eje que sale de la axila: su fruto terminal y 1 o 2 más atrasados
+    const r = this.r, y = lado.addScaledVector(m.t, .85).normalize(), q = Q().setFromUnitVectors(UP, y), ab = abajo.clone().applyQuaternion(q.clone().invert()), pts = [], n = 6, d = V(0, 1, 0), p = V();
+    for (let i = 0; i <= n; i++) { pts.push({ p: p.clone(), r: .0015 * (1 - i / n * .35), s: i / n * largo }); if (etapa >= 3) d.addScaledVector(ab, .13); d.normalize(); p.addScaledVector(d, largo / n); }
+    const o = this.tallo("ramillete", lat, m.p, q, y, pts, 5); o.s = m.s; const fin = F.enS(o.m, largo), g = r() * 6.28;
+    this.organoFloral(o, fin, this.haciaAbajo(fin.t.clone(), ab, etapa, mad), .020 + r() * .010, etapa, mad, .5);
+    for (let i = 0; i < extra; i++) { const k = F.enS(o.m, largo * (.80 - i * .10)), a = g + i * 2.9, l = k.n.clone().multiplyScalar(Math.cos(a)).addScaledVector(k.b, Math.sin(a)).addScaledVector(k.t, .75); this.organoFloral(o, k, this.haciaAbajo(l, ab, etapa, mad), .022 + r() * .012, etapa, this.madura(etapa, mad - .17 - r() * .14), .3); }
+    return o;
+  }
+  hojaL(o, s, a, L, seca, fol = 3) {            // hoja de lateral: la cara de arriba también al cielo, aunque el lateral esté inclinado
+    const h = this.hoja(o, s, a, L, fol, 0, .6, seca), qp = o.q, y = h.dir.clone().applyQuaternion(qp); y.y = Math.max(y.y, -.15); y.normalize();
     const x = V().crossVectors(y, UP).normalize(), q = Q().setFromRotationMatrix(M().makeBasis(x, y, V().crossVectors(x, y))); h.q.copy(qp).invert().multiply(q); h.obj.quaternion.copy(h.q); return h;
   }
   organoFloral(o, m, dir, l, etapa, maduro, f) {
-    const r = this.r, q = Q().setFromUnitVectors(UP, dir).multiply(Q().setFromAxisAngle(UP, r() * 6.28)), T = .021 * (.9 + r() * .2), verde = new THREE.Color("#8aa556"), blanco = new THREE.Color(1, 1, 1);
+    const r = this.r, q = Q().setFromUnitVectors(UP, dir).multiply(Q().setFromAxisAngle(UP, r() * 6.28)), T = .0235 * (.9 + r() * .2), verde = new THREE.Color("#8aa556"), blanco = new THREE.Color(1, 1, 1);
     const punta = (k) => M().compose(V(0, l, 0), Q(), V(k, k, k));
-    const abre = etapa === 2 ? r() * .9 + f * .5 : maduro;
-    const tipo = etapa === 2 ? (abre > .5 ? "flor" : "boton") : etapa === 3 && maduro < .22 ? "flor" : "receptaculo";
+    const abre = maduro;
+    const tipo = etapa === 2 ? (abre > .62 ? "flor" : "boton") : "receptaculo";
     const x = this.organo(tipo, o, m.p, q, dir); x.s = m.s;
     this.b.peciolo.poner(x, M().compose(V(), Q(), V(.0008, l, .0008)), verde);
     if (tipo !== "receptaculo") { this.b[tipo].poner(x, punta(tipo === "flor" ? .021 : .019), blanco); return; }
-    this.b.caliz.poner(x, punta(.019), etapa === 4 ? new THREE.Color("#c9a86a") : blanco); this.b.receptaculo.poner(x, punta(T * .98), etapa === 4 ? new THREE.Color("#d9c08a") : blanco);
+    this.b.caliz.poner(x, punta(.019), etapa === 4 ? new THREE.Color("#c9a86a") : blanco); this.b.receptaculo.poner(x, punta(T * .98), tono(ZONA, etapa === 4 ? .97 : maduro));
     if (etapa === 4) return;
-    const k = V(0, l + .001, 0), z = this.organo("fruto", x, k, Q(), V(0, 1, 0)); z.s = 0; z.madurez = maduro;
-    const tonos = [[.2, "#9db35c"], [.42, "#d3c98e"], [.58, "#e9a08e"], [.74, "#dd3f55"], [.9, "#c4123c"], [1.01, "#980f34"]]; let c = new THREE.Color(tonos[0][1]);
-    for (let i = 1; i < tonos.length; i++) if (maduro >= tonos[i - 1][0]) c = new THREE.Color(tonos[i - 1][1]).lerp(new THREE.Color(tonos[i][1]), Math.min(1, (maduro - tonos[i - 1][0]) / (tonos[i][0] - tonos[i - 1][0])));
-    z.color = c; const t = T * (.72 + maduro * .5); this.b.fruto.poner(z, M().makeScale(t, t, t), c);
+    const k = V(0, l + .001, 0), z = this.organo("fruto", x, k, Q(), V(0, 1, 0)); z.s = 0; z.madurez = maduro; z.zona = x.zona = tono(ZONA, maduro);
+    const c = tono(TONOS, maduro);
+    z.color = c; const t = T * (.66 + Math.min(1, maduro * 1.05) * .56); this.b.fruto.poner(z, M().makeScale(t, t, t), c);
   }
+
+  // Pasa de sin amarrar a amarrada (o al revés) moviendo cada órgano de donde estaba a su lugar nuevo.
+  foto() { const m = new Map(); for (const o of this.org.values()) m.set(o.id, { p: o.p.clone(), q: o.q.clone(), m: o.m && o.m.map((k) => ({ p: k.p.clone(), r: k.r, s: k.s })) }); return m; }
+  transicion(foto) { this.viaje = { f: 0, l: [...this.org.values()].filter((o) => foto.has(o.id)).map((o) => ({ o, a: foto.get(o.id), p: o.p.clone(), q: o.q.clone(), m: o.m && ["floricana", "lateral", "ramillete"].includes(o.tipo) && foto.get(o.id).m?.length === o.m.length ? o.m.map((k) => ({ p: k.p.clone(), r: k.r, s: k.s })) : null })) }; this.b.aguijon.m.visible = false; this.viajar(0); }
+  viajar(dt) { const v = this.viaje; if (!v) return false; v.f = Math.min(1, v.f + dt / 1.6); const e = v.f < .5 ? 2 * v.f * v.f : 1 - 2 * (1 - v.f) ** 2;
+    for (const k of v.l) { k.o.p.lerpVectors(k.a.p, k.p, e); k.o.q.slerpQuaternions(k.a.q, k.q, e); k.o.obj.position.copy(k.o.p); k.o.obj.quaternion.copy(k.o.q); if (k.m) { k.o.m = F.marcos(k.m.map((n, i) => ({ p: k.a.m[i].p.clone().lerp(n.p, e), r: n.r, s: n.s }))); this.dibujarTallo(k.o); } }
+    if (v.f >= 1) { this.viaje = null; this.b.aguijon.m.visible = true; this.separar(this.separacion); this.aplicarOcultos(); } this.sincronizar(this.raiz); return true; }
 
   // ------------------------------------------------------------ dibujar
   sincronizar(o) {                     // pasa la posición de cada órgano a sus copias
@@ -214,7 +254,7 @@ export class Planta {
     if (o.cuerpo) { o.cuerpo.obj.add(n.obj); }
     o.m = bajo; o.cortado = true;
     for (const h of [...o.hijos]) if (h.s > s) { o.hijos.splice(o.hijos.indexOf(h), 1); h.padre = n; n.hijos.push(h); n.obj.add(h.obj); }
-    n.copias = o.copias.filter((c) => c.s > s); o.copias = o.copias.filter((c) => !(c.s > s)); n.copias.forEach((c) => (c.b.dueno[c.i] = n));
+    n.atada = o.atada; n.copias = o.copias.filter((c) => c.s > s); o.copias = o.copias.filter((c) => !(c.s > s)); n.copias.forEach((c) => (c.b.dueno[c.i] = n));
     this.dibujarTallo(o); this.dibujarTallo(n); if (o.cuerpo) o.cuerpo.medir(); return n;
   }
   quitar(c) {                          // saca un cuerpo de la escena
@@ -222,7 +262,7 @@ export class Planta {
     ir(c.org); this.escena.remove(c.obj); this.cuerpos.splice(this.cuerpos.indexOf(c), 1);
   }
   limpiar() { for (const c of [...this.cuerpos]) this.quitar(c); }
-  mover(dt) { let algo = this.resortes(dt); for (const c of [...this.cuerpos]) algo = c.paso(dt) || algo; return algo; }
+  mover(dt) { let algo = this.viajar(dt); algo = this.resortes(dt) || algo; for (const c of [...this.cuerpos]) algo = c.paso(dt) || algo; return algo; }
 }
 
 // ---------------------------------------------------------------- cuerpo rígido que cae
@@ -245,6 +285,7 @@ class Cuerpo {
   }
   despertar() { this.calma = 0; }
   paso(dt) {
+    if (this.tirar) this.colgado = false; if (this.colgado) return false;      // sigue amarrado al alambre
     if (this.calma > 40 && !this.tirar) return false;
     const n = 4, h = dt / n, g = V(), rw = V(), vp = V(), j = V();
     for (let k = 0; k < n; k++) {

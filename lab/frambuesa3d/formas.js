@@ -47,7 +47,7 @@ export function mapaFruto(W = 512, H = 384) {
   for (let y = 0; y < H; y++) { const v = 1 - y / H, r = Math.max(.02, radioFruto(v));
     for (let x = 0; x < W; x++) { const a = x / W * 2 * Math.PI, px = Math.cos(a) * r, py = v * 1.02, pz = Math.sin(a) * r; let m = 9, m2 = 9;
       for (const d of drupeolas) { const q = (px - d.p.x) ** 2 + (py - d.p.y) ** 2 + (pz - d.p.z) ** 2; if (q < m) { m2 = m; m = q; } else if (q < m2) m2 = q; }
-      const u = Math.sqrt(m), e = Math.min(1, (Math.sqrt(m2) - u) / .10), h = Math.sqrt(Math.max(0, 1 - m / .0165)), i = (y * W + x) * 4, s = 255 * (.30 + .70 * Math.min(1, e * 1.5)) * (.82 + .18 * h), t = 255 * h * Math.min(1, .35 + e);
+      const u = Math.sqrt(m), e = Math.min(1, (Math.sqrt(m2) - u) / .10), h = Math.sqrt(Math.max(0, 1 - m / .0165)), i = (y * W + x) * 4, s = 255 * (.44 + .56 * Math.min(1, e * 1.7)) * (.82 + .18 * h), t = 255 * h * Math.min(1, .35 + e);
       I.data.set([s, s, s, 255], i); J.data.set([t, t, t, 255], i); } }
   g.putImageData(I, 0, 0); k.putImageData(J, 0, 0); return [c, b].map((q, n) => { const t = new THREE.CanvasTexture(q); t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; if (!n) t.colorSpace = THREE.SRGBColorSpace; return t; });
 }
@@ -66,7 +66,7 @@ export function fruto(na = 24, nv = 15) {
 }
 export function receptaculo() {        // cono blanco que queda en la planta al sacar el fruto
   const pts = []; for (let i = 0; i <= 8; i++) { const v = i / 8; pts.push(new THREE.Vector2(.25 * Math.sqrt(1 - v * v * .98), v * .8)); }
-  return color(new THREE.LatheGeometry(pts, 12), "#efe9cf");
+  return color(new THREE.LatheGeometry(pts, 14), "#ffffff");   // el color lo da la madurez
 }
 export function petalo(l = 1, w = .55, curva = .3) {
   const g = new THREE.PlaneGeometry(1, 1, 4, 5), p = g.attributes.position;
@@ -74,7 +74,7 @@ export function petalo(l = 1, w = .55, curva = .3) {
   g.computeVertexNormals(); return g;
 }
 const corona = (g, n, alto, inc, r0 = .1, giro = 0) => Array.from({ length: n }, (_, i) => { const k = g.clone(); k.rotateX(inc); k.translate(0, 0, r0); k.rotateY(i / n * 2 * Math.PI + giro); k.translate(0, alto, 0); return k; });
-export const sepalos = (inc = 1.35) => corona(color(petalo(.62, .3, -.12), (x, y) => (y > .3 ? "#a9bd80" : "#7f9b58")), 5, 0, inc, .12);
+export const sepalos = (inc = 1.35) => corona(color(petalo(.92, .27, -.16), (x, y) => (y > .5 ? "#c3cfa0" : "#94ab68")), 5, 0, inc, .12);
 export const petalos = (inc = 1.05) => corona(color(petalo(.6, .42, .1), "#fbfaf3"), 5, .05, inc, .13, .63);
 export function estambres(n = 36, detalle = 4) {
   const r = azar(3), out = [];
@@ -89,7 +89,11 @@ export function pistilos(n = 40) {
   return out;
 }
 export const flor = () => unir([...sepalos(1.55), ...petalos(1.15), ...estambres(26, 3), ...pistilos(16)]);
-export const caliz = () => unir(sepalos(2.0));
+export function caliz() {              // sépalos largos hacia atrás y los estambres secos, café, en la base del fruto
+  const r = azar(6), out = sepalos(2.05);
+  for (let i = 0; i < 20; i++) { const g = mover(color(new THREE.CylinderGeometry(.006, .009, .2, 3, 1, true), "#8a5a34"), 0, .1, 0); g.rotateX(1.0 + r() * .7); g.translate(0, .02, .24); g.rotateY(i / 20 * 6.283); out.push(g); }
+  return unir(out);
+}
 export function boton() {
   return unir([mover(color(new THREE.SphereGeometry(.19, 9, 8), (x, y) => (y > .08 ? "#eef0dc" : "#8ba562")), 0, .18, 0), ...sepalos(.32).map((g) => g)]);
 }

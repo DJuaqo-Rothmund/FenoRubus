@@ -24,7 +24,7 @@ export function armar(tipo, org, mat) {
       const n = V(Math.cos(k.a), (k.v - .42) * 1.7, Math.sin(k.a)).normalize(), d = pon(gd, piel, "Drupéola", "Un frutito completo: piel, pulpa y su propia semilla (pireno). Un fruto junta decenas de ellas.", n, .85); d.userData.base.copy(k.p); d.position.copy(k.p);
       const s = new THREE.Mesh(gs, semilla); s.quaternion.setFromUnitVectors(V(0, 1, 0), n); d.add(s);
     }
-    pon(F.receptaculo().scale(1.32, 1.1, 1.32), color, "Receptáculo", "El «corazón» blanco. En la frambuesa se queda en la planta: por eso el fruto cosechado es hueco (en la mora se va con el fruto).", V(0, -1, 0), 1.0);
+    pon(F.receptaculo().scale(1.32, 1.1, 1.32), std({ color: org?.zona || "#efe9cc", roughness: .8 }), "Receptáculo", "El «corazón»: blanco en el fruto inmaduro, amarillo o anaranjado en el sobremaduro. En la frambuesa se queda en la planta: por eso el fruto cosechado es hueco (en la mora se va con el fruto).", V(0, -1, 0), 1.0);
     F.sepalos(2.0).forEach((k, i) => pon(k.scale(1.15, 1.15, 1.15), color, "Sépalo", "Restos del cáliz de la flor. Se abren hacia atrás cuando el fruto madura.", rad(i, 5, 0, -1.6), .75));
     pon(F.mover(F.peciolo().scale(.035, .6, .035), 0, -.6, 0), std({ color: "#8aa556" }), "Pedicelo", "Sostiene el fruto en el lateral.", V(0, -1, 0), 1.5);
     g.userData = { r: 1.1, alSeparar: (e) => { piel.opacity = 1 - .72 * Math.min(1, e * 1.5); piel.depthWrite = e < .05; } }; g.rotation.z = Math.PI;

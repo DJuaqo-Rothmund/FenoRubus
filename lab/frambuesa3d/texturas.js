@@ -33,14 +33,14 @@ function pintar(n, f) { const [c, g] = lienzo(n), im = g.createImageData(n, n);
 export function hoja() {
   const W = 512, H = 640, [c, g] = lienzo(W, H), [b, q] = lienzo(W, H);
   // v = 0 en la base (abajo del lienzo) y 1 en la punta; ancho del folíolo según v
-  const ancho = (v) => Math.pow(Math.sin(Math.PI * Math.pow(v, .72)), .8) * (1 - .32 * v) * .47;
+  const ancho = (v) => Math.pow(Math.sin(Math.PI * Math.pow(v, .72)), .72) * (1 - .24 * v) * .485;
   const borde = (lado) => { const p = [], n = 260; let r = azar(lado > 0 ? 5 : 9);
     for (let i = 0; i <= n; i++) { const v = i / n, gr = (v * 11) % 1, ch = (v * 33) % 1;       // aserrado doble
       p.push([W / 2 + lado * (ancho(v) - (gr * .022 + ch * .014) * Math.sin(Math.PI * v) + r() * .002) * W, H - 6 - v * (H - 14)]); }
     return p; };
   const contorno = (k) => { k.beginPath(); borde(1).forEach(([x, y], i) => (i ? k.lineTo(x, y) : k.moveTo(x, y))); borde(-1).reverse().forEach(([x, y]) => k.lineTo(x, y)); k.closePath(); };
   g.save(); contorno(g); g.clip();
-  const f = g.createLinearGradient(0, H, 0, 0); f.addColorStop(0, "#3f6b2c"); f.addColorStop(.5, "#35642a"); f.addColorStop(1, "#4c7a33");
+  const f = g.createLinearGradient(0, H, 0, 0); f.addColorStop(0, "#386329"); f.addColorStop(.5, "#2f5c27"); f.addColorStop(1, "#42702f");
   g.fillStyle = f; g.fillRect(0, 0, W, H);
   for (let i = 0; i < 900; i++) { g.fillStyle = R() < .5 ? "rgba(20,55,18,.10)" : "rgba(150,185,80,.09)"; g.beginPath(); g.arc(R() * W, R() * H, 4 + R() * 20, 0, 7); g.fill(); }
   q.fillStyle = "#777"; q.fillRect(0, 0, W, H);
@@ -64,7 +64,7 @@ export function corteza(tipo) {
   const n = 256, a = ruido(n, 40), b = fractal(n, 4, 4), v = ruido(n, 16), madera = tipo === "floricana";
   const c = pintar(n, (i, x, y) => {
     const estria = a[((y >> 4) % n) * n + x] * .6 + v[((y >> 3) % n) * n + x] * .4, m = b[i];
-    if (madera) { const k = .62 + estria * .5 + (m - .5) * .5; return [150 * k, 108 * k, 74 * k]; }          // café, con corteza que se descascara
+    if (madera) { const k = .62 + estria * .5 + (m - .5) * .5; return [160 * k, 98 * k, 62 * k]; }          // café, con corteza que se descascara
     const k = .8 + estria * .25 + (m - .5) * .3, r = Math.max(0, m - .52) * 2.2; return [(98 + 80 * r) * k, (132 - 42 * r) * k, (62 + 8 * r) * k];   // verde con tinte rojizo
   });
   const p = pintar(n, (i, x, y) => { const k = madera ? a[((y >> 5) % n) * n + x] * 200 + b[i] * 55 : v[((y >> 4) % n) * n + x] * 90 + 100; return [k, k, k]; });
@@ -79,6 +79,14 @@ export function tierra() {
 export function arrugas() {            // relieve del plástico: pliegues finos a lo largo
   const n = 512, a = ruido(n, 7), b = fractal(n, 10, 4), c = ruido(n, 60);
   return tex(pintar(n, (i, x, y) => { const k = Math.abs(Math.sin((a[i] * 5 + x / n * 6.283 * 2))) ** 6 * 60 + b[i] * 130 + c[((y >> 3) % n) * n + x] * 26; return [k, k, k]; }), { rep: [2.2, 2.2], color: false });
+}
+
+export function malla() {               // malla tejida de camellón, con sus hilos verdes cosidos cada 30 cm
+  const n = 512, [c, g] = lienzo(n), [b, q] = lienzo(n); g.fillStyle = "#24282b"; g.fillRect(0, 0, n, n); q.fillStyle = "#555"; q.fillRect(0, 0, n, n);
+  for (let y = 0; y < n; y += 4) for (let x = 0; x < n; x += 4) { const k = ((x + y) / 4) & 1, v = 30 + (k ? 14 : 0) + R() * 12; g.fillStyle = `rgb(${v},${v + 3},${v + 6})`; g.fillRect(x, y, 3.4, 3.4); q.fillStyle = k ? "#aaa" : "#444"; q.fillRect(x, y, 3.4, 3.4); }
+  for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(150,160,165,${R() * .05})`; g.fillRect(0, R() * n, n, 1 + R() * 5); }
+  for (let y = 0; y < n; y += 10) { g.fillStyle = "#5fae97"; g.fillRect(n / 2 - 3 + ((y / 10) & 1) * 3, y, 3, 8); }
+  return { color: tex(c, { rep: [3.33, 3.33], cruz: 8 }), relieve: tex(b, { rep: [3.33, 3.33], color: false }) };
 }
 
 // ---------------------------------------------------------------- corte transversal (lo que se ve al podar)
