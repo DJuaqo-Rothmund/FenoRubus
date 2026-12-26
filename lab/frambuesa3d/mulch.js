@@ -1,9 +1,9 @@
 // Plástico (mulch) con física: malla de triángulos con masas y varillas (Verlet).
 // Los cortes son reales: se hacen sobre el plástico extendido (coordenadas uv, en metros),
 // agregando vértices justo por donde pasa el cuchillo y separando los dos lados.
-import { camellon, suelo, xDe, DESARROLLO, LARGO, HOYO } from "./terreno.js";
+import { camellon, suelo, xDe, DESARROLLO, LARGO, HOYO, hoyos, enHoyo } from "./terreno.js";
 
-const MAX = 9000, CELDA = 0.036, TENSION = 0.985, PIEL = 0.004;
+const MAX = 18000, TENSION = 0.985, PIEL = 0.004;
 
 export class Mulch {
   constructor() {
@@ -14,7 +14,7 @@ export class Mulch {
 
   nuevo() {
     this.n = 0; this.tris = []; this.ultimo = -1; this.quieto = 0; this.agarre = null;
-    const nu = Math.round(DESARROLLO / CELDA), nz = Math.round(LARGO / CELDA);
+    const CELDA = LARGO > 4 ? .046 : .036, nu = Math.round(DESARROLLO / CELDA), nz = Math.round(LARGO / CELDA);
     for (let j = 0; j <= nz; j++) for (let i = 0; i <= nu; i++) {
       const u = (i / nu - .5) * DESARROLLO, z = (j / nz - .5) * LARGO, x = xDe(u);
       const v = this.vertice(x, camellon(x) + PIEL, z, u, z);
@@ -27,17 +27,19 @@ export class Mulch {
     }
     // hoyo de plantación: se corta un círculo y se saca la tapa
     this.ultimo = -1;
-    let p = null;
-    for (let k = 0; k <= 41; k++) {
-      const q = [Math.cos(k / 40 * 2 * Math.PI) * HOYO, Math.sin(k / 40 * 2 * Math.PI) * HOYO];
-      if (p) this.cortar(p, q);
-      p = q;
+    for (const [cx, cz] of hoyos) {
+      let p = null; this.ultimo = -1;
+      for (let k = 0; k <= 41; k++) {
+        const q = [cx + Math.cos(k / 40 * 2 * Math.PI) * HOYO, cz + Math.sin(k / 40 * 2 * Math.PI) * HOYO];
+        if (p) this.cortar(p, q);
+        p = q;
+      }
     }
     this.ultimo = -1;
     this.tris = this.tris.filter((t) => {
       const u = (this.uv[t[0] * 2] + this.uv[t[1] * 2] + this.uv[t[2] * 2]) / 3;
       const z = (this.uv[t[0] * 2 + 1] + this.uv[t[1] * 2 + 1] + this.uv[t[2] * 2 + 1]) / 3;
-      return Math.hypot(u, z) > HOYO * .985;
+      return !enHoyo(u, z, HOYO * .985);
     });
     this.varillas();
   }

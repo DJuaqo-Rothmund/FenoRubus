@@ -96,13 +96,13 @@ export function caliz() {              // sépalos largos hacia atrás y los est
 }
 const simple = (l, w, c, col, ...k) => corona(color(petalo(l, w, c, 2, 3), col), 5, ...k);      // versiones livianas para ver de lejos
 export const calizSimple = () => unir(simple(.92, .27, -.16, "#a5b87c", 0, 2.05, .12));
-export const florSimple = () => unir([...simple(.92, .27, -.16, "#a5b87c", 0, 1.35, .12), ...simple(.6, .42, .1, "#fbfaf3", .05, 1.05, .13, .63), ...estambres(7, 3)]);
-export function boton() {
-  return unir([mover(color(new THREE.SphereGeometry(.19, 9, 8), (x, y) => (y > .08 ? "#eef0dc" : "#8ba562")), 0, .18, 0), ...sepalos(.32).map((g) => g)]);
+export const florSimple = (mini) => mini ? unir([...simple(.6, .42, .1, "#fbfaf3", .05, 1.05, .13, .63), ...estambres(3, 3)]) : unir([...simple(.92, .27, -.16, "#a5b87c", 0, 1.35, .12), ...simple(.6, .42, .1, "#fbfaf3", .05, 1.05, .13, .63), ...estambres(7, 3)]);
+export function boton(a = 9, b = 8) {
+  return unir([mover(color(new THREE.SphereGeometry(.19, a, b), (x, y) => (y > .08 ? "#eef0dc" : "#8ba562")), 0, .18, 0), ...sepalos(.32).map((g) => g)]);
 }
 export const aguijon = () => mover(new THREE.ConeGeometry(.22, 1, 4, 1, true), 0, .5, 0);
-export function peciolo() {            // tallito de largo 1, algo curvo
-  const g = new THREE.CylinderGeometry(.72, 1, 1, 5, 4, true); g.translate(0, .5, 0); const p = g.attributes.position;
+export function peciolo(lados = 5, tramos = 4) {            // tallito de largo 1, algo curvo
+  const g = new THREE.CylinderGeometry(.72, 1, 1, lados, tramos, true); g.translate(0, .5, 0); const p = g.attributes.position;
   return g;
 }
 

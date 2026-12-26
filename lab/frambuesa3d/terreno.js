@@ -1,5 +1,10 @@
 // Camellón: 40 cm de alto por 80 cm de base, a lo largo del eje z. Medidas en metros.
-export const ALTO = 0.40, BASE = 0.80, LARGO = 2.9, ANCHO = 1.9, HOYO = 0.125;   // hoyo: Ø 25 cm
+export const ALTO = 0.40, BASE = 0.80, ANCHO = 1.9, HOYO = 0.125;   // hoyo: Ø 25 cm
+
+export let LARGO = 2.9;               // crece con la hilera
+export const hoyos = [[0, 0]];        // centro (x, z) de cada hoyo de plantación
+export function fijarHilera(largo, centros) { LARGO = largo; hoyos.splice(0, hoyos.length, ...centros); }
+export const enHoyo = (x, z, r = HOYO) => hoyos.some(([a, b]) => Math.hypot(x - a, z - b) < r);
 
 export function camellon(x) {
   const t = Math.min(1, Math.max(0, (BASE / 2 - Math.abs(x)) / 0.21));

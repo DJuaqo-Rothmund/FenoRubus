@@ -3,6 +3,7 @@
 import * as THREE from "./three.min.js";
 import { azar } from "./texturas.js";
 import { CANA, MEDIDA } from "./medida.js";
+import { juntar } from "./hilera.js";
 import * as F from "./formas.js";
 import { ALTO, suelo } from "./terreno.js";
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), M = () => new THREE.Matrix4();
@@ -52,12 +53,19 @@ export class Planta {
     this.limpiar(true); for (const b of Object.values(this.b)) b.vaciar();
     this.base.clear(); this.tallos = []; this.org = new Map(); this.num = 0; this.ncana = -1; this.medidaPuesta = false; this.viaje = null; this.b.aguijon.m.visible = true; this.r = azar(semilla * 7919 + 13); this.est = est; this.muelles = new Set();
     const r = this.r, raiz = (this.raiz = this.organo("corona", null, V(), Q(), V()));
-    this.base.add(raiz.obj); this.corona(raiz, est.corona ?? 3);
+    this.base.add(raiz.obj);
     // Primero las floricañas y afuera las primocañas. Cada caña tiene su propio azar: así la misma
     // planta conserva su forma al pasar de un estadio a otro.
     const nf = est.flori, np = est.primo ? est.primoN || 4 : 0, giro = r() * 6.28, otra = (k) => { this.r = azar(semilla * 7919 + 131 * (k + 1)); this.semillaCana = semilla * 7919 + 131 * (k + 1); };
-    for (let i = 0; i < nf; i++) { otra(i); this.cana(raiz, "floricana", .84 + .16 * this.r(), giro + i * 2.4 + this.r() * .4, .02 + .03 * Math.sqrt((i + .5) / nf)); }
-    for (let i = 0; i < np; i++) { otra(40 + i); this.cana(raiz, "primocana", est.primo * (.9 + .14 * this.r()), giro + 1.1 + i * 6.283 / np + this.r() * .5, nf ? .058 + this.r() * .022 : .02 + .04 * Math.sqrt((i + .5) / np)); }
+    // Las floricañas nacen de la corona. De las primocañas, una (a veces dos) sale de la corona y las
+    // demás brotan de la raíz, más lejos, directo desde el suelo.
+    const bases = []; for (let i = 0; i < nf; i++) { otra(i); bases.push([giro + i * 6.283 / nf + (this.r() - .5) * .8, .016 + this.r() * .022]); }
+    this.r = azar(semilla * 7919 + 77); this.corona(raiz, est.corona ?? 3, bases);
+    bases.forEach(([az, rad], i) => { otra(i); this.cana(raiz, "floricana", (.84 + .16 * this.r()) * (this.vigor || 1), az, rad, .020); });
+    const cerca = nf ? 1 + (semilla % 3 === 0 ? 1 : 0) : Math.ceil(np / 2);
+    for (let i = 0; i < np; i++) { otra(40 + i); const largo = est.primo * (.9 + .14 * this.r()) * (est.primo > .1 ? this.vigor || 1 : 1), az = giro + 1.1 + i * 6.283 / np + this.r() * .5, junto = i < cerca, rad = junto ? .034 + this.r() * .012 : .078 + this.r() * .032;
+      if (!junto) this.tallo("raiz", raiz, V(), Q(), V(Math.cos(az), -.6, Math.sin(az)), Array.from({ length: 12 }, (_, j) => { const f = j / 11, d = .012 + (rad - .012) * Math.min(1, f * 1.12) ** .9, w = az + Math.sin(f * 5) * .12 * (1 - f); return { p: V(Math.cos(w) * d, -.014 - .034 * Math.sin(Math.min(1, f * 1.05) * Math.PI) ** .7 + .018 * f ** 6, Math.sin(w) * d), r: .0034, s: f * (rad + .05) }; }), 6);
+      this.cana(raiz, "primocana", largo, az, rad, junto ? .012 : .002); }
     this.aplicarOcultos(); this.separar(this.separacion); this.sincronizar(raiz);
   }
   organo(tipo, padre, p, q, dir, id) {
@@ -66,10 +74,16 @@ export class Planta {
     if (padre) { padre.hijos.push(o); padre.obj.add(o.obj); }
     return o;
   }
-  corona(raiz, etapa) {
-    const r = this.r, g = new THREE.SphereGeometry(1, 14, 10), p = g.attributes.position, t = .6 + etapa * .13;
-    for (let i = 0; i < p.count; i++) { const k = 1 + .16 * Math.sin(p.getX(i) * 7 + p.getZ(i) * 5) + .1 * Math.sin(p.getY(i) * 9); p.setXYZ(i, p.getX(i) * .042 * k * t, p.getY(i) * .034 * k * t, p.getZ(i) * .042 * k * t); }
-    g.computeVertexNormals(); this.malla(raiz, g, this.mat.floricana);
+  // Corona: tronco leñoso y nudoso, a medio enterrar, con un engrosamiento donde nace cada floricaña
+  // y los tocones de las cañas podadas en años anteriores.
+  corona(raiz, etapa, bases) {
+    const r = this.r, t = .55 + etapa * .15, piezas = [], cortes = [], R = .052 * t, H = .034 * t, pon = (g, x, y, z, q) => piezas.push([g, M().compose(V(x, y, z), q || Q(), V(1, 1, 1))]);
+    const bola = (rx, ry, sx, sy, k) => { const g = new THREE.SphereGeometry(1, sx, sy), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = 1 + k * (.5 * Math.sin(x * 5 + z * 4 + 1) + .3 * Math.sin(y * 9 + x * 8) + .22 * Math.sin(z * 13 - y * 6)); p.setXYZ(i, x * rx * n, y * ry * n, z * rx * n); } const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * 3, u.getY(i) * 1.5); g.computeVertexNormals(); return g; };
+    pon(bola(R, H, 34, 22, .30), 0, -.006, 0);
+    for (const [az, rad] of bases) pon(bola(.0165, .013, 14, 10, .30), Math.cos(az) * rad, .016, Math.sin(az) * rad);
+    if (etapa > 1) for (let i = 0; i < 4; i++) { const az = r() * 6.283, d = .012 + r() * .032, h = .016 + r() * .022, g0 = .0055 + r() * .003, q = Q().setFromUnitVectors(UP, V(Math.cos(az) * .45, 1, Math.sin(az) * .45).normalize()), g = new THREE.CylinderGeometry(g0, g0 * 1.35, h, 10, 1, true), c = new THREE.CircleGeometry(g0, 12); g.translate(0, h / 2, 0); c.rotateX(-Math.PI / 2); c.translate(0, h, 0);
+      if (bases.some(([a, k]) => Math.hypot(Math.cos(a) * k - Math.cos(az) * d, Math.sin(a) * k - Math.sin(az) * d) < .013)) continue; pon(g, Math.cos(az) * d, .014, Math.sin(az) * d, q); cortes.push([c, M().compose(V(Math.cos(az) * d, .014, Math.sin(az) * d), q, V(1, 1, 1))]); }
+    this.malla(raiz, juntar(piezas), this.mat.corona); if (cortes.length) this.malla(raiz, juntar(cortes), this.mat.tocon);
     const n = 6 + etapa * 3;
     for (let i = 0; i < n; i++) this.raicilla(raiz, i / n * 6.28 + r() * .5, (.12 + r() * .2) * (.5 + etapa * .17), .0028 + r() * .0022, 0);
   }
@@ -105,15 +119,15 @@ export class Planta {
     if (!exacta) for (const n of out) if (n.yemas.length > 1 && r() < .4) n.yemas.reverse();
     return out;
   }
-  cana(raiz, tipo, largo, az, radio) {
-    const r = this.r, flori = tipo === "floricana", exacta = flori && !this.medidaPuesta, nudos = flori ? this.nudosDe(largo, exacta) : null; if (flori) { this.medidaPuesta = true; largo = nudos[nudos.length - 1].s; }
-    const pts = [], fuera = V(Math.cos(az), 0, Math.sin(az)), p = fuera.clone().multiplyScalar(radio); p.y = -.004;
+  cana(raiz, tipo, largo, az, radio, y0 = 0) {
+    const r = this.r, flori = tipo === "floricana", exacta = flori && !this.medidaPuesta && (this.vigor || 1) === 1, nudos = flori ? this.nudosDe(largo, exacta) : null; if (flori) { this.medidaPuesta = true; largo = nudos[nudos.length - 1].s; }
+    const pts = [], fuera = V(Math.cos(az), 0, Math.sin(az)), p = fuera.clone().multiplyScalar(radio); p.y = y0;
     const ab = flori ? .05 + r() * .09 : .015 + r() * .045, d = V(fuera.x * ab, 1, fuera.z * ab).normalize(), r0 = (flori ? .0070 : .0066) * (largo < .3 ? .5 : largo < .6 ? .75 : 1) * (.9 + r() * .25);
     // puntos de la caña: en la floricaña, uno en cada nudo (más grueso y con un leve quiebre) y dos por entrenudo
     const ss = [0]; if (flori) { let a = 0; for (const n of nudos) { ss.push(a + (n.s - a) * .34, a + (n.s - a) * .72, n.s); a = n.s; } } else for (let i = 1; i <= 30; i++) ss.push(i / 30 * largo);
     ss.forEach((s, i) => {
       const f = s / largo, ds = i ? s - ss[i - 1] : 0, nudo = flori && i && i % 3 === 0; if (i) p.addScaledVector(d, ds);
-      pts.push({ p: p.clone(), r: r0 * (1 - f * (flori ? .62 : .72)) * (nudo ? 1.17 : 1), s });
+      pts.push({ p: p.clone(), r: r0 * (1 - f * (flori ? .62 : .72)) * (nudo ? 1.17 : 1) * (1 + (flori ? .75 : .2) * Math.exp(-s / .014)), s });
       const k = ds / largo * 30, cae = flori ? .034 * largo : .004; d.addScaledVector(fuera, cae * f * f * 1.6 * k); if (flori) { d.y -= .075 * f * f * k; if (nudo) { d.x += (r() - .5) * .06; d.z += (r() - .5) * .06; } } else { d.x += (r() - .5) * .022; d.z += (r() - .5) * .022; d.y += .03; } d.normalize();
     });
     if (flori && this.amarre) this.conducir(pts, largo);
@@ -129,7 +143,7 @@ export class Planta {
       }
       return o;
     }
-    o.nudos = nudos; o.medida = exacta && MEDIDA; const brota = est.lat === 0, seca = est.seca;
+    o.nudos = nudos; o.medida = exacta && MEDIDA && !this.vecina; const brota = est.lat === 0, seca = est.seca;
     nudos.forEach((n, i) => { g += 2.513;        // filotaxia 2/5; la segunda yema sale al lado de la primera, en el mismo nudo
       if (i === nudos.length - 1) { if (!seca && (est.punta || est.lat)) this.hoja(o, n.s - .001, g, brota ? est.punta : .05 * Math.min(1, est.lat + .4), 3, 1, 1.6); return; }
       n.yemas.forEach(({ l, t }, j) => { this.r = azar(this.semillaCana + i * 17 + j * 7 + 5); const r = this.r, a = g + (n.yemas.length > 1 ? (j ? .4 : -.4) : 0), actual = l * est.lat; let h;
@@ -147,7 +161,7 @@ export class Planta {
   // Amarre: las floricañas se juntan, suben derechas y en el alambre de arriba se acuestan,
   // todas hacia el mismo lado (a lo largo de la hilera, +z).
   conducir(pts, largo) {
-    const i = this.ncana = ((this.ncana ?? -1) + 1) % 5, H = ALAMBRE.arriba + .012 + (i % 3) * .011, R = .17, p0 = pts[0].p.clone(), ex = ((i % 3) - 1) * .017, ez = (i - 2) * .02, A = H - R, arco = R * Math.PI / 2, r = this.r;
+    const i = this.ncana = ((this.ncana ?? -1) + 1) % 5, H = ALAMBRE.arriba + .012 + (i % 3) * .011, R = .17, p0 = pts[0].p.clone(), ex = ((i % 3) - 1) * .017 - (this.desvio || 0), ez = (i - 2) * .02, A = H - R, arco = R * Math.PI / 2, r = this.r;
     const s0 = Math.min(.36, A), fase = i * 1.3;
     for (const q of pts) { const s = q.s;
       if (s < A) { const f = Math.min(1, s / s0), k = f * f * (3 - 2 * f); q.p.set(p0.x * (1 - k) + ex * k + Math.sin(s * 9 + fase) * .006 * k, p0.y + s * (1 - .02), p0.z * (1 - k) + ez * k + Math.cos(s * 7 + fase) * .006 * k); }

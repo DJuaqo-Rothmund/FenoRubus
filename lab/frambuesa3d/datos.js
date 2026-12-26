@@ -9,7 +9,7 @@ export const PARTES = {
   boton: ["Botón floral", "La flor aún cerrada, protegida por los sépalos."],
   receptaculo: ["Receptáculo y cáliz", "Lo que queda en la planta al sacar el fruto. Es blanco en el fruto inmaduro y se pone amarillo, casi naranjo, en el sobremaduro."],
   fruto: ["Fruto", "Un conjunto de drupéolas. Cuando madura se desprende solo con un tirón suave y queda hueco."],
-  corona: ["Corona", "La base de la planta, donde nacen las cañas nuevas y las raíces."],
+  corona: ["Corona", "La base leñosa de la planta. De aquí nacen las floricañas, las raíces y una que otra primocaña; las demás brotan de la raíz, más lejos. Los tocones son cañas podadas en años anteriores."],
   raiz: ["Raíz", "Es superficial y fibrosa: la mayoría se concentra en el camellón. También puede dar brotes nuevos."],
   mulch: ["Mulch", "Plástico que cubre el camellón: frena malezas, guarda humedad y entibia la tierra."],
   suelo: ["Camellón", "40 cm de alto por 80 cm de base. Da profundidad y buen drenaje a las raíces."],
