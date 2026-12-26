@@ -65,7 +65,7 @@ const TOPE = Math.round((new Date(INICIO[0] + 1, 0, 31) - new Date(...INICIO)) /
 const dia = (d) => new Date(INICIO[0], INICIO[1], INICIO[2] + d), feriado = (d) => { const f = dia(d), t = f.getDate() + "/" + f.getMonth(); return t === "25/11" ? "Navidad" : t === "1/0" ? "Año Nuevo" : ""; };
 export let COSECHAS = 15; let dias = [], notas = [], partes = [], cortes = [];      // día, motivo del atraso, fracción madura acumulada y su avance
 export function temporada(semilla) {
-  const r = azar(semilla * 101 + 7), densidad = (d) => Math.exp(-(((d - TOPE * .37) / (TOPE * .31)) ** 2));
+  const r = azar(semilla * 101 + 7), densidad = (d) => .09 + Math.exp(-(((d - TOPE * .38) / (TOPE * .36)) ** 2));      // máximo cerca de fin de año y una cola de repaso
   const meta = 15 + Math.floor(r() * 4), lluvia = [.36, .25, .15, .07][meta - 15];       // cuántas cosechas tocan: los años lluviosos tienen menos
   for (let intento = 0; intento < 3000; intento++) {
     dias = [0]; notas = [""];
