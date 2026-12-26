@@ -64,8 +64,8 @@ export function corteza(tipo) {
   const n = 256, a = ruido(n, 40), b = fractal(n, 4, 4), v = ruido(n, 16), madera = tipo === "floricana";
   const c = pintar(n, (i, x, y) => {
     const estria = a[((y >> 4) % n) * n + x] * .6 + v[((y >> 3) % n) * n + x] * .4, m = b[i];
-    if (madera) { const k = .62 + estria * .5 + (m - .5) * .5; return [160 * k, 98 * k, 62 * k]; }          // café, con corteza que se descascara
-    const k = .8 + estria * .25 + (m - .5) * .3, r = Math.max(0, m - .52) * 2.2; return [(98 + 80 * r) * k, (132 - 42 * r) * k, (62 + 8 * r) * k];   // verde con tinte rojizo
+    if (madera) { const k = .62 + estria * .5 + (m - .5) * .5; return [148 * k, 102 * k, 70 * k]; }          // café, con corteza que se descascara
+    const k = .8 + estria * .25 + (m - .5) * .3, r = Math.max(0, m - .52) * 2.2; return [(112 + 34 * r) * k, (156 - 14 * r) * k, (70 + 4 * r) * k];   // verde tierno, apenas rosado
   });
   const p = pintar(n, (i, x, y) => { const k = madera ? a[((y >> 5) % n) * n + x] * 200 + b[i] * 55 : v[((y >> 4) % n) * n + x] * 90 + 100; return [k, k, k]; });
   return { color: tex(c, { rep: [1, 1] }), relieve: tex(p, { rep: [1, 1], color: false }) };
